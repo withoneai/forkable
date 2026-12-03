@@ -2,7 +2,7 @@ import type { MailMessage, MailThread, MailThreadDetail, Person } from "./types.
 
 // Gmail's answers mapped to the shapes in types.ts. Two inputs: One's
 // get-threads helper (headers already parsed) and Gmail's own threads.get
-// (raw MIME parts). Trimmed from Rill's mappers.
+// (raw MIME parts). Trimmed from Remail's mappers.
 
 export function parsePerson(raw: string): Person {
   const m = raw.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);

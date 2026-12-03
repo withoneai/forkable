@@ -81,11 +81,11 @@ export function PublishSection() {
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Glyph id="R" className="size-4 text-accent-fg" />
-              <LineageChip name="rill" />
+              <LineageChip name="remail" />
               <span className="text-muted-foreground" aria-hidden>
                 →
               </span>
-              <LineageChip name="rill-for-recruiters" dim />
+              <LineageChip name="remail-for-recruiters" dim />
             </div>
           </div>
         </div>

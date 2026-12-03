@@ -1,0 +1,13 @@
+{
+  "about": "Dana's own sent messages, used only to learn her writing voice on the sample mailbox. Made-up people. These are not threads and never show in the inbox.",
+  "messages": [
+    { "id": "s01", "to": ["riley@acme.com"], "subject": "Re: Offsite budget", "daysAgo": 2, "body": "Riley,\n\nThe budget works. Go ahead and hold the venue for the 14th.\n\nOne ask: keep the dinner under 60 a head. I would rather spend the difference on the workshop.\n\nDana" },
+    { "id": "s02", "to": ["marcus@acme.com"], "subject": "Re: Q4 hiring plan", "daysAgo": 3, "body": "Marcus,\n\nI read the plan last night. Two backend hires and one designer is the right order.\n\nCan you put the backend role up this week? I will take the first calls myself.\n\nDana" },
+    { "id": "s03", "to": ["elena@globex.com"], "subject": "Re: Pilot kickoff", "daysAgo": 4, "body": "Elena,\n\nTuesday at 10 works for the kickoff. Jordan will join from our side.\n\nWe will bring the two numbers we agreed to track, so we can set the baseline in the room.\n\nDana" },
+    { "id": "s04", "to": ["grace@lindqvist.me"], "subject": "Re: Data room", "daysAgo": 5, "body": "Grace,\n\nYou now have access to the data room. The financial model is in the second folder.\n\nIf anything is missing, tell me and I will add it the same day.\n\nDana" },
+    { "id": "s05", "to": ["jordan@acme.com"], "subject": "Re: Launch post", "daysAgo": 6, "body": "Jordan,\n\nThe post is good. Cut the second paragraph and lead with the customer quote.\n\nShip it Thursday morning.\n\nDana" },
+    { "id": "s06", "to": ["rosa@delgadopearson.com"], "subject": "Re: Board consent", "daysAgo": 8, "body": "Rosa,\n\nThe consent looks right to me. I have one question on section 3: does the vesting change apply to grants already made?\n\nIf it does not, I am ready to sign.\n\nDana" },
+    { "id": "s07", "to": ["leo@vandelay.com"], "subject": "Re: SSO", "daysAgo": 9, "body": "Leo,\n\nSSO is on the roadmap for this quarter. I can give you a firm date once the security review ends next week.\n\nWould a short call with our engineer help in the meantime?\n\nDana" },
+    { "id": "s08", "to": ["hannah@brookstalent.co"], "subject": "Re: Backend profiles", "daysAgo": 11, "body": "Hannah,\n\nBoth profiles are strong. I would like to meet the first one this week.\n\nPlease send me three times that work for them.\n\nDana" }
+  ]
+}

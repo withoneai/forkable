@@ -5,7 +5,7 @@ Every business comes with its integrations and sign-in already wired. Fork the w
 Free and open source, MIT licensed.
 
 ```
-npm create forkable@latest rill
+npm create forkable@latest remail
 ```
 
 Agents, start at https://forkable.dev/start.md or https://forkable.dev/llms.txt.
@@ -42,7 +42,7 @@ npx @withone/forkable add mail-app
 - **The actions it needs.** `add` writes them into `connect.manifest.json`, so your Connect app asks for exactly that.
 - **Yours after that.** Plain code in your repo. Every block runs on the Acme Inc sample until you make a Connect app.
 
-Blocks today: Sign in with One; Gmail Inbox, Thread, Thread Actions, Compose, AI Reply; Google Calendar Agenda, Week, Event, New Event, Offer Times; Mail app and Calendar app; from Rill, Lane inbox, Morning brief, Ask your inbox, VIP suggestions; from Brief, Visibility check, Share of voice, Citations; from Lead, People search, Enrich, Email finder; from the Builder, Action search, Manifest, Publish to GitHub. Browse them running live at https://forkable.dev/blocks/.
+Blocks today: Sign in with One; Gmail Inbox, Thread, Thread Actions, Compose, AI Reply; Google Calendar Agenda, Week, Event, New Event, Offer Times; Mail app and Calendar app; from Remail, Lane inbox, Morning brief, Ask your inbox, VIP suggestions; from Brief, Visibility check, Share of voice, Citations; from Lead, People search, Enrich, Email finder; from the Builder, Action search, Manifest, Publish to GitHub. Browse them running live at https://forkable.dev/blocks/.
 
 ## Build a real interface in the conversation
 

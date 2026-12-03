@@ -19,7 +19,7 @@ const GROUPS = [
   { logo: "gmail", name: "Gmail", blocks: ["Inbox", "Thread", "Thread Actions", "Compose", "AI Reply"] },
   { logo: "google-calendar", name: "Google Calendar", blocks: ["Agenda", "Week", "Event", "New Event", "Offer Times"] },
   { logo: null, name: "Apps", blocks: ["Mail app", "Calendar app"] },
-  { logo: null, name: "Rill", blocks: ["Lane inbox", "Morning brief", "Ask your inbox", "VIP suggestions"] },
+  { logo: null, name: "Remail", blocks: ["Lane inbox", "Morning brief", "Ask your inbox", "VIP suggestions"] },
   { logo: null, name: "Brief", blocks: ["Visibility check", "Share of voice", "Citations"] },
   { logo: null, name: "Lead", blocks: ["People search", "Enrich", "Email finder"] },
   { logo: null, name: "Builder", blocks: ["Action search", "Manifest", "Publish to GitHub"] },
@@ -86,7 +86,7 @@ export function BlocksSection() {
           <div className="t-stagger-line t-stagger-line--2 flex flex-col gap-4 rounded-xl border border-border bg-card/50 p-6">
             <div>
               <h3 className="text-15 font-medium">Pulled from real businesses</h3>
-              <p className="mt-1.5 text-13 text-muted-foreground">Rill, Brief, Lead and the Builder so far. Every new business adds its own.</p>
+              <p className="mt-1.5 text-13 text-muted-foreground">Remail, Brief, Lead and the Builder so far. Every new business adds its own.</p>
             </div>
             {GROUPS.map((g) => (
               <div key={g.name} className="flex flex-col gap-2">

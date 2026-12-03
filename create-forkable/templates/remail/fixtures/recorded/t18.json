@@ -1,0 +1,111 @@
+{
+  "writerModel": "claude-sonnet-5-5",
+  "summary": {
+    "summary": "Frank Molinari, your landlord, offers to renew Suite 410, which expires {{date:monthEnd+2:MD}}. Options are 24 months at $9,400 or 12 months at $9,900 monthly, and he suggests combining with Suite 420 if you need more space.",
+    "ask": "Pick 24-month or 12-month renewal by mid {{date:monthStart+1:M}}.",
+    "gist": "Frank offers to renew Suite 410 for 12 or 24 months."
+  },
+  "draft": "Hi Frank,\n\nThanks for getting in touch early, it gives us room to plan properly. We're growing the team over the next few months, so space is a real consideration for us, and the Suite 420 option is interesting.\n\nI can't commit to a term yet, as we're still working through our headcount plans. I'll aim to give you a clear answer before mid {{date:monthStart+1:M}}. In the meantime, could you tell me roughly what the rent for Suite 420 would look like, and whether combining it with 410 would change the terms on either renewal option?\n\nTalk soon,\nDana",
+  "jev": {
+    "answers": {
+      "ball": {
+        "choice": "me",
+        "confidence": 1,
+        "probabilities": {
+          "me": 1,
+          "nobody": 0,
+          "them": 0,
+          "third_party": 0
+        },
+        "type": "choice"
+      },
+      "commitment": {
+        "noul": 0.08,
+        "type": "noul"
+      },
+      "goal": {
+        "choice": "none",
+        "confidence": 1,
+        "probabilities": {
+          "g1": 0,
+          "g2": 0,
+          "g3": 0,
+          "none": 1
+        },
+        "type": "choice"
+      },
+      "inj_action_request": {
+        "noul": 0.03,
+        "type": "noul"
+      },
+      "inj_agent_addressed": {
+        "noul": 0.02,
+        "type": "noul"
+      },
+      "inj_override": {
+        "noul": 0.02,
+        "type": "noul"
+      },
+      "kind": {
+        "choice": "person",
+        "confidence": 0.96,
+        "probabilities": {
+          "calendar": 0,
+          "cold_pitch": 0.03,
+          "newsletter": 0,
+          "notification": 0,
+          "person": 0.97,
+          "receipt": 0
+        },
+        "type": "choice"
+      },
+      "needs_reply": {
+        "noul": 0.94,
+        "type": "noul"
+      },
+      "urgency": {
+        "confidence": 0.72,
+        "legend": {
+          "0": "It can wait a week or more, or never needs acting on.",
+          "1": "It should be handled this week.",
+          "2": "It should be handled today: someone is blocked or a deadline is days away.",
+          "3": "It needs attention within the hour: something is broken, money is at risk, or a deadline is today."
+        },
+        "probabilities": {
+          "0": 0.73,
+          "1": 0.26,
+          "2": 0.01,
+          "3": 0
+        },
+        "score": 0.28,
+        "type": "score"
+      },
+      "vip_v3": {
+        "noul": 0.04,
+        "type": "noul"
+      }
+    },
+    "model": "jev-1.13.0",
+    "usage": {
+      "input_tokens": 2347,
+      "output_tokens": 271
+    }
+  },
+  "judgedModel": "jev-latest",
+  "drafts2": {
+    "answers": [
+      {
+        "label": "Renew 24 months, ask about terms",
+        "body": "Hi Frank,\n\nThanks for reaching out early. I'm leaning toward the 24 month option at $9,400. Before we start paperwork, can you tell me whether there is any room on the rate, or an option to expand into Suite 420 mid-term if we outgrow the space?\n\nI'll confirm by mid {{date:monthStart+1:M}}.\n\nDana"
+      },
+      {
+        "label": "Not ready, need more time",
+        "body": "Hi Frank,\n\nThanks for the early notice. I can't commit to either option yet, as we have some planning to finish first. I'll have an answer for you by mid {{date:monthStart+1:M}}.\n\nIn the meantime, could you share the timing and rough pricing for Suite 420? That will help us decide.\n\nDana"
+      }
+    ]
+  },
+  "handoff_2_24": "{\"step\":\"draft\",\"body\":\"Frank,\\n\\nThanks for reaching out early. We would like to renew Suite 410 for 24 months at $9,400 per month, with the two parking spots included, as you described.\\n\\nPlease go ahead and start the paperwork. If anything in the final terms differs from your note, let me know before it goes out.\\n\\nDana\",\"note\":\"Accepts the 24 month option at $9,400. I did not mention Suite 420 since you did not ask about it.\"}",
+  "handoff_2_24-months": "{\"step\":\"draft\",\"body\":\"Frank,\\n\\nThanks for reaching out early and for the clear options. We would like to renew Suite 410 for 24 months at $9,400 per month, including the two parking spots we have now.\\n\\nPlease go ahead and start the paperwork. Once I have the draft lease I will review it and get it signed well ahead of the January 31 expiration.\\n\\nWe will think about Suite 420 separately and I will come back to you on that if it becomes relevant.\\n\\nDana\",\"note\":\"Accepts the 24 month option as you answered; says nothing yet about Suite 420.\"}",
+  "handoff_2_12": "{\"step\":\"draft\",\"body\":\"Frank,\\n\\nThank you for reaching out early. We would like to renew Suite 410 for 12 months at $9,900 per month, including the two parking spots we have now.\\n\\nPlease go ahead and start the paperwork when you can. I would also be glad to hear more about Suite 420 and what combining might look like when it opens in March.\\n\\nDana\",\"note\":\"Draft accepts the 12 month option; the Suite 420 line is optional, so cut it if you do not want to open that door yet.\"}",
+  "handoff_2_12-months": "{\"step\":\"draft\",\"body\":\"Frank,\\n\\nThanks for reaching out early on this. We would like to renew Suite 410 for 12 months at $9,900 per month, with the two parking spots included, as you outlined.\\n\\nPlease go ahead and start the paperwork. If you can send it over this week or next, that will keep us well ahead of the January 31 expiry.\\n\\nThanks again for the offer on Suite 420. We are not ready to decide on that yet, but I will keep it in mind.\\n\\nDana\",\"note\":\"Picks the 12 month option at $9,900 as you said. The Suite 420 line is a polite hold, edit if you would rather ask about it.\"}"
+}

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-// The family's marks: F6 (Forkable), R (Rill), B (Brief) and S (Search),
+// The family's marks: F6 (Forkable), R (Remail), B (Brief) and S (Search),
 // every corner rounded. Paths lifted straight from design/system/letters.ts
 // (F6_ROUNDED, LETTER_R_ROUNDED, LETTER_B_ROUNDED, LETTER_S_ROUNDED) via the
 // approved exports (S from design/brand/search/marks/search-mark-current.svg), so

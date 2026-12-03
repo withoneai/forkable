@@ -1,0 +1,1 @@
+ALTER TABLE "thread_state" ADD COLUMN "matter_hold" text;

@@ -76,7 +76,7 @@ export function Hero({ template }: { template: Template }) {
           <span className="text-foreground">Fork the whole thing, add one block of it to your app, or use it right in chat.</span>
         </p>
         <div className="t-stagger-line t-stagger-line--4 mt-12 flex flex-col items-center justify-center gap-3">
-          <Terminal command="npm create forkable@latest rill" />
+          <Terminal command="npm create forkable@latest remail" />
           <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row">
             <a
               href="#templates"

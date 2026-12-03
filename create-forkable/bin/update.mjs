@@ -73,7 +73,16 @@ export async function update(args, state, h) {
       fix: "Run this inside a folder made by `npm create forkable@latest <id>`, or pass --dir <that folder>.",
     });
   }
-  const id = from.slice(0, from.lastIndexOf("@") > 0 ? from.lastIndexOf("@") : from.length);
+  let id = from.slice(0, from.lastIndexOf("@") > 0 ? from.lastIndexOf("@") : from.length);
+  // A fork of a template that was renamed since (rill is remail) updates from the new one.
+  if (!bundledTemplateIds().includes(id)) {
+    const catalog = readJson(join(packageRoot, "catalog.json"));
+    const hit = catalog?.templates?.find((t) => Array.isArray(t.aliases) && t.aliases.includes(id));
+    if (hit && bundledTemplateIds().includes(hit.id)) {
+      say(`"${id}" is now ${hit.name ?? hit.id}. Updating from ${hit.id}.`);
+      id = hit.id;
+    }
+  }
   const fromVersion = from.includes("@") ? from.slice(from.lastIndexOf("@") + 1) : null;
   state.template = id;
   state.fromVersion = fromVersion;

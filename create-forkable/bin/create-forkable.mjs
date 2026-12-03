@@ -89,6 +89,13 @@ function readBundledCatalog() {
   }
 }
 
+// A template that was renamed keeps its old id as an alias in the catalog
+// (rill is remail), so an old command or an old fork still finds it.
+function aliasTarget(catalog, id) {
+  const hit = catalog.templates.find((t) => Array.isArray(t.aliases) && t.aliases.includes(id));
+  return hit ? hit.id : null;
+}
+
 function isCatalog(value) {
   return value && typeof value === "object" && Array.isArray(value.templates) && value.templates.every((t) => t && typeof t.id === "string");
 }
@@ -153,7 +160,7 @@ Options:
   --for <who>         Who this fork is for, e.g. "real estate agents".
   --in <where>        Where, e.g. "Los Angeles". Written into local/profile.md.
   --template <id>     Template to copy. Default: forkable-starter.
-                      A name that matches a template id (rill, search) picks it.
+                      A name that matches a template id (remail, search) picks it.
   --list              Print the template catalog and exit.
 
 Update (inside a fork, or with --dir):
@@ -186,9 +193,9 @@ overwritten.
 Templates in this package: ${bundledTemplateIds().join(", ")}
 
 Examples:
-  npm create forkable@latest rill -- --for "real estate agents" --in "Los Angeles"
-  npm create forkable@latest rill -- --json --yes
-  cd rill && npm create forkable@latest update`);
+  npm create forkable@latest remail -- --for "real estate agents" --in "Los Angeles"
+  npm create forkable@latest remail -- --json --yes
+  cd remail && npm create forkable@latest update`);
 }
 
 // ---- args -----------------------------------------------------------------
@@ -287,7 +294,7 @@ function findPnpm() {
   return null;
 }
 
-// Template scripts call `pnpm` by name (Rill's start runs `pnpm --filter`).
+// Template scripts call `pnpm` by name (Remail's start runs `pnpm --filter`).
 // When only corepack's pnpm exists, put a tiny `pnpm` shim that forwards to
 // it on PATH for the child processes, so those nested calls work too.
 function corepackShimDir() {
@@ -334,10 +341,20 @@ async function fork(args, state) {
   const bundled = bundledTemplateIds();
 
   // No --template given, but the name matches a real template id (e.g.
-  // `npm create forkable rill`): fork that business instead of the base
+  // `npm create forkable remail`): fork that business instead of the base
   // starter. An explicit --template always wins.
   if (!args.templateExplicit && bundled.includes(slug) && availableIds(catalog).includes(slug)) {
     args.template = slug;
+  }
+  // The same for an id a template used to have: `npm create forkable rill`
+  // forks Remail into a folder named rill, and says so.
+  const asked = args.templateExplicit ? args.template : slug;
+  const renamedTo = bundled.includes(asked) ? null : aliasTarget(catalog, asked);
+  if (renamedTo && (args.templateExplicit || args.template === DEFAULT_TEMPLATE)) {
+    args.template = renamedTo;
+    state.renamedFrom = asked;
+    const name = catalog.templates.find((t) => t.id === renamedTo)?.name ?? renamedTo;
+    say(`"${asked}" is now ${name}. Forking ${renamedTo}. Next time: npm create forkable@latest ${renamedTo}`);
   }
   state.template = args.template;
 

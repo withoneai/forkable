@@ -5,11 +5,11 @@
 //
 //   node scripts/mirror-templates.mjs                  sync every mirror, one commit each when content changed
 //   node scripts/mirror-templates.mjs --check          exit 1 if any mirror is stale (CI), write nothing
-//   node scripts/mirror-templates.mjs --only rill      one template
+//   node scripts/mirror-templates.mjs --only remail      one template
 //   node scripts/mirror-templates.mjs --out <dir>      where the mirrors live (default ~/projects/forkable-mirrors)
 //   node scripts/mirror-templates.mjs --source <sha>   source commit named in the commit message (default: git HEAD)
 //
-// Each mirror is <out>/<repo> (forkable-rill, forkable-search,
+// Each mirror is <out>/<repo> (forkable-remail, forkable-search,
 // forkable-starter), its own git repo. The files are what `npm create forkable` would hand a fork
 // (package.json and forkable.json renamed and given lineage,
 // local/profile.md with {{FOR}} and {{IN}} left as placeholders), plus a
@@ -88,25 +88,25 @@ externalPort = 80
 - **Lovable** builds from a prompt, not a repo import. Point the prompt at
   this repo.`,
   },
-  rill: {
-    repo: "forkable-rill",
-    title: "Rill",
+  remail: {
+    repo: "forkable-remail",
+    title: "Remail",
     pm: "pnpm",
     // pnpm is pinned through npx so the run button works whether or not the
     // Replit Node module puts pnpm on PATH; npx adds it to PATH for the
     // scripts that call pnpm again. Vite only answers hosts it knows, so the
     // Replit preview domains are added for the dev server.
-    replit: `# Replit config for the Rill mirror.
-# Import: https://replit.com/github.com/${MIRROR_OWNER}/forkable-rill
+    replit: `# Replit config for the Remail mirror.
+# Import: https://replit.com/github.com/${MIRROR_OWNER}/forkable-remail
 # The run button installs with pnpm and starts \`pnpm dev\`: the API on
 # 127.0.0.1:51789 (internal only) and the Vite UI on 0.0.0.0:5180, mapped
 # to 80, on the Acme sample inbox. No keys needed.
 # Database: embedded Postgres by default (a native Linux binary in
-# node_modules, data in ~/.rill/db). If it will not start here, add
-# Replit's PostgreSQL database; it sets DATABASE_URL, which Rill uses
+# node_modules, data in ~/.remail/db). If it will not start here, add
+# Replit's PostgreSQL database; it sets DATABASE_URL, which Remail uses
 # instead.
 # Sign in with One needs a Connect app whose redirect URI matches this
-# Repl's URL, which Rill does not support yet (it pins
+# Repl's URL, which Remail does not support yet (it pins
 # http://localhost:51789/api/one/callback), so on Replit it runs on the
 # sample only. Publishing needs the server on 0.0.0.0 and one port, also
 # not supported yet.
@@ -119,11 +119,11 @@ externalPort = 80
 `,
     builders: `- **Replit**: the \`.replit\` here installs with pnpm and starts \`pnpm dev\`,
   the UI on port 5180 (mapped to 80) over the Acme sample. If the embedded
-  Postgres will not start, add Replit's PostgreSQL database; Rill uses its
+  Postgres will not start, add Replit's PostgreSQL database; Remail uses its
   \`DATABASE_URL\`. Sign in with One does not work there yet (the callback is
   pinned to localhost).
 - **Bolt** runs in a browser sandbox that cannot start Postgres or open a
-  raw database connection, so Rill does not run there today.
+  raw database connection, so Remail does not run there today.
 - **Lovable** builds from a prompt, not a repo import. Point the prompt at
   this repo.`,
   },
@@ -131,7 +131,7 @@ externalPort = 80
     repo: "forkable-search",
     title: "Search",
     pm: "pnpm",
-    // Same shape as Rill: pnpm pinned through npx, Replit hosts allowed for
+    // Same shape as Remail: pnpm pinned through npx, Replit hosts allowed for
     // Vite. Search wants Node 22.12 or newer, hence nodejs-22.
     replit: `# Replit config for the Search mirror.
 # Import: https://replit.com/github.com/${MIRROR_OWNER}/forkable-search

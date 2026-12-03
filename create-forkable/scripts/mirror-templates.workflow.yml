@@ -6,14 +6,14 @@
 # has approved publishing the mirror repos:
 #
 #   1. Create each mirror repo, public, and mark it as a GitHub template:
-#        gh repo create withoneai/forkable-rill --public --description "Rill, a Forkable template (mirror of withoneai/forkable)"
-#        gh repo edit withoneai/forkable-rill --template
+#        gh repo create withoneai/forkable-remail --public --description "Remail, a Forkable template (mirror of withoneai/forkable)"
+#        gh repo edit withoneai/forkable-remail --template
 #      (same for forkable-starter). `--template` is what makes
-#      "Use this template" and `gh repo create <new> --template withoneai/forkable-rill` work.
+#      "Use this template" and `gh repo create <new> --template withoneai/forkable-remail` work.
 #   2. One deploy key per mirror (GitHub deploy keys are per repo):
-#        ssh-keygen -t ed25519 -N "" -C "forkable-mirror-rill" -f mirror-rill
-#        gh repo deploy-key add mirror-rill.pub --repo withoneai/forkable-rill --allow-write --title "forkable mirror sync"
-#        gh secret set MIRROR_DEPLOY_KEY_RILL --repo withoneai/forkable < mirror-rill
+#        ssh-keygen -t ed25519 -N "" -C "forkable-mirror-remail" -f mirror-remail
+#        gh repo deploy-key add mirror-remail.pub --repo withoneai/forkable-remail --allow-write --title "forkable mirror sync"
+#        gh secret set MIRROR_DEPLOY_KEY_REMAIL --repo withoneai/forkable < mirror-remail
 #      Then delete the local key files. Starter: MIRROR_DEPLOY_KEY_STARTER.
 #   3. git mv create-forkable/scripts/mirror-templates.workflow.yml .github/workflows/mirror-templates.yml
 #
@@ -51,9 +51,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: rill
-            repo: forkable-rill
-            key: MIRROR_DEPLOY_KEY_RILL
+          - id: remail
+            repo: forkable-remail
+            key: MIRROR_DEPLOY_KEY_REMAIL
           - id: forkable-starter
             repo: forkable-starter
             key: MIRROR_DEPLOY_KEY_STARTER

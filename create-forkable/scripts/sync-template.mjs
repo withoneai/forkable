@@ -4,18 +4,16 @@
 // (wired as "prepack") and by hand after editing a source repo.
 //
 //   node scripts/sync-template.mjs              every template
-//   node scripts/sync-template.mjs --only <id>  one template (repeatable), so
-//                                               syncing Search never re-copies
-//                                               Rill from whatever branch orez/
-//                                               has checked out
+//   node scripts/sync-template.mjs --only <id>  one template (repeatable); the
+//                                               rest are left alone
 //   node scripts/sync-template.mjs --only search --ref <ref>
 //                                               export another git ref of the
 //                                               git-sourced templates
 //
 // A template with a `ref` is exported from git (`git archive <ref>`), not
 // copied from its working tree, so private untracked or uncommitted files
-// in that repo never reach the package. Search defaults to its
-// `public-ready` branch.
+// in that repo never reach the package. Search and Builder default to their
+// `public-ready` branch, Remail to `remail-public`.
 import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
@@ -32,7 +30,7 @@ const SKIP_PATHS = ["docs/qa", "site/docs/qa"];
 
 const TEMPLATES = [
   { id: "forkable-starter", src: join(here, "..", "..", "starter") },
-  { id: "rill", src: join(homedir(), "projects", "connect-usecases", "orez") },
+  { id: "remail", src: join(homedir(), "projects", "connect-usecases", "rill"), ref: "remail-public" },
   { id: "search", src: join(homedir(), "projects", "connect-usecases", "search"), ref: "public-ready" },
   { id: "builder", src: join(homedir(), "projects", "connect-usecases", "builder"), ref: "public-ready" },
 ];

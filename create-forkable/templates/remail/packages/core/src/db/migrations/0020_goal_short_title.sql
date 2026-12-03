@@ -1,0 +1,1 @@
+ALTER TABLE "goals" ADD COLUMN "short_title" text;

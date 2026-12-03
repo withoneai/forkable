@@ -99,7 +99,7 @@ export function ForkSection({ template }: { template: Template }) {
           ))}
         </div>
         {/* Replit and Bolt import a whole repo, so this row waits until a
-            template has a standalone one. Rill lives inside withoneai/forkable. */}
+            template has a standalone one. Remail lives inside withoneai/forkable. */}
         {template.repo && <KeepBuilding template={{ ...template, repo: template.repo }} />}
         {template.code && (
           <div className="mt-3 flex justify-center">

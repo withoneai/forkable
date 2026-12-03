@@ -1,0 +1,8 @@
+{
+  "starter": "0.1.0",
+  "forkedFrom": null,
+  "name": "remail",
+  "tagline": "Your goals and your VIPs decide what you see first.",
+  "sample": "Acme Inc",
+  "welcome": "forkable/welcome.mjs"
+}

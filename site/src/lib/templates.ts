@@ -56,7 +56,7 @@ export interface Template {
   code?: string;
   /** A standalone public repo (owner/name) the Replit, Bolt and Lovable links can open. */
   repo?: string;
-  /** Builders that can run it (embedded Postgres, as in Rill and Search, can't start in Bolt). */
+  /** Builders that can run it (embedded Postgres, as in Remail and Search, can't start in Bolt). */
   builders: Builder[];
   description: string;
   kind: string;
@@ -74,9 +74,9 @@ export interface Template {
 export const CATALOG: Catalog = catalogJson as Catalog;
 
 const DISPLAY: Record<string, Display> = {
-  rill: {
+  remail: {
     mark: "R",
-    // Bolt runs Node in the browser, so Rill's embedded Postgres can't start there.
+    // Bolt runs Node in the browser, so Remail's embedded Postgres can't start there.
     builders: ["replit", "lovable"],
     tier: "Official",
     cardNote: "It never touches more than you let it.",
@@ -94,7 +94,7 @@ const DISPLAY: Record<string, Display> = {
     mark: "S",
     cardDescription:
       "One search box over your CRM, mail, calendars, docs, chat and meeting notes. An AI answers with citations, and a new profile adds any other tool.",
-    // Embedded Postgres with pgvector, so like Rill it can't start in Bolt.
+    // Embedded Postgres with pgvector, so like Remail it can't start in Bolt.
     builders: ["replit", "lovable"],
     tier: "Official",
     platforms: [

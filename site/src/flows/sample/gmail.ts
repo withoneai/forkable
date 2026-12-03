@@ -3,7 +3,7 @@ import base from "./gmail.json";
 // The Acme Inc sample inbox (Dana Reyes, CEO of Acme Inc), shaped exactly
 // like Gmail's "List and View Email Threads" answers on a real grant:
 // threads[].messages[] with sender, receiver, time, subject, body, labelIds
-// and internalDate. The 24 threads in gmail.json started as the ones Rill and
+// and internalDate. The 24 threads in gmail.json started as the ones Remail and
 // the blocks gallery show, with a few day names changed so every flow on this
 // page tells one story (WORLD.md). EXTRA is made up for this page: mail Dana
 // sent that never got a reply (Follow-up radar) and a few more newsletter

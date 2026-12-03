@@ -1,0 +1,26 @@
+{
+  "name": "@withone/remail",
+  "version": "0.1.0",
+  "description": "Remail, an AI email client on your own Gmail. Your goals and VIPs decide what you see first.",
+  "license": "MIT",
+  "author": "One Systems, Inc.",
+  "homepage": "https://remail.forkable.dev",
+  "type": "module",
+  "bin": { "remail": "./bin/remail.mjs" },
+  "scripts": {
+    "demo": "tsx src/index.ts demo",
+    "record": "tsx src/index.ts record",
+    "eval:injections": "tsx src/index.ts eval injections",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remail/core": "workspace:*",
+    "@remail/server": "workspace:*",
+    "dotenv": "^16.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}

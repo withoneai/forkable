@@ -25,7 +25,7 @@ Options:
   --for <who>         Who this fork is for, e.g. "real estate agents".
   --in <where>        Where, e.g. "Los Angeles". Written into local/profile.md.
   --template <id>     Template to copy. Default: forkable-starter.
-                      A name that matches a template id (rill, search) picks it.
+                      A name that matches a template id (remail, search) picks it.
   --list              Print the template catalog and exit.
   --json              Machine output: one JSON object on stdout.
   --no-json           Force human output.
@@ -59,10 +59,10 @@ installs dependencies after a clean merge (`--no-install` skips that).
 Works on every fork made by create-forkable, old ones included.
 
 Four templates ship in this package: `forkable-starter` (the default, a
-small single-package app), `rill`, a full AI email client, `search`, one
+small single-package app), `remail`, a full AI email client, `search`, one
 search box over everything a user connects, with an AI that answers with
 citations, and `builder`, an app builder driven by your own coding agent.
-Rill, Search and Builder each have their own pnpm workspace, database and UI (Search
+Remail, Search and Builder each have their own pnpm workspace, database and UI (Search
 needs Node 22.12 or newer). A template
 that ships a `pnpm-workspace.yaml` installs and runs with pnpm instead of
 npm; everything else needs nothing beyond Node. More official and
@@ -74,7 +74,7 @@ create-forkable never prompts, and it never overwrites a directory.
 
 ```
 npm create forkable@latest -- --list --json
-npm create forkable@latest rill -- --json --yes
+npm create forkable@latest remail -- --json --yes
 ```
 
 `--list` reads the live catalog at https://forkable.dev/templates.json
@@ -90,8 +90,8 @@ end:
 ```json
 {
   "ok": true,
-  "dir": "/abs/path/rill",
-  "template": "rill",
+  "dir": "/abs/path/remail",
+  "template": "remail",
   "version": "0.1.0",
   "cliVersion": "0.3.0",
   "packageManager": "pnpm",
@@ -99,11 +99,11 @@ end:
   "installed": true,
   "demoExitCode": 0,
   "git": true,
-  "nextSteps": [{ "read": "/abs/path/rill/AGENTS.md", "why": "..." }],
+  "nextSteps": [{ "read": "/abs/path/remail/AGENTS.md", "why": "..." }],
   "envNeededToGoLive": ["..."],
-  "agentsMd": "/abs/path/rill/AGENTS.md",
+  "agentsMd": "/abs/path/remail/AGENTS.md",
   "warnings": [],
-  "welcome": "/abs/path/rill/forkable/welcome.mjs"
+  "welcome": "/abs/path/remail/forkable/welcome.mjs"
 }
 ```
 
@@ -119,7 +119,10 @@ JSON mode also turns on by itself when stdin is not a TTY and either `CI`
 is set or stdout is not a TTY. A person piping the output to a log still
 has a TTY on stdin and keeps the human output. `--no-json` forces it off.
 
-A template with a `pnpm-workspace.yaml` (Rill, Search) needs pnpm. When pnpm is
+Remail was called Rill. The old id still works: `npm create forkable@latest rill`
+forks Remail and says so, and `update` inside an older Rill fork merges Remail in.
+
+A template with a `pnpm-workspace.yaml` (Remail, Search) needs pnpm. When pnpm is
 not on PATH, create-forkable tries `corepack pnpm` and stops with
 `PNPM_MISSING` only if that fails too.
 
@@ -135,7 +138,7 @@ MIT licensed.
 The official templates are built in their own repos and copied in here by
 `npm run sync-template` (also run as `prepack`). `node
 scripts/sync-template.mjs --only search` copies one template and leaves the
-rest alone, so syncing Search never re-copies Rill from whatever branch
+rest alone, so syncing Search never re-copies Remail from whatever branch
 its repo has checked out. Search is exported from git (`git archive` of its
 `public-ready` branch, `--ref <ref>` to pick another), never from its
 working tree, so private or uncommitted files there never ship.
@@ -144,7 +147,7 @@ working tree, so private or uncommitted files there never ship.
 
 Replit and Bolt import whole repos, and `gh repo create --template` needs a
 repo marked as a template, so each template here also has a standalone
-mirror (`withoneai/forkable-rill`, `withoneai/forkable-search`,
+mirror (`withoneai/forkable-remail`, `withoneai/forkable-search`,
 `withoneai/forkable-starter`).
 `npm run mirror-templates` writes them to `~/projects/forkable-mirrors/<repo>`
 (`--out` to change it), one commit per sync that names the source commit,

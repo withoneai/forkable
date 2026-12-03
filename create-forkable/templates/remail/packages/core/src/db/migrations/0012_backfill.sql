@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "backfill_days" integer DEFAULT 30 NOT NULL;

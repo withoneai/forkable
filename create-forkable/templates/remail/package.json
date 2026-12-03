@@ -1,0 +1,44 @@
+{
+  "name": "remail",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remail, an AI email client on your own Gmail. Your goals and VIPs decide what you see first. Every user connects through One Connect.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n server,ui -c yellow,magenta --kill-others-on-fail 'pnpm --filter @remail/server dev' 'wait-on -t 60000 http-get://127.0.0.1:51789/api/health && pnpm --filter @remail/ui dev'",
+    "dev:server": "pnpm --filter @remail/server dev",
+    "dev:ui": "pnpm --filter @remail/ui dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json",
+    "start": "pnpm --filter @withone/remail demo",
+    "welcome": "node forkable/welcome.mjs",
+    "connect": "node scripts/connect.mjs",
+    "record": "RECORD=1 pnpm --filter @withone/remail record",
+    "eval:injections": "pnpm --filter @withone/remail eval:injections",
+    "db:generate": "pnpm --filter @remail/core generate",
+    "test": "pnpm --filter @remail/core test"
+  },
+  "dependencies": {
+    "@withone/connect": "^0.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "concurrently": "^9.1.0",
+    "typescript": "^5.9.3",
+    "wait-on": "^8.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.4.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@embedded-postgres/darwin-arm64",
+      "@embedded-postgres/darwin-x64",
+      "@embedded-postgres/linux-x64",
+      "@embedded-postgres/linux-arm64",
+      "esbuild"
+    ]
+  }
+}

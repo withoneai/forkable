@@ -28,12 +28,15 @@
       ]
     },
     {
-      "id": "rill",
-      "name": "Rill",
+      "id": "remail",
+      "name": "Remail",
+      "aliases": [
+        "rill"
+      ],
       "status": "available",
       "kind": "Email",
       "tagline": "Your goals and your VIPs decide what you see first.",
-      "description": "An email client on your Gmail. It sorts mail by your VIPs and goals and drafts the reply.",
+      "description": "An email client on your Gmail or Outlook. Your goals and VIPs set the order, it drafts the reply, and you answer one decision at a time.",
       "platforms": [
         "gmail",
         "google-calendar",
@@ -44,11 +47,11 @@
         "typesafe"
       ],
       "packageManager": "pnpm",
-      "create": "npm create forkable@latest rill",
+      "create": "npm create forkable@latest remail",
       "demo": "pnpm start",
-      "site": "https://rill.forkable.dev",
-      "code": "https://github.com/withoneai/forkable/tree/main/create-forkable/templates/rill",
-      "repo": "withoneai/forkable-rill",
+      "site": "https://remail.forkable.dev",
+      "code": "https://github.com/withoneai/forkable/tree/main/create-forkable/templates/remail",
+      "repo": "withoneai/forkable-remail",
       "envToGoLive": [
         "ONE_CLIENT_ID",
         "ONE_CLIENT_SECRET",
