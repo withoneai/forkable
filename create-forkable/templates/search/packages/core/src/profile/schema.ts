@@ -36,6 +36,7 @@ export const exprSchema: z.ZodType<Expr> = z.lazy(() =>
     z.strictObject({ template }),
     z.strictObject({ coalesce: z.array(exprSchema).min(1) }),
     z.strictObject({ join: z.array(exprSchema).min(1), sep: z.string().optional() }),
+    z.strictObject({ latest: z.array(exprSchema).min(1) }),
     z.strictObject({ test: z.string().min(1) }),
   ]),
 );
@@ -116,6 +117,11 @@ const deletesSchema = z.strictObject({
   when: z.string().optional(),
   reconcile: z.enum(["never", "onFullPass"]).optional(),
   fullPassEvery: duration.optional(),
+  reconcileWindow: duration.optional(),
+});
+
+const historySchema = z.strictObject({
+  each: path, field: z.string().min(1), at: exprSchema, value: exprSchema.optional(), from: exprSchema.optional(), to: exprSchema.optional(),
 });
 
 const fieldsSchema = z.strictObject({
@@ -124,6 +130,14 @@ const fieldsSchema = z.strictObject({
   snippet: exprSchema.optional(),
   occurredAt: exprSchema,
   updatedAt: exprSchema.optional(),
+  /** Named times (audit D): when it was created at the source, when a span ends, when a plan is due or closes. */
+  createdAt: exprSchema.optional(),
+  endAt: exprSchema.optional(),
+  dueAt: exprSchema.optional(),
+  /** The IANA zone the source wrote the time in ("America/Los_Angeles"). */
+  timeZone: exprSchema.optional(),
+  /** What occurredAt means for this profile: sent, received, starts, created, edited, happened. */
+  dateKind: z.enum(["sent", "received", "starts", "created", "edited", "happened"]).optional(),
   url: template.optional(),
   container: exprSchema.optional(),
   groupKey: exprSchema.optional(),
@@ -153,6 +167,8 @@ const chunkSchema = z.strictObject({
   strategy: z.enum(["whole", "paragraph", "message", "heading"]),
   unit: path.optional(),
   unitBody: exprSchema.optional(),
+  unitAt: exprSchema.optional(),
+  unitFrom: exprSchema.optional(),
   maxTokens: z.number().int().min(50).max(2000).optional(),
   overlapTokens: z.number().int().min(0).max(500).optional(),
   header: template.optional(),
@@ -213,6 +229,20 @@ const profileObject = z.strictObject({
   keep: z.string().optional(),
   fields: fieldsSchema,
   entities: entitiesSchema.optional(),
+  codes: z.array(z.strictObject({
+    request: z.any().optional(), each: path.optional(), id: path.optional(), label: z.union([path, z.array(path).min(1)]).optional(),
+    fields: z.array(z.string().min(1)).min(1), fallback: z.record(z.string(), z.string()).optional(), unknown: z.string().optional(),
+  })).optional(),
+  history: z.array(historySchema).optional(),
+  identity: z.strictObject({
+    keys: z.array(z.strictObject({
+      ns: z.enum(["ical", "msgid", "url", "issue"]).describe("ical: calendar invite id; msgid: email Message-ID; url: a link to the record; issue: an issue key"),
+      paths: z.array(path).min(1).max(4),
+      strength: z.enum(["exact", "strong", "weak"]).optional(),
+      withStart: z.boolean().optional().describe("Add the record's start (one invite id covers every instance of a series)"),
+      lower: z.boolean().optional(),
+    })).min(1).max(8),
+  }).optional().describe("How records are recognized in other tools (one thing, many records)"),
   chunk: chunkSchema.optional(),
   classify: z.array(classifySchema).optional(),
   limits: limitsSchema.optional(),

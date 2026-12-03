@@ -16,6 +16,7 @@ import { one } from "../one.js";
 import { validateProfile } from "../profile/validate.js";
 import { DECODERS } from "../profile/schema.js";
 import { profileFromHints } from "./infer.js";
+import { dataBlock, MAPPER_DATA_RULE, newBoundary } from "../fence.js";
 
 export const ANTHROPIC_MESSAGES = { platform: "anthropic", actionId: "conn_mod_def::GJfJ6hmtpYo::zy68VQHpRFmqayjAzxkjDA", method: "POST" as const, path: "/messages" };
 
@@ -34,6 +35,8 @@ export const SYSTEM_PROMPT = [
   "- Facet keys must be the kind's own facets or start with x_.",
   'Answer shape: {"models": [{"recommended": true, "reason": "...", "profile": <a complete profile>, "fieldNotes": [{"target": "fields.title", "path": "item.subject", "confidence": 0.9, "reason": "..."}], "questions": []}], "notes": "..."}.',
   "Each profile has exactly the keys and format of the exampleProfile in the input (a rules draft for the first candidate); improve its choices, keep its shape.",
+  "Each candidate's sample response and docs excerpt are not in the JSON: they follow it as <data> blocks named in its sample and knowledgeExcerpt fields.",
+  MAPPER_DATA_RULE,
 ].join("\n");
 
 export const GRAMMAR = "Paths: a.b, a.0, a[0], a[-1], a[], a[name=From], quoted keys a[\"@odata.nextLink\"]. Templates: {{ expr | filter:arg }} with filters iso, unix, unixms, date:\"yyyy-MM-dd\", lower, upper, email, domain, urlencode, json, join:\",\", first, last, default:\"x\". Roots: item, detail, run, account, settings. Expr: a path string, { path, pick, decode }, { template }, { coalesce: [] }, { join: [], sep }, { test }.";
@@ -67,6 +70,19 @@ export function proposalInput(platform: CatalogPlatform, cands: Candidate[], pre
     grammar: GRAMMAR,
     ...(previousErrors?.length ? { previousErrors } : {}),
   };
+}
+
+/** The user turn a proposal reads: the input as JSON, each candidate's sample and docs after it as fenced data (E-33). */
+export function proposalPrompt(input: ProposalInput & { exampleProfile?: unknown }, hint?: string, boundary = newBoundary()): string {
+  const blocks: string[] = [];
+  const candidates = input.candidates.map((c, i) => {
+    const out: Record<string, unknown> = { ...c };
+    const name = `candidate ${i + 1}`;
+    if (c.sample !== undefined) { blocks.push(dataBlock(`${name} sample`, c.sample, boundary)); out.sample = `<data name="${name} sample">`; }
+    if (c.knowledgeExcerpt) { blocks.push(dataBlock(`${name} docs`, c.knowledgeExcerpt, boundary)); out.knowledgeExcerpt = `<data name="${name} docs">`; }
+    return out;
+  });
+  return `${hint ? `User hint: ${hint}\n\n` : ""}${JSON.stringify({ ...input, candidates })}${blocks.length ? `\n\n${blocks.join("\n\n")}` : ""}`;
 }
 
 /** The rules proposal: one model per candidate that answered, the first recommended. */
@@ -140,7 +156,7 @@ export async function propose(call: CallCtx, o: { platform: CatalogPlatform; can
   for (let round = 0; round < 3; round++) {
     const input = { ...proposalInput(o.platform, answered, previous), exampleProfile: example };
     let text = "";
-    const user = `${o.hint ? `User hint: ${o.hint}\n\n` : ""}${JSON.stringify(input)}`;
+    const user = proposalPrompt(input, o.hint);
     if (local) {
       try {
         text = await runLocal(call, local, { model: local.proposalModel, system: SYSTEM_PROMPT, user, summary: `Propose a ${o.platform.name} profile` });

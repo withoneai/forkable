@@ -14,13 +14,12 @@ const TABS = [
 
 export function SettingsLayout() {
   const loc = useLocation();
-  const wide = loc.pathname.startsWith("/settings/integrations");
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn("mx-auto flex w-full flex-col gap-6 px-6 pb-12 pt-7", wide ? "max-w-[960px]" : "max-w-[760px]")}>
+      <div className={cn("mx-auto flex w-full flex-col gap-6 px-4 pb-12 pt-5 sm:px-6 sm:pt-7", "max-w-[960px]")}>
         <header className="flex flex-col gap-3">
           <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-          <nav className="flex items-center gap-0.5 border-b border-border" aria-label="Settings sections">
+          <nav className="flex flex-wrap items-center gap-0.5 border-b border-border" aria-label="Settings sections">
             {TABS.map((t) => (
               <NavLink
                 key={t.to}

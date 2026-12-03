@@ -20,6 +20,8 @@ import { parseQuery } from "../query/parse.js";
 import { normalizeQuestion } from "../sample/world.js";
 import { JEV_ACTION } from "../classify/jev.js";
 import { rememberedQuery } from "./hybrid.js";
+import { zoneOr } from "../query/dates.js";
+import { clockText, zoneLabel } from "../time/format.js";
 
 const TOP = 30;
 /** The wait before the RRF order answers on its own. Tests lower it. */
@@ -45,7 +47,8 @@ interface Candidate { kind: string; source: string; title: string; date: string 
 export async function jevRerank(ctx: EngineCtx, userId: string, req: RerankRequest): Promise<RerankResponse> {
   const t0 = Date.now();
   const q = rememberedQuery(req.queryId);
-  const base = (reason: RerankResponse["reason"], order = q?.ids ?? []): RerankResponse => ({ queryId: req.queryId, order, reranked: false, ms: Date.now() - t0, reason });
+  const out = (ids: string[]) => ids.map((id) => q?.alias?.get(id) ?? id);
+  const base = (reason: RerankResponse["reason"], order = q?.ids ?? []): RerankResponse => ({ queryId: req.queryId, order: out(order), reranked: false, ms: Date.now() - t0, reason });
   if (!q || q.userId !== userId) return base("off", []);
   const settings = await ctx.settingsFor(userId);
   if (!settings.rerank) return base("off");
@@ -54,14 +57,18 @@ export async function jevRerank(ctx: EngineCtx, userId: string, req: RerankReque
   if (text.split(/\s+/).filter(Boolean).length < (sample ? 1 : 3)) return base("short_query");
   const query = normalizeQuestion(text);
   const top = q.ids.slice(0, TOP);
+  const zone = zoneOr(q.tz);
+  const nowMs = ctx.now().getTime();
   const rows = top.length ? await ctx.db.select({ id: items.id, platform: items.platform, externalId: items.externalId, kind: items.kind, title: items.title, occurredAt: items.occurredAt, snippet: items.snippet, body: items.body }).from(items).where(inArray(items.id, top)) : [];
   const byId = new Map(rows.map((r) => [r.id, r]));
   const cands = new Map<string, { c: Candidate; hash: string }>();
   for (const id of top) {
     const it = byId.get(id);
     if (!it) continue;
-    const c: Candidate = { kind: it.kind, source: platformName(it.platform), title: it.title, date: it.occurredAt.toISOString().slice(0, 10), excerpt: (it.snippet || it.body || "").slice(0, 300) };
-    cands.set(id, { c, hash: sha16(canonicalJson({ model: sample ? "sample" : settings.jevModel, ...c })) });
+    // Jev reads the time in the person's zone (audit D-06); the stored score stays keyed by the plain date, so no score is asked again
+    const legacy: Candidate = { kind: it.kind, source: platformName(it.platform), title: it.title, date: it.occurredAt.toISOString().slice(0, 10), excerpt: (it.snippet || it.body || "").slice(0, 300) };
+    const c: Candidate = { ...legacy, date: `${clockText(it.occurredAt.getTime(), zone, nowMs)} ${zoneLabel(zone, it.occurredAt.getTime())}` };
+    cands.set(id, { c, hash: sha16(canonicalJson({ model: sample ? "sample" : settings.jevModel, ...legacy })) });
   }
 
   // what Jev already said about these items for this query, while they still read the same
@@ -73,14 +80,14 @@ export async function jevRerank(ctx: EngineCtx, userId: string, req: RerankReque
   }
   const stored = rel.size;
   const missing = [...cands.keys()].filter((id) => !rel.has(id));
-  const done = (asked: number): RerankResponse => ({ queryId: req.queryId, order: fuseRerank(q.ids, rel), reranked: true, ms: Date.now() - t0, stored, asked });
+  const done = (asked: number): RerankResponse => ({ queryId: req.queryId, order: out(fuseRerank(q.ids, rel)), reranked: true, ms: Date.now() - t0, stored, asked });
   if (!missing.length) return done(0);
 
   const key = `${userId}\u0000${query}\u0000${missing.map((id) => `${id}:${cands.get(id)!.hash}`).join(",")}`;
   let ask = inflight.get(key);
   if (!ask) {
     const call: CallCtx = { db: ctx.db, userId, actor: "classifier", mode: sample ? "fixture" : "connect", oneConnect: ctx.oneConnect, transport: ctx.transport };
-    ask = askJev(ctx, call, { userId, text, query, sample, model: settings.jevModel, missing, cands, byId })
+    ask = askJev(ctx, call, { userId, text, query, sample, model: settings.jevModel, missing, cands, byId, now: `${clockText(nowMs, zone, nowMs)} ${zoneLabel(zone, nowMs)}` })
       .finally(() => { inflight.delete(key); });
     inflight.set(key, ask);
   }
@@ -96,7 +103,7 @@ export async function jevRerank(ctx: EngineCtx, userId: string, req: RerankReque
 /** One Jev call for the missing candidates; stores what it answers, even after the request that started it gave up. Never throws. */
 async function askJev(ctx: EngineCtx, call: CallCtx, o: {
   userId: string; text: string; query: string; sample: boolean; model: string; missing: string[];
-  cands: Map<string, { c: Candidate; hash: string }>; byId: Map<string, { platform: string; externalId: string }>;
+  cands: Map<string, { c: Candidate; hash: string }>; byId: Map<string, { platform: string; externalId: string }>; now: string;
 }): Ask {
   const t0 = Date.now();
   const scores = new Map<string, number>();
@@ -110,7 +117,7 @@ async function askJev(ctx: EngineCtx, call: CallCtx, o: {
       const candidates = o.missing.map((id, n) => ({ n, ...o.cands.get(id)!.c }));
       const questions = Object.fromEntries(o.missing.map((_, n) => [`rel_${n}`, { type: "score", instructions: `How well does \`candidates[${n}]\` answer \`query\`?`, criteria: ["Unrelated to the query.", "Mentions it in passing.", "About the query.", "Exactly what was asked."] }]));
       const [u] = await ctx.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, o.userId));
-      const res = await one.call<{ answers?: Record<string, unknown> }>(call, { ...JEV_ACTION, action: "rerank", level: "read", summary: "Put search results in a better order", body: { model: o.model, state: { query: o.text, me: { name: u?.name, email: u?.email }, candidates }, questions } });
+      const res = await one.call<{ answers?: Record<string, unknown> }>(call, { ...JEV_ACTION, action: "rerank", level: "read", summary: "Put search results in a better order", body: { model: o.model, state: { query: o.text, me: { name: u?.name, email: u?.email }, now: o.now, candidates }, questions } });
       for (const [n, id] of o.missing.entries()) {
         const v = res.answers?.[`rel_${n}`];
         const s = typeof v === "number" ? v : v && typeof v === "object" ? Number((v as Record<string, unknown>).score ?? (v as Record<string, unknown>).level ?? 0) : 0;

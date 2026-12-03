@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   acceptImport, connectionsFor, createDraft, pickModels, dbSchema, discardDraft, dryRun, exportPack, fetchPackUrl, getDraft, hashProfile, importPack,
   listPlatforms, patchDraft, previewDraft, reproposeDraft, saveDraft, upsertProfileVersion, validateDraft, validateProfile, draftEstimate,
-  type SearchProfile,
+  profileWriteIssues, type SearchProfile,
 } from "@search/core";
 import { assistDraft, type AssistInput } from "@search/core/mapper/assist";
 import type { AppEnv } from "../deps.js";
@@ -43,12 +43,25 @@ profileRoutes.get("/profiles/:id/versions", async (c) => {
   return c.json(rows.map((r) => ({ version: r.version, profileHash: r.profileHash, createdAt: r.createdAt.toISOString(), note: r.note })));
 });
 
+/** What the read check needs: the person's catalog, or the sample (E-07). */
+function guardFor(c: Parameters<typeof requireUser>[0], u: { id: string; isSample: boolean }) {
+  const deps = c.get("deps");
+  return { db: deps.db, oneConnect: deps.oneConnect, userId: u.id, mode: (u.isSample ? "fixture" : "connect") as "fixture" | "connect" };
+}
+
+/** Search reads only: a source that names a change is refused before it is saved. */
+async function refuseWrites(c: Parameters<typeof requireUser>[0], u: { id: string; isSample: boolean }, p: SearchProfile): Promise<void> {
+  const writes = await profileWriteIssues(guardFor(c, u), p);
+  if (writes.length) throw new ApiError(403, "not_read_only", writes[0]!.message, { report: { ok: false, issues: writes.map((w) => ({ check: "actions", level: "error", message: w.message, profileId: p.id })) } });
+}
+
 async function ownCopy(c: Parameters<typeof requireUser>[0], userId: string, profileId: string, json?: SearchProfile, note?: string): Promise<{ profileId: string; versionId: string; prevVersionId: string | null; builtinId: string | null }> {
   const deps = c.get("deps");
   const [p] = await deps.db.select().from(profiles).where(and(eq(profiles.id, profileId), or(isNull(profiles.userId), eq(profiles.userId, userId))));
   if (!p) throw notFound("Profile");
   const [cur] = p.currentVersionId ? await deps.db.select().from(profileVersions).where(eq(profileVersions.id, p.currentVersionId)) : [];
   const body = { ...(json ?? cur!.json), author: userId };
+  await refuseWrites(c, { id: userId, isSample: (await requireUser(c)).isSample }, body);
   const origin = p.userId ? p.origin : "user";
   const r = await upsertProfileVersion(deps.db, userId, body, origin, userId, note ?? (p.userId ? "Edited" : "Copied from the built-in"));
   return { profileId: r.profileId, versionId: r.versionId, prevVersionId: p.currentVersionId, builtinId: p.userId ? null : p.id };
@@ -93,16 +106,16 @@ profileRoutes.post("/profiles/import", async (c) => {
   need(c, "sources:write");
   const u = await requireUser(c);
   const b = await readJson<{ pack?: unknown; url?: string }>(c);
-  if (b.url) return c.json(await importPack(c.get("deps").db, u.id, await fetchPackUrl(b.url), { origin: "url", url: b.url }));
+  if (b.url) return c.json(await importPack(c.get("deps").db, u.id, await fetchPackUrl(b.url), { origin: "url", url: b.url, guard: guardFor(c, u) }));
   if (b.pack === undefined) throw badRequest("Send { pack } or { url }.");
   const pack = typeof b.pack === "string" ? (() => { try { return JSON.parse(b.pack); } catch { throw badRequest("The pasted text is not JSON."); } })() : b.pack;
-  return c.json(await importPack(c.get("deps").db, u.id, pack));
+  return c.json(await importPack(c.get("deps").db, u.id, pack, { guard: guardFor(c, u) }));
 });
 
 profileRoutes.post("/profiles/import/:importId/accept", async (c) => {
   need(c, "sources:write");
   const u = await requireUser(c);
-  const ids = await acceptImport(c.get("deps").db, u.id, c.req.param("importId"));
+  const ids = await acceptImport(c.get("deps").db, u.id, c.req.param("importId"), guardFor(c, u));
   return c.json(await Promise.all(ids.map((id) => apiProfile(c.get("deps"), id, u.id))));
 });
 

@@ -3,20 +3,24 @@
 import { Hono } from "hono";
 import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import {
-  countOnly, dbSchema, entityChips, hybridSearch, jevRerank, mergeEntities, newId, suggest, unmergeEntity,
-  type ItemKind, type SearchRequest,
+  canonicalItemOf,
+  changes, story, pendingRelations, countOnly, dbSchema, entityChips, history, hybridSearch, rememberZone, timeline, jevRerank, keepMerged, mergeEntities, reviewMatches, decideReview, decideGroup, undoBatch, lookupEntity, newId, rejectPair, suggest, unmergeEntity,
+  type ItemKind, type ReviewDecision, type ReviewGroup, type SearchRequest,
 } from "@search/core";
 import type { AppEnv } from "../deps.js";
-import { badRequest, notFound } from "../errors.js";
+import { ApiError, badRequest, notFound } from "../errors.js";
 import { requireUser } from "../session.js";
 import { entityDetail, itemDetail, rowsFor } from "../views.js";
-import { int, need, readJson } from "./lib.js";
+import { cookieOnly, int, need, readJson } from "./lib.js";
 
 const { recentSearches, savedSearches, items, rawItems, entities, entityMatches } = dbSchema;
 
 export const searchRoutes = new Hono<AppEnv>();
 
-const SORTS = new Set(["best", "newest", "oldest"]);
+const SORTS = new Set(["best", "newest", "oldest", "upcoming"]);
+const TIMES = new Set(["happened", "edited", "due"]);
+/** since / until: an ISO time, a date (2026-11-30) or a date word (yesterday, this-week); kept short. */
+const timeArg = (v: string | undefined) => (v && v.length <= 40 ? v.trim() : undefined);
 
 /**
  * Plain sentences (D48): read by default for the web app (a browser session), so the box
@@ -42,12 +46,18 @@ searchRoutes.get("/search", async (c) => {
   const u = await requireUser(c);
   const deps = c.get("deps");
   const q = c.req.query("q") ?? "";
-  const sort = SORTS.has(c.req.query("sort") ?? "") ? (c.req.query("sort") as SearchRequest["sort"]) : "best";
+  // no sort asked: the query's own words decide (sort:newest, "latest"), else best first
+  const sort = SORTS.has(c.req.query("sort") ?? "") ? (c.req.query("sort") as SearchRequest["sort"]) : undefined;
+  const tz = tzParam(c.req.query("tz"));
+  // the browser's zone is the person's: agents and the CLI without a zone answer in it (audit D-05)
+  if (tz && isBrowser(c)) await rememberZone(deps.ctx, u.id, tz).catch(() => {});
   const scope = (c.req.query("scope") || "all") as ItemKind | "all";
   const offset = int(c.req.query("offset"), 0, 0, 10_000);
   const fresh = c.req.query("fresh") === "1";
-  const res = await hybridSearch(deps.ctx, u.id, { q, limit: int(c.req.query("limit"), 30, 1, 200), offset, sort, scope, fresh, understand: understandParam(c.req.query("understand"), isBrowser(c)), tz: tzParam(c.req.query("tz")) });
-  if (q.trim() && offset === 0 && !c.get("scopes")) {
+  const time = TIMES.has(c.req.query("time") ?? "") ? (c.req.query("time") as SearchRequest["time"]) : undefined;
+  const res = await hybridSearch(deps.ctx, u.id, { q, limit: int(c.req.query("limit"), 30, 1, 200), offset, sort, scope, fresh, understand: understandParam(c.req.query("understand"), isBrowser(c)), tz, since: timeArg(c.req.query("since")), until: timeArg(c.req.query("until")), time, consolidate: !/^(0|false|no)$/i.test(c.req.query("consolidate") ?? ""), group: c.req.query("group") === "conversation" ? "conversation" : undefined });
+  // recent=0: a search the app runs for her (home Coming up), not one she typed, stays out of Recent
+  if (q.trim() && offset === 0 && !c.get("scopes") && c.req.query("recent") !== "0") {
     await deps.db.delete(recentSearches).where(and(eq(recentSearches.userId, u.id), eq(recentSearches.query, q.trim())));
     await deps.db.insert(recentSearches).values({ id: newId("rec"), userId: u.id, query: q.trim(), resultCount: res.total });
     const keep = await deps.db.select({ id: recentSearches.id }).from(recentSearches).where(eq(recentSearches.userId, u.id)).orderBy(desc(recentSearches.at)).limit(50);
@@ -79,7 +89,7 @@ searchRoutes.get("/suggest", async (c) => {
 searchRoutes.get("/items/:id", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
-  const d = await itemDetail(c.get("deps"), u.id, c.req.param("id"));
+  const d = await itemDetail(c.get("deps"), u.id, c.req.param("id"), tzParam(c.req.query("tz")));
   const list = [d.row.id, ...(opened.get(u.id) ?? []).filter((x) => x !== d.row.id)].slice(0, 20);
   opened.set(u.id, list);
   return c.json(d);
@@ -88,7 +98,8 @@ searchRoutes.get("/items/:id", async (c) => {
 searchRoutes.get("/items/:id/raw", async (c) => {
   need(c, "account:read");
   const u = await requireUser(c);
-  const [it] = await c.get("deps").db.select({ rawId: items.rawItemId }).from(items).where(and(eq(items.id, c.req.param("id")), eq(items.userId, u.id)));
+  const id = (await canonicalItemOf(c.get("deps").db, u.id, c.req.param("id"))) ?? c.req.param("id");
+  const [it] = await c.get("deps").db.select({ rawId: items.rawItemId }).from(items).where(and(eq(items.id, id), eq(items.userId, u.id)));
   if (!it) throw notFound("Item");
   const [r] = await c.get("deps").db.select().from(rawItems).where(eq(rawItems.id, it.rawId));
   if (!r) throw notFound("Raw payload");
@@ -98,11 +109,16 @@ searchRoutes.get("/items/:id/raw", async (c) => {
 searchRoutes.get("/recent-items", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
-  const ids = (opened.get(u.id) ?? []).slice(0, int(c.req.query("limit"), 8, 1, 20));
-  if (!ids.length) return c.json([]);
-  const rows = await c.get("deps").db.select().from(items).where(and(inArray(items.id, ids), isNull(items.deletedAt)));
+  const opened_ = (opened.get(u.id) ?? []).slice(0, int(c.req.query("limit"), 8, 1, 20));
+  if (!opened_.length) return c.json([]);
+  // an opened thing ("thg_...") lists as the record it shows, under the id that was opened
+  const asItem = new Map<string, string>();
+  for (const o of opened_) { const it = await canonicalItemOf(c.get("deps").db, u.id, o); if (it) asItem.set(o, it); }
+  const rows = await c.get("deps").db.select().from(items).where(and(inArray(items.id, [...new Set(asItem.values())].length ? [...new Set(asItem.values())] : ["-"]), isNull(items.deletedAt)));
   const byId = new Map(rows.map((r) => [r.id, r]));
-  return c.json(await rowsFor(c.get("deps"), ids.map((i) => byId.get(i)).filter((x): x is NonNullable<typeof x> => !!x)));
+  const list = opened_.filter((o) => byId.has(asItem.get(o) ?? ""));
+  const out = await rowsFor(c.get("deps"), list.map((o) => byId.get(asItem.get(o)!)!));
+  return c.json(out.map((r, i) => ({ ...r, id: list[i]! })));
 });
 
 searchRoutes.get("/entities", async (c) => {
@@ -119,11 +135,85 @@ searchRoutes.get("/entities", async (c) => {
   return c.json(await entityChips(deps.ctx, (r.rows as { id: string }[]).map((x) => x.id)));
 });
 
+// a person or company by name, email or domain: one answer, or the candidates (never a guess)
+searchRoutes.get("/entities/lookup", async (c) => {
+  need(c, "search:read");
+  const u = await requireUser(c);
+  const q = c.req.query("q") ?? "";
+  if (!q.trim()) throw badRequest("q is required.");
+  return c.json(await lookupEntity(c.get("deps").ctx, u.id, q));
+});
+
 searchRoutes.get("/entities/:id", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
-  return c.json(await entityDetail(c.get("deps"), u.id, c.req.param("id")));
+  return c.json(await entityDetail(c.get("deps"), u.id, c.req.param("id"), tzParam(c.req.query("tz"))));
 });
+
+/** One person's, company's, search's or thread's items in time order, split at now (audit D, LAUNCH-CONTRACT). */
+searchRoutes.get("/timeline", async (c) => {
+  need(c, "search:read");
+  const u = await requireUser(c);
+  const entityId = c.req.query("entity") || undefined, q = c.req.query("q") || undefined;
+  let itemId = c.req.query("item") || undefined;
+  if (!entityId && !itemId && !q) throw badRequest("Name what the timeline is for: entity, item or q.");
+  // S2-11: a person, company or item that is not this account's is not found (never an empty timeline)
+  if (entityId) await ownEntity(c, u.id, entityId);
+  else if (itemId) {
+    itemId = (await canonicalItemOf(c.get("deps").db, u.id, itemId)) ?? itemId;
+    const [it] = await c.get("deps").db.select({ id: items.id }).from(items).where(and(eq(items.id, itemId), eq(items.userId, u.id)));
+    if (!it) throw notFound("Item");
+  }
+  return c.json(await timeline(c.get("deps").ctx, u.id, {
+    entityId, itemId, q, tz: tzParam(c.req.query("tz")), understand: understandParam(c.req.query("understand"), isBrowser(c)),
+    limit: int(c.req.query("limit"), 50, 1, 200), upcomingLimit: int(c.req.query("upcoming"), 3, 0, 50), asOf: timeArg(c.req.query("asOf")),
+  }));
+});
+
+/** What is new, changed or removed since a time or a cursor, oldest first; poll with nextCursor (audit D, LAUNCH-CONTRACT `changes`). */
+searchRoutes.get("/changes", async (c) => {
+  need(c, "search:read");
+  const u = await requireUser(c);
+  try {
+    return c.json(await changes(c.get("deps").ctx, u.id, { since: timeArg(c.req.query("since")), cursor: c.req.query("cursor") || undefined, limit: int(c.req.query("limit"), 50, 1, 500), tz: tzParam(c.req.query("tz")) }));
+  } catch (e) {
+    if ((e as { code?: string }).code === "bad_request") throw badRequest((e as Error).message);
+    throw e;
+  }
+});
+
+/** A meeting with the mail that prepared it and the mail that followed it up (audit D, relations). */
+searchRoutes.get("/items/:id/story", async (c) => {
+  need(c, "search:read");
+  const u = await requireUser(c);
+  const r = await story(c.get("deps").ctx, u.id, c.req.param("id"), tzParam(c.req.query("tz")));
+  if (!r) throw notFound("Meeting or deal");
+  // doubtful mail waits for the background check: wake the workers
+  if (pendingRelations(u.id)) c.get("deps").scheduler.markDirty(u.id);
+  return c.json(r);
+});
+
+/** One item's tracked fields, current and earlier, with when each held (audit D). */
+searchRoutes.get("/items/:id/history", async (c) => {
+  need(c, "search:read");
+  const u = await requireUser(c);
+  try {
+    return c.json(await history(c.get("deps").ctx, u.id, (await canonicalItemOf(c.get("deps").db, u.id, c.req.param("id"))) ?? c.req.param("id"), tzParam(c.req.query("tz"))));
+  } catch (e) {
+    if ((e as { code?: string }).code === "not_found") throw notFound("Item");
+    throw e;
+  }
+});
+
+/**
+ * S2-1: who is the same person is the person's call (LAUNCH-CONTRACT: agents stay read only).
+ * Merge, separate, keep, the review queue and its undo answer only the browser session on
+ * this computer's own page (requestGuard checks Host, Origin and the JSON body), never a
+ * bearer token, whatever scopes it holds.
+ */
+function identityByPerson(c: Parameters<typeof cookieOnly>[0]): void {
+  if (c.get("scopes")) throw new ApiError(403, "forbidden", "Only the person decides who is the same, in Search itself. A token can read the review queue (GET /review) but never merge or separate.");
+}
 
 async function ownEntity(c: Parameters<typeof requireUser>[0], userId: string, id: string): Promise<void> {
   const [e] = await c.get("deps").db.select({ id: entities.id }).from(entities).where(and(eq(entities.id, id), eq(entities.userId, userId)));
@@ -131,7 +221,7 @@ async function ownEntity(c: Parameters<typeof requireUser>[0], userId: string, i
 }
 
 searchRoutes.post("/entities/:id/merge", async (c) => {
-  need(c, "sources:write");
+  identityByPerson(c);
   const u = await requireUser(c);
   const deps = c.get("deps");
   const b = await readJson<{ otherId?: string }>(c);
@@ -144,17 +234,74 @@ searchRoutes.post("/entities/:id/merge", async (c) => {
 });
 
 searchRoutes.post("/entities/:id/unmerge", async (c) => {
-  need(c, "sources:write");
+  identityByPerson(c);
   const u = await requireUser(c);
   const deps = c.get("deps");
   await ownEntity(c, u.id, c.req.param("id"));
-  await unmergeEntity(deps.db, u.id, c.req.param("id"));
+  // ?undo=1: the Undo right after a Merge puts the question back instead of remembering "not the same"
+  await unmergeEntity(deps.db, u.id, c.req.param("id"), { undo: /^(1|true)$/.test(c.req.query("undo") ?? "") });
   deps.hub.emit(u.id, { type: "entity", entityId: c.req.param("id"), change: "unmerged" });
   return c.json(await entityDetail(deps, u.id, c.req.param("id")));
 });
 
+// the review queue (consolidation phase 4): doubtful pairs, read by anyone signed in, decided only by a person
+searchRoutes.get("/review", async (c) => {
+  need(c, "search:read");
+  const u = await requireUser(c);
+  return c.json(await reviewMatches(c.get("deps").ctx, u.id, { limit: int(c.req.query("limit"), 50, 1, 200), offset: int(c.req.query("offset"), 0, 0, 100000) }));
+});
+
+// many at once: a group's pairs answered the same way, and the batch undone in one press
+searchRoutes.post("/review/groups/:id", async (c) => {
+  identityByPerson(c);
+  const u = await requireUser(c);
+  const deps = c.get("deps");
+  const b = await readJson<{ decision?: string }>(c);
+  const d = b.decision as ReviewDecision | undefined;
+  const g = c.req.param("id") as ReviewGroup["id"];
+  if (!["likely_same", "unsure", "few_items", "companies", "merge_checks"].includes(g)) throw notFound("Review group");
+  const ok = g === "merge_checks" ? ["keep", "separate"] : ["merge", "not_same"];
+  if (!d || !ok.includes(d)) throw badRequest(`decision is ${ok.map((x) => `"${x}"`).join(" or ")}.`);
+  const r = await decideGroup(deps.ctx, u.id, g, d);
+  deps.hub.emit(u.id, { type: "entity", entityId: r.batchId, change: d === "merge" || d === "keep" ? "merged" : "unmerged" });
+  return c.json(r);
+});
+
+searchRoutes.post("/review/batches/:id/undo", async (c) => {
+  identityByPerson(c);
+  const u = await requireUser(c);
+  const deps = c.get("deps");
+  const n = await undoBatch(deps.ctx, u.id, c.req.param("id"));
+  if (!n) throw notFound("Batch");
+  deps.hub.emit(u.id, { type: "entity", entityId: c.req.param("id"), change: "unmerged" });
+  return c.json({ undone: n });
+});
+
+searchRoutes.post("/review/:id", async (c) => {
+  identityByPerson(c);
+  const u = await requireUser(c);
+  const deps = c.get("deps");
+  const b = await readJson<{ decision?: string }>(c);
+  const d = b.decision as ReviewDecision | undefined;
+  if (!d || !["merge", "not_same", "keep", "separate"].includes(d)) throw badRequest('decision is "merge", "not_same", "keep" or "separate".');
+  if (!(await decideReview(deps.ctx, u.id, c.req.param("id"), d))) throw notFound("Review item");
+  deps.hub.emit(u.id, { type: "entity", entityId: c.req.param("id"), change: d === "merge" || d === "keep" ? "merged" : "unmerged" });
+  return c.body(null, 204);
+});
+
+// "Keep merged" on a merge Search asked you to check (the merge audit): never asked again
+searchRoutes.post("/entities/:id/keep-merged", async (c) => {
+  identityByPerson(c);
+  const u = await requireUser(c);
+  const deps = c.get("deps");
+  await ownEntity(c, u.id, c.req.param("id"));
+  if (!(await keepMerged(deps.db, u.id, c.req.param("id")))) throw badRequest("That person is not merged into anyone.");
+  deps.hub.emit(u.id, { type: "entity", entityId: c.req.param("id"), change: "merged" });
+  return c.body(null, 204);
+});
+
 searchRoutes.post("/entity-matches/:id", async (c) => {
-  need(c, "sources:write");
+  identityByPerson(c);
   const u = await requireUser(c);
   const deps = c.get("deps");
   const b = await readJson<{ decision?: "merge" | "reject" }>(c);
@@ -165,7 +312,8 @@ searchRoutes.post("/entity-matches/:id", async (c) => {
     await deps.db.update(entityMatches).set({ status: "merged", decidedBy: "user", decidedAt: new Date() }).where(eq(entityMatches.id, m.id));
     deps.hub.emit(u.id, { type: "entity", entityId: m.aId, change: "merged" });
   } else if (b.decision === "reject") {
-    await deps.db.update(entityMatches).set({ status: "rejected", decidedBy: "user", decidedAt: new Date() }).where(eq(entityMatches.id, m.id));
+    // "Not the same" is remembered by their addresses: a later sync never merges them again
+    await rejectPair(deps.db, u.id, m.aId, m.bId);
   } else throw badRequest('decision is "merge" or "reject".');
   return c.body(null, 204);
 });
@@ -182,6 +330,7 @@ searchRoutes.get("/saved-searches", async (c) => {
 });
 
 searchRoutes.post("/saved-searches", async (c) => {
+  cookieOnly(c);
   const u = await requireUser(c);
   const b = await readJson<{ name?: string; query?: string }>(c);
   if (!b.query?.trim()) throw badRequest("query is required.");
@@ -192,6 +341,7 @@ searchRoutes.post("/saved-searches", async (c) => {
 });
 
 searchRoutes.patch("/saved-searches/:id", async (c) => {
+  cookieOnly(c);
   const u = await requireUser(c);
   const b = await readJson<{ name?: string; query?: string; position?: number }>(c);
   const db = c.get("deps").db;
@@ -204,6 +354,7 @@ searchRoutes.patch("/saved-searches/:id", async (c) => {
 });
 
 searchRoutes.delete("/saved-searches/:id", async (c) => {
+  cookieOnly(c);
   const u = await requireUser(c);
   await c.get("deps").db.delete(savedSearches).where(and(eq(savedSearches.id, c.req.param("id")), eq(savedSearches.userId, u.id)));
   return c.body(null, 204);
@@ -222,6 +373,7 @@ searchRoutes.get("/recent-searches", async (c) => {
 });
 
 searchRoutes.delete("/recent-searches", async (c) => {
+  cookieOnly(c);
   const u = await requireUser(c);
   await c.get("deps").db.delete(recentSearches).where(eq(recentSearches.userId, u.id));
   opened.delete(u.id);

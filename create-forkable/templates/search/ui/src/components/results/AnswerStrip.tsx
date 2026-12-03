@@ -11,10 +11,12 @@ import { isQuestion } from "@/contract/query";
 import { ApiError } from "@/lib/api";
 import { streamAnswer } from "@/lib/chatStream";
 import { useWorkspace } from "@/lib/workspace";
-import { MOD } from "@/lib/utils";
+import { MOD, useTouch } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LogoStack } from "@/components/SourceLogo";
 import { CitedText, modelDetail, modelLabel, useOpenCitation } from "@/components/chat/citations";
+import { explain, looksRaw } from "@/lib/errors";
+import { markDone } from "@/lib/onboarding";
 
 export const answerKey = (query: string, rev: number) => ["answer", query, rev] as const;
 
@@ -22,6 +24,7 @@ export function AnswerStrip({ query, queryId, rev = 0, cached = null, onAnswer }
   query: string; queryId: string | null; rev?: number; cached?: AnswerResponse | null; onAnswer?: (a: AnswerResponse) => void;
 }) {
   const ws = useWorkspace();
+  const touch = useTouch();
   const open = useOpenCitation();
   const enabled = isQuestion(query);
   // what the answer is doing right now, in plain words, from the first second (never a bare grey bar)
@@ -37,7 +40,7 @@ export function AnswerStrip({ query, queryId, rev = 0, cached = null, onAnswer }
     staleTime: cached ? Infinity : 60_000,
     retry: false,
   });
-  useEffect(() => { if (q.data && q.data !== cached) onAnswer?.(q.data); }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (q.data) markDone("ask"); if (q.data && q.data !== cached) onAnswer?.(q.data); }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!enabled) return null;
   if (q.isError) {
     const e = q.error;
@@ -45,7 +48,7 @@ export function AnswerStrip({ query, queryId, rev = 0, cached = null, onAnswer }
     if (e instanceof ApiError && e.code === "model_unavailable") {
       return (
         <p className="mx-3 my-2 text-11 text-muted-foreground" data-testid="answer-unavailable">
-          {/Claude Code|Codex/.test(e.message) ? "No answer: the assistant is not set up on this computer yet." : e.message}{" "}
+          {/Claude Code|Codex/.test(e.message) || looksRaw(e.message) ? "No answer: the assistant is not set up on this computer yet." : explain(e).title}{" "}
           <Link to="/settings/assistant" className="font-medium text-foreground underline-offset-2 hover:underline">Set up the assistant</Link>
         </p>
       );
@@ -73,7 +76,7 @@ export function AnswerStrip({ query, queryId, rev = 0, cached = null, onAnswer }
               </span>
             )}
             <button type="button" onClick={() => ws.askAbout(undefined, query)} className="ml-auto inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 font-medium text-foreground transition-colors hover:bg-card-hover">
-              <MessageCircle className="size-3" /> Continue in chat <span className="text-muted-foreground">{MOD}J</span>
+              <MessageCircle className="size-3" /> Continue in chat {!touch && <span className="text-muted-foreground">{MOD}J</span>}
             </button>
           </div>
         </>

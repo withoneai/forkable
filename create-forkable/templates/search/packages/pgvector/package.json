@@ -2,7 +2,7 @@
   "name": "@search/pgvector",
   "version": "0.8.7",
   "private": true,
-  "license": "MIT",
+  "license": "PostgreSQL AND MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

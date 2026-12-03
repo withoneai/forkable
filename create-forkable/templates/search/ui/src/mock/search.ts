@@ -2,11 +2,15 @@
 // score instead of hybrid RRF, highlights as character ranges. Close enough to
 // exercise every screen; the real ranking lives in @search/core.
 import type {
-  EntityChip, EntityDetail, ItemDetail, ItemKind, OperatorKey, OpValue, ParsedQuery, ResultRow, SearchResponse, SuggestResponse,
+  EntityChip, EntityDetail, Freshness, ItemDetail, ItemKind, OperatorKey, OpValue, ParsedQuery, ResultRow, SearchResponse, SuggestResponse, TimeFilter, TimelineResponse,
 } from "@/contract/api-types";
 import { parseQuery, resolveDate } from "@/contract/query";
 import { understandQuery, type Vocab } from "@search/core/query/understand";
 import { fmtMoney, fmtRange, logoUrl, platformName } from "@/lib/utils";
+import { timeOf } from "@search/core/time/when";
+// the browser-safe time files only (time/index also pulls the server-side timeline)
+import { isoInZone } from "@search/core/time/format";
+import { freshnessLine, freshnessOf, type SourceClock } from "@search/core/time/fresh";
 import { ENTITIES, entity, ITEMS, ME, type MockEntity, type MockItem } from "./world";
 import { recent, settings, sources } from "./state";
 
@@ -91,6 +95,7 @@ function matchesOp(it: MockItem, key: OperatorKey, vals: OpValue[]): boolean {
       if (v.t === "cmp") { const n = Number(v.v); return v.op === ">" ? amt > n : v.op === ">=" ? amt >= n : v.op === "<" ? amt < n : amt <= n; }
       return String(amt) === (v.t === "text" ? v.v : "");
     });
+    case "sort": return true;
     case "id": return tv.some((v) => it.id === v || (it.facets.kind === "task" && (it.facets.key ?? "").toLowerCase() === v));
   }
 }
@@ -177,6 +182,7 @@ export function toRow(it: MockItem, words: string[] = []): ResultRow {
     occurredAt: it.occurredAt, updatedAt: it.updatedAt ?? null, url: it.url,
     people: it.people.filter((p) => ENTITIES.some((e) => e.id === p.entityId && e.type === "person")).map((p) => ({ entityId: p.entityId, name: entity(p.entityId).name, role: p.role, avatarUrl: null })),
     facets: it.facets, lane: it.lane, importance: it.importance, groupCount: 1, score: 0, ranks: { kw: null, vec: null, title: null, rerank: null },
+    ...timeOf({ kind: it.kind, occurred_at: it.occurredAt, updated_at: it.updatedAt ?? null, facets: it.facets }, { tz: mockZone(), now: Date.now() }), position: null, stale: false,
   };
 }
 
@@ -191,7 +197,7 @@ function mockVocab(): Vocab {
   };
 }
 
-export function search(q: string, scope: ItemKind | "all", sort: string, limit = 30, opts: { understand?: boolean; tz?: string } = {}): SearchResponse {
+export function search(q: string, scope: ItemKind | "all", sort: string, limit = 30, opts: { understand?: boolean; tz?: string; since?: string; until?: string } = {}): SearchResponse {
   const t0 = performance.now();
   const u = opts.understand && q.trim() ? understandQuery(q, mockVocab(), { tz: opts.tz }) : null;
   const searchedAs = u ? u.query : q.trim();
@@ -206,7 +212,16 @@ export function search(q: string, scope: ItemKind | "all", sort: string, limit =
     const any = group.some((o) => matchesOp(it, o.key, o.values));
     return neg ? !any : any;
   });
-  const scored = ITEMS.map((it) => ({ it, s: score(it, t) })).filter((x) => x.s > 0);
+  // the words "latest", "newest" and "oldest" sort the list, as the server reads them
+  const wordSort = u?.understood.find((x) => x.keys.includes("sort"))?.filter.replace(/^sort:/, "");
+  if (sort === "best" && wordSort && ["newest", "oldest", "upcoming"].includes(wordSort)) sort = wordSort;
+  const tz = opts.tz ?? mockZone();
+  const range = mockRange(opts.since, opts.until, tz);
+  const now = Date.now();
+  const at = (it: MockItem) => Date.parse(toRow(it).when.at);
+  const scored = ITEMS.map((it) => ({ it, s: score(it, t) })).filter((x) => x.s > 0)
+    .filter((x) => !range || ((range.from === null || at(x.it) >= range.from) && (range.to === null || at(x.it) < range.to)))
+    .filter((x) => sort !== "upcoming" || toRow(x.it).upcoming || at(x.it) > now);
   const filtered = scored.filter((x) => passOps(x.it));
   const hiddenByFilters = ops.length && (t.words.length || t.phrases.length) ? scored.length - filtered.length : 0;
   const scopeCounts = { all: filtered.length } as Record<ItemKind | "all", number>;
@@ -214,8 +229,9 @@ export function search(q: string, scope: ItemKind | "all", sort: string, limit =
   for (const { it } of filtered) { scopeCounts[it.kind] = (scopeCounts[it.kind] ?? 0) + 1; sourceCounts[it.platform] = (sourceCounts[it.platform] ?? 0) + 1; }
   let list = filtered.filter((x) => scope === "all" || x.it.kind === scope);
   const textless = !t.words.length && !t.phrases.length;
-  if (sort === "newest" || textless) list = list.sort((a, b) => b.it.occurredAt.localeCompare(a.it.occurredAt));
-  else if (sort === "oldest") list = list.sort((a, b) => a.it.occurredAt.localeCompare(b.it.occurredAt));
+  if (sort === "upcoming") list = list.sort((a, b) => at(a.it) - at(b.it));
+  else if (sort === "newest" || textless) list = list.sort((a, b) => at(b.it) - at(a.it));
+  else if (sort === "oldest") list = list.sort((a, b) => at(a.it) - at(b.it));
   else list = list.sort((a, b) => b.s - a.s);
   const words = [...t.words, ...t.phrases];
   const results = list.slice(0, limit).map(({ it, s }, i) => ({ ...toRow(it, words), score: Number(s.toFixed(4)), ranks: { kw: i + 1, vec: null, title: null, rerank: null } }));
@@ -228,6 +244,8 @@ export function search(q: string, scope: ItemKind | "all", sort: string, limit =
     queryId: id, parsed, total: filtered.length, hiddenByFilters,
     understanding: !!opts.understand, understood: u?.understood ?? [], suggestions: u?.suggestions ?? [], searchedAs, counts: { scope: scopeCounts, source: sourceCounts }, entities: ents, results,
     mode: "hybrid", embedder: { model: "local:hash-v1", semantic: false, reason: "sample", platform: null, message: null }, fallback: null, dateProposals: [], didYouMean: null, ms: Math.max(4, Math.round(performance.now() - t0) + 6),
+    ...mockEnvelope(tz),
+    timeFilter: range ? range.filter : null, sort: (["best", "newest", "oldest", "upcoming"].includes(sort) ? sort : "best") as SearchResponse["sort"],
   };
 }
 
@@ -265,7 +283,13 @@ export function entityDetail(e: MockEntity): EntityDetail {
   for (const i of items) { const c = bySrc.get(i.platform); bySrc.set(i.platform, { count: (c?.count ?? 0) + 1, lastAt: !c || i.occurredAt > c.lastAt ? i.occurredAt : c.lastAt }); }
   return {
     entity: { id: e.id, type: e.type, name: e.name, emails: e.emails, domain: e.domain, title: e.title, company: e.companyId ? entityChip(entity(e.companyId)) : null, avatarUrl: null, isSelf: !!e.isSelf, sources: [...bySrc.entries()].map(([platform, v]) => ({ platform, ...v })), itemCount: entityChip(e).itemCount },
-    timeline: items.filter((i) => !i.people.some((p) => p.entityId === e.id && p.role === "is")).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 50).map((i) => toRow(i)),
+    ...(() => {
+      const rows = items.filter((i) => !i.people.some((p) => p.entityId === e.id && p.role === "is")).map((i) => toRow(i));
+      const ahead = rows.filter((r) => r.upcoming).sort((a, b) => a.when.at.localeCompare(b.when.at));
+      const past = rows.filter((r) => !r.upcoming).sort((a, b) => Date.parse(b.when.at) - Date.parse(a.when.at));
+      return { timeline: past.slice(0, 50), upcoming: ahead.slice(0, 3), upcomingTotal: ahead.length };
+    })(),
+    ...mockEnvelope(),
     pendingMatches: e.id === "ent_priya" ? [] : e.id === "ent_hannah" ? [{ matchId: "mt_1", other: { id: "ent_hcole", type: "person", name: "H. Cole", subtitle: "hcole@umbrella-eu.co", avatarUrl: null, logoUrl: null, itemCount: 1, sources: ["teams"], isSelf: false, email: "hcole@umbrella-eu.co" }, probability: 0.71, reason: "Same surname and company, a different email domain" }] : [],
   };
 }
@@ -299,3 +323,82 @@ export function suggest(prefix: string): SuggestResponse {
 }
 
 export { ME };
+
+/** The browser's own zone: the mock writes times the way the server would for this reader. */
+export function mockZone(): string {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+}
+
+/**
+ * How fresh the mock's sources are: one entry per tool and account, all current (the sample's
+ * data is fixed). localStorage `search.mock.freshness` = "behind" plays a Slack that stopped
+ * updating and a Teams that needs a new sign-in, for the As of pill's warning.
+ */
+export function mockFreshness(tz = mockZone(), now = Date.now()): Freshness[] {
+  let behind = false;
+  try { behind = localStorage.getItem("search.mock.freshness") === "behind"; } catch { /* no storage */ }
+  const clocks: SourceClock[] = [...sources.values()].map((s) => {
+    const off = behind && (s.def.platform === "slack" || s.def.platform === "teams");
+    const last = s.health.lastSuccessAt ? new Date(s.health.lastSuccessAt) : null;
+    return {
+      id: s.def.id, platform: s.def.platform, label: s.def.connectionLabel || null,
+      status: off && s.def.platform === "teams" ? "auth_needed" : "healthy", mode: off ? "connect" : "fixture",
+      scheduleEvery: 900_000, lastSuccessAt: off ? new Date(now - 4 * 86_400_000) : last, lastAttemptAt: last,
+    };
+  });
+  return freshnessOf(clocks, now, tz);
+}
+
+/** As of now in the reader's zone, with the mock's sources' freshness. */
+export function mockEnvelope(tz = mockZone()): { asOf: string; tz: string; freshness: Freshness[]; freshnessLine: string } {
+  const now = Date.now();
+  const freshness = mockFreshness(tz, now);
+  return { asOf: isoInZone(now, tz), tz, freshness, freshnessLine: freshnessLine(freshness, now, tz) };
+}
+
+/** since / until as the server reads them: a date is that day in the reader's zone, until is the last day included. */
+function mockRange(since: string | undefined, until: string | undefined, tz: string): { from: number | null; to: number | null; filter: TimeFilter } | null {
+  if (!since && !until) return null;
+  const day = (v: string, end: boolean): number | null => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      const start = Date.parse(zoneMidnight(v, tz));
+      return end ? start + 86_400_000 : start;
+    }
+    const t = Date.parse(v);
+    return Number.isNaN(t) ? null : t;
+  };
+  const from = since ? day(since, false) : null, to = until ? day(until, true) : null;
+  return { from, to, filter: { phrase: [since && `after:${since}`, until && `before:${until}`].filter(Boolean).join(" "), since: from === null ? null : isoInZone(from, tz), until: to === null ? null : isoInZone(to, tz), field: "happened" } };
+}
+/** Midnight of a calendar day in a zone, as an ISO instant. */
+function zoneMidnight(ymd: string, tz: string): string {
+  const guess = Date.parse(`${ymd}T00:00:00Z`);
+  const off = Date.parse(isoInZone(guess, tz).slice(0, 19) + "Z") - guess; // the zone's offset at that moment
+  return new Date(guess - off).toISOString();
+}
+
+/** GET /timeline: a person's, company's, search's or thread's items, split at now. */
+export function mockTimeline(o: { entityId?: string; itemId?: string; q?: string; limit?: number; upcoming?: number; tz?: string }): TimelineResponse {
+  const tz = o.tz ?? mockZone();
+  let rows: ResultRow[];
+  let subject: TimelineResponse["subject"];
+  if (o.entityId) {
+    const e = entity(o.entityId);
+    rows = ITEMS.filter((i) => i.people.some((p) => p.entityId === e.id) || (e.type === "company" && i.people.some((p) => entity(p.entityId).companyId === e.id)))
+      .filter((i) => !i.people.some((p) => p.entityId === e.id && p.role === "is")).map((i) => toRow(i));
+    subject = { kind: "entity", id: e.id, title: e.name };
+  } else if (o.itemId) {
+    const it = ITEMS.find((i) => i.id === o.itemId);
+    rows = it ? [toRow(it)] : [];
+    subject = { kind: "item", id: o.itemId, title: it?.title ?? "" };
+  } else {
+    rows = search(o.q ?? "", "all", "best", 500, { understand: true, tz }).results;
+    subject = { kind: "query", id: null, title: o.q ?? "" };
+  }
+  const ahead = rows.filter((r) => r.upcoming).sort((a, b) => Date.parse(a.when.at) - Date.parse(b.when.at));
+  const past = rows.filter((r) => !r.upcoming).sort((a, b) => Date.parse(b.when.at) - Date.parse(a.when.at));
+  return {
+    ...mockEnvelope(tz), timeFilter: null, sort: "newest", subject,
+    upcoming: ahead.slice(0, o.upcoming ?? 3), past: past.slice(0, o.limit ?? 50), upcomingTotal: ahead.length, pastTotal: past.length,
+  };
+}

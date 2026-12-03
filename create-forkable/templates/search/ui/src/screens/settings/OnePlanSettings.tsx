@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SectionTitle, SettingRow, SettingsCard } from "./SettingsLayout";
+import { errorToast } from "@/lib/errors";
 
 const PLANS: { value: OnePlan; label: string }[] = [
   { value: "auto", label: "Ask One" },
@@ -45,7 +46,7 @@ export function OnePlanSettings() {
   const put = (patch: { onePlan?: OnePlan; oneRpm?: number | null }) =>
     save.mutate(patch, {
       onSuccess: () => { toast({ title: "Saved" }); void q.refetch(); },
-      onError: (e) => toast({ title: "Did not save", detail: e.message, tone: "destructive" }),
+      onError: (e) => errorToast("Did not save", e),
     });
 
   const pick = (v: string) => {

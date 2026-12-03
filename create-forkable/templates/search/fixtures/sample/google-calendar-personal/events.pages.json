@@ -114,6 +114,63 @@
           },
           {
             "kind": "calendar#event",
+            "etag": "\"15dc5cef3a5e7a12acmedev\"",
+            "id": "5d8f79b1f62470c9e0805b78d5",
+            "status": "confirmed",
+            "htmlLink": "https://www.google.com/calendar/event?eid=f238954f0da30452680ba682a8d6790e",
+            "created": {
+              "$rel": "-30d 09:00"
+            },
+            "updated": {
+              "$rel": "-15d 12:30"
+            },
+            "summary": "Lunch w/ Owen",
+            "creator": {
+              "email": "dana@acme.com",
+              "displayName": "Dana Oyelaran"
+            },
+            "organizer": {
+              "email": "dana@acme.com",
+              "displayName": "Dana Oyelaran"
+            },
+            "start": {
+              "dateTime": {
+                "$rel": "-15d 12:30"
+              },
+              "timeZone": "America/Los_Angeles"
+            },
+            "end": {
+              "dateTime": {
+                "$rel": "-15d 13:30"
+              },
+              "timeZone": "America/Los_Angeles"
+            },
+            "iCalUID": "5d8f79b1f62470c9e0805b78d5@google.com",
+            "sequence": 0,
+            "attendees": [
+              {
+                "email": "dana@acme.com",
+                "displayName": "Dana Oyelaran",
+                "responseStatus": "accepted",
+                "organizer": true
+              },
+              {
+                "email": "owen@northwind.vc",
+                "displayName": "Owen Price",
+                "responseStatus": "accepted"
+              },
+              {
+                "email": "dana@acme.dev",
+                "displayName": "Dana Oyelaran",
+                "responseStatus": "accepted",
+                "self": true
+              }
+            ],
+            "eventType": "default",
+            "location": "Tartine, 600 Guerrero St, San Francisco"
+          },
+          {
+            "kind": "calendar#event",
             "etag": "\"b1c7e2b9a4d1f06e3c8b5a2d9f47acmedev\"",
             "id": "c7e2b9a4d1f06e3c8b5a2d9f47",
             "status": "confirmed",
@@ -227,5 +284,6 @@
         "items": []
       }
     }
-  ]
+  ],
+  "$note_lunch": "Lunch w/ Owen is also on the personal calendar (Dana added dana@acme.dev as a guest): the same invite in two calendars, folded into one row by consolidation (iCalUID)."
 }

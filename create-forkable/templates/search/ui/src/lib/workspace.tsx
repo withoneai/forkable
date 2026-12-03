@@ -29,11 +29,16 @@ export interface Workspace {
   takePendingQuestion: () => string | null;
   composerFocus: React.MutableRefObject<(() => void) | null>;
   boxFocus: React.MutableRefObject<(() => void) | null>;
+  /** True once after the person opened the assistant: its box takes focus so typing goes there, never to the single-key shortcuts (B-04). */
+  takeFocusRequest: () => boolean;
 }
 
 const Ctx = createContext<Workspace | null>(null);
 
-export function WorkspaceProvider({ children, dockOpen, setDockOpen }: { children: ReactNode; dockOpen: boolean; setDockOpen: (v: boolean) => void }) {
+export function WorkspaceProvider({ children, dockOpen, setDockOpen: setDockOpenRaw }: { children: ReactNode; dockOpen: boolean; setDockOpen: (v: boolean) => void }) {
+  const focusNext = useRef(false);
+  const setDockOpen = useCallback((v: boolean) => { if (v && !dockOpen) focusNext.current = true; setDockOpenRaw(v); }, [dockOpen, setDockOpenRaw]);
+  const takeFocusRequest = useCallback(() => { const w = focusNext.current; focusNext.current = false; return w; }, []);
   const [params] = useSearchParams();
   const nav = useNavigate();
   const query = params.get("q") ?? "";
@@ -67,8 +72,8 @@ export function WorkspaceProvider({ children, dockOpen, setDockOpen }: { childre
   const value = useMemo<Workspace>(() => ({
     query, setQuery, results, setResults, selectedId, select, focusQuote, previewOpen, setPreviewOpen, dockOpen, setDockOpen,
     askAbout, dockPins, setDockPins, pendingQuestion, takePendingQuestion: () => { const q = pendingQuestion; setPendingQuestion(null); return q; },
-    composerFocus, boxFocus,
-  }), [query, setQuery, results, selectedId, select, focusQuote, previewOpen, dockOpen, setDockOpen, askAbout, dockPins, pendingQuestion]);
+    composerFocus, boxFocus, takeFocusRequest,
+  }), [takeFocusRequest, query, setQuery, results, selectedId, select, focusQuote, previewOpen, dockOpen, setDockOpen, askAbout, dockPins, pendingQuestion]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -1,0 +1,109 @@
+{
+  "$shapedFrom": "conn_mod_def::GOllfdkMmGA::_lgQ_LnlRCy0B3Ztibu1Uw Success Response (One CLI actions find hubspot, 2026-12-03), Retrieve Pipelines for an Object Type, objectType=deals; HubSpot's default stage ids and labels. Not checked against a real portal.",
+  "actionId": "conn_mod_def::GOllfdkMmGA::_lgQ_LnlRCy0B3Ztibu1Uw",
+  "pages": [
+    {
+      "match": {
+        "cursor": null
+      },
+      "response": {
+        "results": [
+          {
+            "archived": false,
+            "createdAt": "2026-01-10T14:30:00Z",
+            "displayOrder": 0,
+            "id": "default",
+            "label": "Sales Pipeline",
+            "stages": [
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 0,
+                "id": "appointmentscheduled",
+                "label": "Appointment Scheduled",
+                "metadata": {
+                  "probability": "0.2"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              },
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 1,
+                "id": "qualifiedtobuy",
+                "label": "Qualified to Buy",
+                "metadata": {
+                  "probability": "0.3"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              },
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 2,
+                "id": "presentationscheduled",
+                "label": "Presentation Scheduled",
+                "metadata": {
+                  "probability": "0.4"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              },
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 3,
+                "id": "decisionmakerboughtin",
+                "label": "Decision Maker Bought-In",
+                "metadata": {
+                  "probability": "0.5"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              },
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 4,
+                "id": "contractsent",
+                "label": "Contract Sent",
+                "metadata": {
+                  "probability": "0.6"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              },
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 5,
+                "id": "closedwon",
+                "label": "Closed Won",
+                "metadata": {
+                  "probability": "0.7"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              },
+              {
+                "archived": false,
+                "createdAt": "2026-01-10T14:30:00Z",
+                "displayOrder": 6,
+                "id": "closedlost",
+                "label": "Closed Lost",
+                "metadata": {
+                  "probability": "0.8"
+                },
+                "updatedAt": "2026-01-10T14:30:00Z",
+                "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT"
+              }
+            ],
+            "updatedAt": "2026-02-01T09:15:00Z"
+          }
+        ]
+      }
+    }
+  ]
+}

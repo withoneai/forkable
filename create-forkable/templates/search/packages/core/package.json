@@ -1,6 +1,6 @@
 {
   "name": "@search/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -13,10 +13,12 @@
     "test": "node --import tsx --import ./src/test-guard.ts --test --test-concurrency=1 'test/**/*.test.ts'",
     "test:profiles": "node --import tsx --import ./src/test-guard.ts --test test/profiles.test.ts",
     "gen:schema": "tsx scripts/gen-schema.ts",
-    "generate": "drizzle-kit generate"
+    "check:plans": "tsx --import ./src/test-guard.ts scripts/check-plans.ts",
+    "generate": "drizzle-kit generate",
+    "generate:local": "drizzle-kit generate --config drizzle.local.config.ts"
   },
   "dependencies": {
-    "@withone/connect": "^0.24.0",
+    "@withone/connect": "^1.1.0",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.16.0",
     "zod": "^4.0.0",

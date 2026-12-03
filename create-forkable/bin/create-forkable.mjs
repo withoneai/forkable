@@ -8,6 +8,7 @@
 //
 // Agent mode: --list [--json] prints the catalog, --json prints one result
 // object on stdout (everything else goes to stderr). It never prompts.
+import { ensureGitignore, restoreGitignores } from "./gitignore.mjs";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -405,6 +406,8 @@ async function fork(args, state) {
   say(`Forking ${args.template} into ./${slug}\n`);
   mkdirSync(targetDir, { recursive: true });
   cpSync(templateDir, targetDir, { recursive: true });
+  restoreGitignores(targetDir);
+  ensureGitignore(targetDir);
   const agentsMd = join(targetDir, "AGENTS.md");
   state.agentsMd = existsSync(agentsMd) ? agentsMd : null;
   state.envNeededToGoLive = Array.isArray(entry?.envToGoLive) ? entry.envToGoLive : [];
@@ -531,8 +534,11 @@ function nextSteps(dir, pm, args, state) {
   if (!args.demo) steps.push({ run: `cd ${dir} && ${pm} start`, why: "Run the keyless Acme Inc demo. Success is exit code 0." });
   else steps.push({ run: `cd ${dir} && ${pm} start`, why: "Run the keyless demo again. It exits 0 with no account and no keys." });
   if (existsSync(join(dir, "local", "profile.md"))) steps.push({ edit: join(dir, "local", "profile.md"), why: "Who this fork is for, and where." });
-  const live = state.envNeededToGoLive?.length
+  const hasConnect = (() => { try { return !!JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).scripts?.connect; } catch { return false; } })();
+  const live = state.envNeededToGoLive?.length && !hasConnect
     ? "Going live needs one Connect app made in the One dashboard by a person. Ask them; never ask for, copy or write a secret yourself."
+    : state.envNeededToGoLive?.length
+    ? `Going live needs one Connect app. A person runs \`${pm} connect\` (it installs the One CLI into this project after asking, logs in and opens an approval page), approves it in the browser, then pastes the two secrets the page shows on the app's setup screen. You may run \`${pm} connect --no-open\` to print the approval link; never approve it, and never ask for, copy or write a secret yourself.`
     : "How to run it and what is in it.";
   steps.push({ read: join(dir, "README.md"), why: live });
   steps.push({ run: `cd ${dir} && npm create forkable@latest update`, why: "Later: take the newest version of the template. Your own committed changes stay." });

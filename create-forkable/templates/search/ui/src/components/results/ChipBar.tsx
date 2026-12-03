@@ -74,7 +74,7 @@ export function ChipBar({ q, data, scope, onChange: setQ, onSave, filterOpen, se
     ...(accounts.multi.length ? [{ key: "account" as const, label: "Account", any: "All", fixed: true, options: accounts.multi.map((a) => ({ value: a.label, label: a.label, count: undefined, icon: <SourceLogo platform={a.platform} size={14} /> })) }] : []),
     { key: "from", label: "From", any: "Anyone", fixed: true, options: personOpts },
     { key: "with", label: "With", any: "Anyone", fixed: true, options: withOpts },
-    { key: "after", label: "Date", any: "Any time", fixed: true, single: true, options: DATE_OPTIONS },
+    // dates: the time chip beside the sort menu (TimeChip), so no second Date control here (design critic N7)
   ];
   const typed = [...opValues(parsed, "type"), ...understood.filter((u) => u.keys.includes("type")).map((u) => u.filter.replace(/^type:/, ""))];
   const extra = typeChips(scope, typed).map((c) => (c.options.length ? c : { ...c, options: personOpts }));

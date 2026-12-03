@@ -2,12 +2,15 @@
 // one page (SPEC 7.1): fetch, extract, hydrate, store raw, normalize, entities, chunk,
 // upsert, tombstone, checkpoint; then reconcile, commit cursors, record health.
 
+import { maybeAnalyze } from "../db/analyze.js";
+import { diffTracked } from "../time/changes.js";
+import { historyFromRecord, type SourceChange } from "../time/history.js";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import pg from "pg";
-import type { Incremental, NormalizeEnv, PartitionSpec, ProfileSetting, RawRecord, RunOptions, RunOutcome, RunSummary, SearchProfile, SourceError, SourceHealth, SourceStatus } from "../contract.js";
+import type { Incremental, NormalizeEnv, PartitionSpec, ProfileSetting, RawRecord, RunOptions, RunOutcome, RunSummary, SearchProfile, SourceError, SourceHealth, SourceStatus , RequestSpec } from "../contract.js";
 import type { CallCtx, EngineCtx } from "../ctx.js";
 import type { Db, Tx } from "../db/client.js";
-import { chunks, entityLinks, items, pendingEmbeddings, profileVersions, rawItems, runs, selfAddresses, sourceCursors, sources } from "../db/schema.js";
+import { chunks, entityLinks, itemChanges, itemErrors, items, pendingEmbeddings, profileVersions, rawItems, runs, selfAddresses, sourceCursors, sources } from "../db/schema.js";
 import { decodeDomain } from "../decode/address.js";
 import { getPath, resolvePath } from "../expr/path.js";
 import { evalPredicate } from "../expr/predicate.js";
@@ -16,9 +19,13 @@ import { parseDuration, toDate } from "../expr/time.js";
 import { newId } from "../ids.js";
 import { LedgerRollup } from "../ledger.js";
 import { canonicalJson, effectiveFetchHash, fetchIsStale, fetchSettingsKeys, hashProfile, sha16 } from "../profile/hash.js";
-import { markSelf, recountEntities, resolveItemEntities, type ResolveEnv } from "../entities/resolve.js";
+import { markLateRefs, retireSelfCompanies } from "../entities/late-keys.js";
+import { isTransientDbError, lockEntityWrites, markSelf, recountEntities, resolveItemEntities, type ResolveEnv } from "../entities/resolve.js";
+import { consolidateAll } from "../consolidate/cluster.js";
+import { dealLinksAdded } from "../consolidate/deals.js";
 import { chunkItem } from "./chunk.js";
 import { fetchWithPolicy, RunStop, type Limiter } from "./fetch.js";
+import { refusalSignature, refusedDelay } from "./recover.js";
 import { normalize } from "./normalize.js";
 import { applyCursor, nextPage } from "./paginate.js";
 import { signalsMore } from "../mapper/infer.js";
@@ -29,11 +36,27 @@ type SourceRow = typeof sources.$inferSelect;
 const MAX_STRING = 256 * 1024;
 
 /** Strips strings over 256 KB and base64 attachment bodies before storing raw payloads. */
+const NUL = /\u0000/g;
+
+/** Postgres refuses U+0000 in text and jsonb, so one such record used to roll back its whole page (E-10). */
+export function noNul<T>(v: T): T {
+  if (typeof v === "string") return (v.includes("\u0000") ? v.replace(NUL, "") : v) as T;
+  if (Array.isArray(v)) return v.map((x) => noNul(x)) as T;
+  if (v && typeof v === "object" && !(v instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) out[k.includes("\u0000") ? k.replace(NUL, "") : k] = noNul(x);
+    return out as T;
+  }
+  return v;
+}
+
 export function stripLarge(v: unknown, key = ""): unknown {
   if (typeof v === "string") {
-    if (v.length > MAX_STRING) return `[stripped ${v.length} chars]`;
-    if (/^(data|attachment|content_bytes|contentBytes)$/i.test(key) && v.length > 2048 && /^[A-Za-z0-9+/_=-]+$/.test(v.slice(0, 2048))) return "[stripped base64]";
-    return v;
+    if (v.includes("\u0000")) v = v.replace(NUL, "");
+    if ((v as string).length > MAX_STRING) return `[stripped ${(v as string).length} chars]`;
+    const t = v as string;
+    if (/^(data|attachment|content_bytes|contentBytes)$/i.test(key) && t.length > 2048 && /^[A-Za-z0-9+/_=-]+$/.test(t.slice(0, 2048))) return "[stripped base64]";
+    return t;
   }
   if (Array.isArray(v)) return v.map((x) => stripLarge(x));
   if (v && typeof v === "object") {
@@ -41,7 +64,8 @@ export function stripLarge(v: unknown, key = ""): unknown {
     // A MIME text part (Gmail payload) keeps its base64url body: it is the message
     // text the mime-body decoder reads, not an attachment.
     const textPart = typeof (v as { mimeType?: unknown }).mimeType === "string" && /^text\//i.test((v as { mimeType: string }).mimeType) && !(v as { filename?: unknown }).filename;
-    for (const [k, x] of Object.entries(v)) {
+    for (const [k0, x] of Object.entries(v)) {
+      const k = k0.includes("\u0000") ? k0.replace(NUL, "") : k0;
       const body = textPart && k === "body" && x && typeof x === "object" && typeof (x as { data?: unknown }).data === "string" ? (x as Record<string, unknown>) : null;
       out[k] = body ? { ...(stripLarge({ ...body, data: undefined }) as object), data: (body.data as string).length > MAX_STRING ? `[stripped ${(body.data as string).length} chars]` : body.data } : stripLarge(x, k);
     }
@@ -73,6 +97,14 @@ interface Counters { pages: number; fetched: number; hydrated: number; upserted:
 
 interface RunState {
   ctx: EngineCtx;
+  /** A re-map from stored records (a map or engine change): not a change at the source, so no change rows. */
+  remapping?: boolean;
+  /** A re-map left records another writer's lock refused: the source keeps its old map hash so the next run finishes them. */
+  remapPending?: boolean;
+  /** The person asked to read everything again ("Update from start"): never resume a saved page. */
+  askedFull?: boolean;
+  /** A scheduled pass that re-reads only `deletes.reconcileWindow` and reconciles deletes inside it (audit D-11). */
+  windowSince?: Date | null;
   db: Db;
   source: SourceRow;
   profile: SearchProfile;
@@ -132,6 +164,8 @@ async function reportProgress(st: RunState, force = false): Promise<void> {
 
 async function tombstoneItem(tx: Tx, st: RunState, itemId: string, rawId: string | null): Promise<void> {
   const now = st.now;
+  // the source removed it: a change an agent polling `changes` must see (audit D, 0008)
+  if (!st.remapping) await tx.insert(itemChanges).values({ userId: st.source.userId, itemId, sourceId: st.source.id, field: "deleted", oldValue: null, newValue: true, observedAt: now, basis: "deleted" });
   await tx.update(items).set({ deletedAt: now }).where(eq(items.id, itemId));
   if (rawId) await tx.update(rawItems).set({ deletedAt: now }).where(eq(rawItems.id, rawId));
   await deleteChunks(tx, st, itemId);
@@ -147,9 +181,9 @@ async function deleteChunks(tx: Tx, st: RunState, itemId: string, ids?: string[]
 
 /** Normalizes one raw record and writes the item, its entities and chunks. */
 export async function upsertNormalized(tx: Tx, st: RunState, rawId: string, raw: RawRecord): Promise<"added" | "updated" | "unchanged" | "tombstoned" | "skipped"> {
-  const n = normalize(st.profile, raw, st.env);
+  const n = noNul(normalize(st.profile, raw, st.env));
   if (!n.externalId) return "skipped";
-  const [existing] = await tx.select({ id: items.id, contentHash: items.contentHash, deletedAt: items.deletedAt, occurredAt: items.occurredAt }).from(items)
+  const [existing] = await tx.select({ id: items.id, contentHash: items.contentHash, mapHash: items.mapHash, deletedAt: items.deletedAt, occurredAt: items.occurredAt, title: items.title, status: items.status, facets: items.facets }).from(items)
     .where(and(eq(items.sourceId, st.source.id), eq(items.externalId, n.externalId)));
   // a record with no date keeps the day Search first saw it, so a re-fetch is not a change (D45)
   if (n.occurredAtGuessed && existing && !existing.deletedAt) n.occurredAt = existing.occurredAt.toISOString();
@@ -160,24 +194,37 @@ export async function upsertNormalized(tx: Tx, st: RunState, rawId: string, raw:
     return existing ? "unchanged" : "skipped";
   }
   const contentHash = sha16(canonicalJson(hashed) + st.versionHashes.mapHash);
-  if (existing && existing.contentHash === contentHash && !existing.deletedAt) return "unchanged";
+  // a record marked to be read again (someone it names became known later, markLateRefs) resolves its links again
+  if (existing && existing.contentHash === contentHash && !existing.deletedAt && existing.mapHash !== "stale") return "unchanged";
   const directory = !!st.profile.entities?.directory && !n.is?.email;
   const values = {
     userId: st.source.userId, sourceId: st.source.id, rawItemId: rawId, externalId: n.externalId, platform: st.source.platform,
     kind: n.kind, title: n.title, body: n.body, snippet: n.snippet, url: n.url, container: n.container, groupKey: n.groupKey,
     status: n.status, labels: n.labels, facets: n.facets, occurredAt: new Date(n.occurredAt), updatedAt: n.updatedAt ? new Date(n.updatedAt) : null,
+    createdAtSrc: n.createdAt ? new Date(n.createdAt) : null, occurredEnd: n.endAt ? new Date(n.endAt) : null, dueAt: n.dueAt ? new Date(n.dueAt) : null,
+    srcTz: n.srcTz ?? null, dateKind: n.dateKind ?? null, localDate: n.localDate ?? null,
     deletedAt: null, mapHash: st.versionHashes.mapHash, bodyHash: sha16(n.body), contentHash, directory, indexedAt: st.now,
+    // a re-map drops the deal's links from this source, the title-to-company link included: the fold judges it again
+    ...(st.remapping && n.kind === "deal" ? { keyedHash: null } : {}),
   };
   let itemId: string;
   if (existing) {
     itemId = existing.id;
+    // what moved at the source since the last read: one row per tracked field (audit D, 0008); a re-map is not a change
+    if (!st.remapping && !existing.deletedAt) {
+      const moved = diffTracked(n.kind, { title: existing.title, status: existing.status, facets: existing.facets as Record<string, unknown> }, { title: n.title, status: n.status, facets: n.facets as Record<string, unknown> });
+      if (moved.length) await tx.insert(itemChanges).values(moved.map((m) => ({ userId: st.source.userId, itemId, sourceId: st.source.id, field: m.field, oldValue: m.from as never, newValue: m.to as never, changedAt: n.updatedAt ? new Date(n.updatedAt) : null, observedAt: st.now, basis: "sync_diff" as const })));
+    }
     await tx.update(items).set(values).where(eq(items.id, itemId));
     await tx.delete(entityLinks).where(and(eq(entityLinks.itemId, itemId), eq(entityLinks.sourceId, st.source.id)));
   } else {
     itemId = newId("itm");
-    await tx.insert(items).values({ id: itemId, ...values });
+    // first seen: the run's clock, so a change feed and a frozen test clock agree (audit D, 0006)
+    await tx.insert(items).values({ id: itemId, ...values, firstSeenAt: st.now });
   }
   for (const id of await resolveItemEntities(tx, st.resolveEnv, itemId, n)) st.touchedEntities.add(id);
+  // the source's own history of tracked fields (HubSpot property history, Linear issue history): the change log's past
+  if (st.profile.history?.length) await writeSourceHistory(tx, st, itemId, historyFromRecord(st.profile, raw, st.env));
 
   // chunks: unchanged text_hash at the same ord keeps its row (and its embedding)
   const drafts = chunkItem(n, st.profile, raw, st.env);
@@ -191,9 +238,34 @@ export async function upsertNormalized(tx: Tx, st: RunState, rawId: string, raw:
     if (prev && prev.textHash === d.textHash) continue;
     const id = newId("chk");
     await tx.insert(chunks).values({ id, itemId, userId: st.source.userId, ord: d.ord, text: d.text, textHash: d.textHash, tokens: d.tokens });
-    if (st.embedModel) await tx.insert(pendingEmbeddings).values({ chunkId: id, userId: st.source.userId, model: st.embedModel }).onConflictDoNothing();
+    // due by the engine's clock, never the database's: the worker picks rows with next_at <= ctx.now(), so a
+    // database default (now()) left every chunk waiting whenever the engine's clock ran behind the database's
+    if (st.embedModel) await tx.insert(pendingEmbeddings).values({ chunkId: id, userId: st.source.userId, model: st.embedModel, nextAt: st.now }).onConflictDoNothing();
   }
   return existing && !existing.deletedAt ? "updated" : "added";
+}
+
+/**
+ * Source history into item_changes, dated by the source (observed at that time too, so an import never
+ * floods the change feed with old moves). A change the sync already saw (same field and value) is not
+ * written twice; it takes the source's time instead. Re-reading the same history writes nothing.
+ */
+async function writeSourceHistory(tx: Tx, st: RunState, itemId: string, hist: SourceChange[]): Promise<void> {
+  if (!hist.length) return;
+  const have = await tx.select({ id: itemChanges.id, field: itemChanges.field, newValue: itemChanges.newValue, changedAt: itemChanges.changedAt, observedAt: itemChanges.observedAt }).from(itemChanges).where(eq(itemChanges.itemId, itemId));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const DAY = 86_400_000;
+  for (const h of hist) {
+    const at = new Date(h.at);
+    // the same move already in the log: written by an earlier read of this history, or seen by a sync after it happened
+    const match = have.find((r) => r.field === h.field && same(r.newValue, h.to) && r.observedAt.getTime() >= at.getTime() - DAY);
+    if (match) {
+      if (!match.changedAt || Math.abs(match.changedAt.getTime() - at.getTime()) >= DAY) { await tx.update(itemChanges).set({ changedAt: at }).where(eq(itemChanges.id, match.id)); match.changedAt = at; }
+      continue;
+    }
+    const [row] = await tx.insert(itemChanges).values({ userId: st.source.userId, itemId, sourceId: st.source.id, field: h.field, oldValue: h.from as never, newValue: h.to as never, changedAt: at, observedAt: at, basis: "source_history" }).returning({ id: itemChanges.id });
+    have.push({ id: row!.id, field: h.field, newValue: h.to, changedAt: at, observedAt: at });
+  }
 }
 
 // ---------- fetch helpers ----------
@@ -250,6 +322,38 @@ async function resolveAccount(st: RunState): Promise<void> {
     if (acc.optional && !(e instanceof RunStop && (e.kind === "auth_needed"))) { st.account = cached ?? {}; return; }
     throw e;
   }
+}
+
+/**
+ * The labels of coded fields (a HubSpot pipeline's stages), listed once a day and kept with the
+ * source's account values (`account.__codes`), so normalize writes "Contract Sent", never "contractsent".
+ * A failed list keeps the last labels and never stops the run.
+ */
+async function resolveCodes(st: RunState): Promise<void> {
+  const specs = (st.profile.codes ?? []).filter((c) => c.request && c.each && c.id && c.label);
+  if (!specs.length) return;
+  const prev = (st.source.accountVars as Record<string, unknown> | null)?.__codes as { at?: string; map?: Record<string, Record<string, string>> } | undefined;
+  if (prev?.at && st.now.getTime() - Date.parse(prev.at) < 24 * 3_600_000 && prev.map) { st.account = { ...st.account, __codes: prev }; return; }
+  const map: Record<string, Record<string, string>> = { ...(prev?.map ?? {}) };
+  for (const c of specs) {
+    try {
+      const res = await fetchPage(st, buildRequest(c.request as RequestSpec, tctx(st, {})), "account", { cursor: null, partition: null });
+      const m: Record<string, string> = {};
+      for (const e of resolvePath(res.data, c.each!)) {
+        // a label may be several parts ("firstName", "lastName"), joined by a space
+        const id = getPath(e, c.id!);
+        const label = (Array.isArray(c.label) ? c.label : [c.label!]).map((p) => getPath(e, p)).filter((v) => typeof v === "string" && v.trim()).join(" ") || null;
+        if ((typeof id === "string" || typeof id === "number") && typeof label === "string" && label.trim()) m[String(id)] = label.trim();
+      }
+      for (const f of c.fields) map[f] = { ...(map[f] ?? {}), ...m };
+    } catch (e) {
+      if (e instanceof RunStop && e.kind === "auth_needed") throw e;
+      st.ctx.log?.(`${st.source.id}: could not list labels for ${c.fields.join(", ")}; keeping the last ones`);
+    }
+  }
+  const codes = { at: st.now.toISOString(), map };
+  st.account = { ...st.account, __codes: codes };
+  await st.db.update(sources).set({ accountVars: { ...(st.source.accountVars ?? {}), ...st.account } }).where(eq(sources.id, st.source.id));
 }
 
 async function loadSelf(db: Db, userId: string): Promise<{ emails: Set<string>; domains: Set<string>; exts: Set<string> }> {
@@ -334,6 +438,18 @@ async function hydrateOne(st: RunState, item: unknown, partition: PartitionRef, 
   return { detail: stripLarge(detail), children: Object.keys(children).length ? (stripLarge(children) as Record<string, unknown[]>) : undefined, fingerprint, gone: false, reused: false };
 }
 
+/** Records that could not be read go to item_errors (attempts counted); records that now read clear theirs. */
+async function noteItemErrors(st: RunState, bad: { externalId: string; stage: "hydrate" | "normalize"; code: string; message: string }[], good: string[]): Promise<void> {
+  try {
+    for (const b of bad) {
+      await st.db.insert(itemErrors).values({ sourceId: st.source.id, externalId: b.externalId, stage: b.stage, code: b.code, message: b.message, attempts: 1, lastAt: st.now })
+        .onConflictDoUpdate({ target: [itemErrors.sourceId, itemErrors.externalId, itemErrors.stage], set: { code: b.code, message: b.message, attempts: sql`${itemErrors.attempts} + 1`, lastAt: st.now } });
+      st.ctx.log?.(`${st.source.id}: skipped ${b.externalId} (${b.stage}): ${b.message.slice(0, 200)}`);
+    }
+    if (good.length) await st.db.delete(itemErrors).where(and(eq(itemErrors.sourceId, st.source.id), inArray(itemErrors.externalId, good), inArray(itemErrors.stage, ["hydrate", "normalize"])));
+  } catch (e) { st.ctx.log?.(`${st.source.id}: could not write item errors: ${(e as Error).message}`); }
+}
+
 async function processItems(st: RunState, list: unknown[], partition: PartitionRef, seen: Set<string>): Promise<{ maxField: Date | null }> {
   const p = st.profile;
   const ids = list.map((it) => String(getPath(it, p.list.idPath) ?? ""));
@@ -344,22 +460,43 @@ async function processItems(st: RunState, list: unknown[], partition: PartitionR
 
   // hydrate in batches of `concurrency`
   const hyd = new Map<number, Awaited<ReturnType<typeof hydrateOne>>>();
+  const failedHydrate = new Map<number, RunStop>();
+  const bad: { externalId: string; stage: "hydrate" | "normalize"; code: string; message: string }[] = [];
+  const good: string[] = [];
   if (p.hydrate) {
     const conc = p.hydrate.concurrency ?? 4;
     for (let i = 0; i < list.length; i += conc) {
       const batch = list.slice(i, i + conc).map((it, j) => ({ it, idx: i + j })).filter(({ idx }) => ids[idx]);
-      const done = await Promise.all(batch.map(async ({ it, idx }) => [idx, await hydrateOne(st, it, partition, prev.get(ids[idx]!) as never)] as const));
-      for (const [idx, r] of done) { hyd.set(idx, r); if (!r.reused && !r.gone) st.counters.hydrated++; }
+      const done = await Promise.all(batch.map(async ({ it, idx }) => {
+        try { return [idx, await hydrateOne(st, it, partition, prev.get(ids[idx]!) as never)] as const; }
+        catch (e) {
+          // one record whose detail will not load is skipped and written down; a stop about the whole
+          // connection (sign-in, access, slow down) still ends the run (E-10)
+          if (e instanceof RunStop && e.kind === "page_failed") { failedHydrate.set(idx, e); return [idx, null] as const; }
+          throw e;
+        }
+      }));
+      for (const [idx, r] of done) { if (!r) continue; hyd.set(idx, r); if (!r.reused && !r.gone) st.counters.hydrated++; }
     }
+    // every detail on the page failed: that is the provider or One, not a record, so the page fails as before
+    const tried = list.filter((_, i) => ids[i]).length;
+    if (tried > 1 && failedHydrate.size === tried) throw [...failedHydrate.values()][0]!;
   }
 
   let maxField: Date | null = null;
   const inc = p.incremental;
-  await st.db.transaction(async (tx) => {
+  await st.db.transaction(async (tx0) => {
+    await lockEntityWrites(tx0, st.source.userId);
     for (let i = 0; i < list.length; i++) {
       const externalId = ids[i]!;
       if (!externalId) { st.counters.skipped++; continue; }
       seen.add(`${partition.key}\u0000${externalId}`);
+      const hf = failedHydrate.get(i);
+      if (hf) { bad.push({ externalId, stage: "hydrate", code: hf.code, message: hf.message }); st.counters.skipped++; continue; }
+      // a savepoint per record: one that Postgres or the map refuses rolls back alone and is written down (E-10)
+      const before = { ...st.counters, added: st.added, updated: st.updated, removed: st.removed };
+      try {
+        await tx0.transaction(async (tx) => {
       const item = stripLarge(list[i]);
       const h = hyd.get(i);
       const raw: RawRecord = { item, detail: h?.detail, children: h?.children, partition: partition.element, fetchedAt: st.now.toISOString() };
@@ -380,7 +517,7 @@ async function processItems(st: RunState, list: unknown[], partition: PartitionR
         const [it] = await tx.select({ id: items.id, deletedAt: items.deletedAt }).from(items).where(and(eq(items.sourceId, st.source.id), eq(items.externalId, externalId)));
         if (it && !it.deletedAt) { await tombstoneItem(tx, st, it.id, rawId); st.counters.tombstoned++; st.removed++; }
         else await tx.update(rawItems).set({ deletedAt: st.now }).where(eq(rawItems.id, rawId));
-        continue;
+        return;
       }
       const r = await upsertNormalized(tx, st, rawId, raw);
       if (r === "added") { st.counters.upserted++; st.added++; }
@@ -388,8 +525,17 @@ async function processItems(st: RunState, list: unknown[], partition: PartitionR
       else if (r === "unchanged") st.counters.unchanged++;
       else if (r === "tombstoned") { st.counters.tombstoned++; st.removed++; }
       else st.counters.skipped++;
+        });
+        good.push(externalId);
+      } catch (e) {
+        if (e instanceof RunStop) throw e;
+        Object.assign(st.counters, { pages: before.pages, fetched: before.fetched, hydrated: before.hydrated, upserted: before.upserted, unchanged: before.unchanged, tombstoned: before.tombstoned, skipped: before.skipped + 1, calls: before.calls, retries: before.retries });
+        st.added = before.added; st.updated = before.updated; st.removed = before.removed;
+        bad.push({ externalId, stage: "normalize", code: "invalid_fields", message: String((e as Error)?.message ?? e).replace(NUL, "").slice(0, 500) });
+      }
     }
   });
+  await noteItemErrors(st, bad, good);
   return { maxField };
 }
 
@@ -416,6 +562,7 @@ async function runPartition(st: RunState, part: PartitionRef, seen: Set<string>,
   let since: Date | null = null;
   if (inc.strategy === "watermark") {
     if (!partFull && watermark) since = new Date(watermark.getTime() - (parseDuration(inc.overlap ?? "0m") ?? 0));
+    else if (st.windowSince && watermark) since = st.windowSince;
     else since = initialSince(inc, st);
   } else if (inc.strategy === "delta") {
     since = initialSince(inc, st);
@@ -442,12 +589,17 @@ async function runPartition(st: RunState, part: PartitionRef, seen: Set<string>,
   };
 
   let { req, first } = build(since);
+  let resumedPass = false;
   let cursor: string | null = null;
   let deltaSent: string | null = first;
   let page = 0;
   let offset = 0;
-  const resume = cur?.pageCursor as { cursor?: string; since?: string | null; page?: number; offset?: number } | null | undefined;
-  if (resume?.cursor && st.full === false) {
+  const resume = cur?.pageCursor as { cursor?: string; since?: string | null; page?: number; offset?: number; fetchHash?: string } | null | undefined;
+  // a first or full read cut off by a restart picks up at its saved page when the fetch is the same
+  // (E-26, D6); it then has not seen every record, so it must not reconcile deletes
+  const resumeFull = !!resume?.cursor && st.full && !!resume.fetchHash && resume.fetchHash === st.versionHashes.fetchHash && !st.windowSince && !st.askedFull;
+  if (resume?.cursor && (st.full === false || resumeFull)) {
+    if (resumeFull) { resumedPass = true; st.ctx.log?.(`${st.source.id}: picking up a cut-off read at page ${(resume.page ?? 0) + 1}`); }
     since = resume.since ? new Date(resume.since) : since;
     ({ req } = build(since));
     applyCursor(p.list.pagination, req, resume.cursor);
@@ -521,8 +673,9 @@ async function runPartition(st: RunState, part: PartitionRef, seen: Set<string>,
       }
       next.apply(req);
       cursor = next.cursor;
-      await st.db.insert(sourceCursors).values({ sourceId: st.source.id, partitionKey: part.key, pageCursor: { cursor, since: since?.toISOString() ?? null, page, offset }, pendingWatermark: maxSeen?.toISOString() ?? null, updatedAt: st.now })
-        .onConflictDoUpdate({ target: [sourceCursors.sourceId, sourceCursors.partitionKey], set: { pageCursor: { cursor, since: since?.toISOString() ?? null, page, offset }, pendingWatermark: maxSeen?.toISOString() ?? cur?.pendingWatermark ?? null, updatedAt: st.now } });
+      const pc = { cursor, since: since?.toISOString() ?? null, page, offset, fetchHash: st.versionHashes.fetchHash };
+      await st.db.insert(sourceCursors).values({ sourceId: st.source.id, partitionKey: part.key, pageCursor: pc, pendingWatermark: maxSeen?.toISOString() ?? null, updatedAt: st.now })
+        .onConflictDoUpdate({ target: [sourceCursors.sourceId, sourceCursors.partitionKey], set: { pageCursor: pc, pendingWatermark: [maxSeen, cur?.pendingWatermark ? toDate(cur.pendingWatermark) : null].filter((d): d is Date => !!d).sort((a, b) => +b - +a)[0]?.toISOString() ?? null, updatedAt: st.now } });
       await reportProgress(st);
     }
   } catch (e) {
@@ -543,7 +696,7 @@ async function runPartition(st: RunState, part: PartitionRef, seen: Set<string>,
   };
   await st.db.insert(sourceCursors).values({ sourceId: st.source.id, partitionKey: part.key, ...set })
     .onConflictDoUpdate({ target: [sourceCursors.sourceId, sourceCursors.partitionKey], set });
-  return { completed: true, capped: truncated, since: partFull ? since : null };
+  return { completed: true, capped: truncated || resumedPass, since: partFull ? since : null };
 }
 
 // ---------- reconcile ----------
@@ -556,7 +709,7 @@ async function reconcile(st: RunState, completed: { key: string; since: Date | n
       .where(and(eq(items.sourceId, st.source.id), isNull(items.deletedAt), eq(rawItems.partitionKey, key)));
     const gone = rows.filter((r) => !seen.has(`${key}\u0000${r.externalId}`) && (!since || since.getTime() === 0 || r.occurredAt >= since));
     if (!gone.length) continue;
-    await st.db.transaction(async (tx) => { for (const g of gone) await tombstoneItem(tx, st, g.id, g.rawId); });
+    await st.db.transaction(async (tx) => { await lockEntityWrites(tx, st.source.userId); for (const g of gone) await tombstoneItem(tx, st, g.id, g.rawId); });
     n += gone.length;
   }
   return n;
@@ -590,6 +743,30 @@ export async function sourceHealth(db: Db, sourceId: string): Promise<SourceHeal
 }
 
 // ---------- the run ----------
+
+
+/**
+ * Sources whose run lease (the advisory lock above) another live process holds right now (E-45).
+ * A probe that gets the lock lets it go at once. Used before closing "interrupted" runs, so a
+ * second server on the same data never cancels the runs the first one is still doing.
+ */
+export async function heldSourceLeases(db: Db, sourceIds: string[]): Promise<Set<string>> {
+  const held = new Set<string>();
+  if (!sourceIds.length) return held;
+  const probe = new pg.Client((db.$client as pg.Pool).options);
+  probe.on("error", () => { /* Postgres went away: nothing is held */ });
+  await probe.connect();
+  try {
+    for (const id of sourceIds) {
+      const r = await probe.query("select pg_try_advisory_lock(hashtext($1)) as ok", [id]);
+      if (r.rows[0]?.ok) await probe.query("select pg_advisory_unlock(hashtext($1))", [id]);
+      else held.add(id);
+    }
+  } finally {
+    await probe.end().catch(() => {});
+  }
+  return held;
+}
 
 export async function runSource(ctx: EngineCtx, sourceId: string, opts: RunOptions = { trigger: "manual" }): Promise<RunSummary> {
   const db = ctx.db;
@@ -636,9 +813,11 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
   const fetchStale = fetchIsStale(source.fetchHash, versionHashes.fetchHash, profile, settings);
   versionHashes = { ...versionHashes, fetchHash: effectiveFetchHash(versionHashes.fetchHash, profile, settings) };
   const self = await loadSelf(db, source.userId);
+  // the database's clock (a frozen test clock is in the past): which keys this run wrote
+  const dbStart = ((await db.execute(sql`select now() as t`)).rows[0] as { t: Date }).t;
   const rollup = new LedgerRollup();
   const st: RunState = {
-    ctx, db, source, profile, versionHashes,
+    ctx, db, source, profile, versionHashes, remapping: !!opts.quiet && source.mode === "fixture",
     call: { db, userId: source.userId, sourceId: source.id, actor: "indexer", mode: source.mode, oneConnect: ctx.oneConnect, transport: ctx.transport, connectionKey: source.connectionKey, rollup },
     limiter: { connectionKey: `${source.userId}:${source.connectionKey}`, rpm: profile.limits?.requestsPerMinute ?? 60, perAction: profile.limits?.perAction, enabled: source.mode === "connect" },
     settings, hydrateKey: fetchSettingsKeys(profile, settings).hydrate, account: {}, env: { account: {}, settings, now, selfAddresses: [...self.emails] },
@@ -655,6 +834,10 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
   const fullEvery = profile.deletes?.fullPassEvery ? parseDuration(profile.deletes.fullPassEvery) : null;
   const fullDue = !!fullEvery && (!source.lastFullPassAt || now.getTime() - source.lastFullPassAt.getTime() >= fullEvery);
   st.full = !!opts.full || fetchChanged || fullDue || !source.lastSuccessAt || profile.incremental.strategy === "full";
+  st.askedFull = !!opts.full;
+  // a due pass of a source with a reconcile window re-reads that window only, never the whole backfill
+  const win = profile.deletes?.reconcileWindow ? parseDuration(profile.deletes.reconcileWindow) : null;
+  if (fullDue && !opts.full && !fetchChanged && source.lastSuccessAt && win && Number.isFinite(win)) st.windowSince = new Date(now.getTime() - win);
 
   await db.insert(runs).values({ id: runId, sourceId: source.id, trigger: opts.trigger, fullPass: st.full, startedAt, outcome: "running" });
   await db.update(sources).set({ status: "syncing", lastAttemptAt: now }).where(eq(sources.id, source.id));
@@ -664,11 +847,12 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
   let retryAt: Date | undefined;
   let httpStatus: number | undefined;
   try {
-    // a changed map re-runs normalize from stored raw payloads, zero API calls
-    if (source.mapHash && source.mapHash !== versionHashes.mapHash) await remapWith(st);
-
     await resolveAccount(st);
+    await resolveCodes(st);
     st.env = { ...st.env, account: st.account };
+    // a changed map re-runs normalize from stored raw payloads, zero API calls; after the account and its
+    // labels, so links and coded fields come out as a fresh read would write them
+    if (source.mapHash && source.mapHash !== versionHashes.mapHash) await remapWith(st);
     const self2 = await loadSelf(db, source.userId);
     st.resolveEnv.selfEmails = self2.emails;
     st.resolveEnv.selfDomains = self2.domains;
@@ -676,6 +860,8 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
     st.env.selfAddresses = [...self2.emails];
     // self_addresses may have grown (another connection's account call): fold those people into self
     if (await markSelf(db, source.userId, self2)) st.touchedEntities.add("self");
+    // a domain of yours learned after records named it: no company for it, as a fresh read would write
+    if (await retireSelfCompanies(db, source.userId, self2.domains)) st.touchedEntities.add("self");
 
     const parts: PartitionRef[] = profile.partitions ? await listPartitions(st, profile.partitions, undefined) : [{ key: "", element: undefined }];
     const seen = new Set<string>();
@@ -703,7 +889,15 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
       st.counters.tombstoned += n;
       st.removed += n;
     }
+    // ids this run named for the first time: the tool's other records that mention them are read again
+    // from what is stored on their next run, so the order sources ran in does not decide who they name
+    await markLateRefs(db, source.userId, source.id, source.platform, dbStart).catch((e) => ctx.log(`late refs failed: ${(e as Error).message}`));
     if (st.touchedEntities.size || st.removed) await recountEntities(db, source.userId);
+    // one thing, many records: key what this run changed and fold copies (bounded; the scheduler keeps going)
+    const linksBefore = dealLinksAdded.n;
+    await consolidateAll(ctx, source.userId, { maxBatches: 20 }).catch((e) => ctx.log(`consolidate failed: ${(e as Error).message}`));
+    // a deal linked to its company changes that company's count
+    if (dealLinksAdded.n !== linksBefore) await recountEntities(db, source.userId);
   } catch (e) {
     if (e instanceof RunStop) {
       outcome = e.kind === "rate_limited" ? "rate_limited" : e.kind === "auth_needed" ? "auth_needed" : e.kind === "grant_blocked" ? "grant_blocked" : "failed";
@@ -723,13 +917,20 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
   const failures = ok ? 0 : source.consecutiveFailures + 1;
   const every = scheduleMs(profile);
   const jitter = 1 + (Math.random() * 0.2 - 0.1);
-  const nextRunAt = new Date(finishedAt.getTime() + Math.min(every * 2 ** (ok ? 0 : failures), 6 * 3_600_000) * jitter);
+  // refused by One (sign-in, access): try again on 1 h, 6 h, 24 h, then daily (E-03); the 10-minute
+  // connection check and a new sign-in try sooner when something changed in One
+  const refused = outcome === "auth_needed" || outcome === "grant_blocked";
+  const nextRunAt = refused
+    ? new Date(finishedAt.getTime() + refusedDelay(failures))
+    : new Date(finishedAt.getTime() + Math.min(every * 2 ** (ok ? 0 : failures), 6 * 3_600_000) * jitter);
+  if (refused && error) { const sig = await refusalSignature(ctx, source); if (sig) error = { ...error, grantSig: sig }; }
+  if (refused) retryAt = nextRunAt;
   const status: SourceStatus = !ok && failures >= 3 && outcome !== "auth_needed" && outcome !== "grant_blocked" && outcome !== "rate_limited" ? "error" : STATUS_FOR[outcome];
   const [{ n: itemCount } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(items).where(and(eq(items.sourceId, source.id), isNull(items.deletedAt), eq(items.directory, false)));
   await db.update(sources).set({
     status, lastSuccessAt: ok ? finishedAt : source.lastSuccessAt, lastFullPassAt: ok && st.full ? finishedAt : source.lastFullPassAt,
     consecutiveFailures: failures, retryAt: retryAt ?? null, lastError: error ?? null, nextRunAt: retryAt ?? nextRunAt,
-    itemCount, fetchHash: ok || outcome === "partial" ? versionHashes.fetchHash : source.fetchHash, mapHash: versionHashes.mapHash,
+    itemCount, fetchHash: ok || outcome === "partial" ? versionHashes.fetchHash : source.fetchHash, mapHash: st.remapPending ? source.mapHash : versionHashes.mapHash,
     indexHash: versionHashes.indexHash,
   }).where(eq(sources.id, source.id));
   const c = st.counters;
@@ -740,6 +941,8 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
     if (st.added || st.updated || st.removed) ctx.emit(source.userId, { type: "index", sourceId: source.id, added: st.added, updated: st.updated, removed: st.removed });
     ctx.emit(source.userId, { type: "source", sourceId: source.id, health: await sourceHealth(db, source.id) });
   } catch { /* emit never fails a run */ }
+  // statistics for the planner once a run wrote rows (perf item 4): throttled, in the background, never fails a run
+  if (st.added || st.updated || st.removed) void maybeAnalyze(db, (l) => ctx.log(l)).catch(() => {});
   return summary;
 }
 
@@ -749,23 +952,50 @@ export function embeddingModelId(s: { embedding: { provider: string; model: stri
 
 // ---------- remap ----------
 
-async function remapWith(st: RunState): Promise<number> {
-  const rows = await st.db.select().from(rawItems).where(and(eq(rawItems.sourceId, st.source.id), isNull(rawItems.deletedAt)));
-  let n = 0;
-  for (let i = 0; i < rows.length; i += 100) {
+async function remapWith(st: RunState, limit = Infinity): Promise<number> {
+  st.remapping = true;
+  // resumable: a record whose item already carries this map was re-mapped by an earlier, interrupted pass (audit D pass 2)
+  const rows = await st.db.select().from(rawItems).where(and(eq(rawItems.sourceId, st.source.id), isNull(rawItems.deletedAt),
+    sql`not exists (select 1 from items i where i.source_id = ${st.source.id} and i.external_id = ${rawItems.externalId} and i.map_hash = ${st.versionHashes.mapHash})`));
+  let n = 0, retry = 0;
+  // `limit` stops after that many records, as a kill would: the source's map hash stays old, so it is still behind
+  const upto = Math.min(rows.length, limit);
+  for (let i = 0; i < upto; i += 100) {
     await st.db.transaction(async (tx) => {
-      for (const r of rows.slice(i, i + 100)) {
-        const res = await upsertNormalized(tx, st, r.id, { item: r.item, detail: r.detail ?? undefined, children: r.children ?? undefined, partition: r.partition ?? undefined, fetchedAt: r.fetchedAt.toISOString() });
-        if (res === "updated" || res === "added") n++;
+      await lockEntityWrites(tx, st.source.userId);
+      for (const r of rows.slice(i, Math.min(i + 100, upto))) {
+        // one stored record the new map cannot read never stops the others (E-10)
+        try {
+          const res = await tx.transaction((sp) => upsertNormalized(sp, st, r.id, { item: r.item, detail: r.detail ?? undefined, children: r.children ?? undefined, partition: r.partition ?? undefined, fetchedAt: r.fetchedAt.toISOString() }));
+          if (res === "updated" || res === "added") n++;
+        } catch (e) {
+          // another writer's lock (deadlock, timeout) is not the record's fault: it is re-mapped on the next run
+          if (isTransientDbError(e)) retry++;
+          st.ctx.log?.(`${st.source.id}: re-map ${isTransientDbError(e) ? "will retry" : "skipped"} ${r.externalId}: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+        }
       }
     });
   }
-  await st.db.update(sources).set({ mapHash: st.versionHashes.mapHash }).where(eq(sources.id, st.source.id));
+  // the source counts as re-mapped only when nothing is left to retry; the next run picks up just those records
+  st.remapPending = retry > 0 || upto < rows.length;
+  if (!st.remapPending) await st.db.update(sources).set({ mapHash: st.versionHashes.mapHash }).where(eq(sources.id, st.source.id));
+  st.remapping = false;
   return n;
 }
 
+/**
+ * Sources whose stored reading is behind their setup: the last re-read finished under another map (a newer
+ * built-in, an engine change), or one was cut off (the source's map_hash is written only when every record
+ * is done). Each start re-reads these from stored records until none is behind (merge rehearsal 3: a kill
+ * during the re-read left 15 sources behind for good). A source that never stored anything is not behind.
+ */
+export async function sourcesBehind(db: Db): Promise<string[]> {
+  const rows = await db.select({ id: sources.id, mapHash: sources.mapHash, json: profileVersions.json }).from(sources).innerJoin(profileVersions, eq(profileVersions.id, sources.profileVersionId));
+  return rows.filter((r) => r.mapHash && r.mapHash !== hashProfile(r.json).mapHash).map((r) => r.id);
+}
+
 /** Re-normalizes a source from raw_items after a map change (zero API calls). */
-export async function remapSource(ctx: EngineCtx, sourceId: string): Promise<{ remapped: number }> {
+export async function remapSource(ctx: EngineCtx, sourceId: string, o: { limit?: number } = {}): Promise<{ remapped: number }> {
   const [source] = await ctx.db.select().from(sources).where(eq(sources.id, sourceId));
   if (!source) throw new Error(`no source ${sourceId}`);
   const [version] = await ctx.db.select().from(profileVersions).where(eq(profileVersions.id, source.profileVersionId));
@@ -780,8 +1010,9 @@ export async function remapSource(ctx: EngineCtx, sourceId: string): Promise<{ r
     resolveEnv: { userId: source.userId, sourceId: source.id, platform: source.platform, selfEmails: self.emails, selfDomains: self.domains, selfExts: self.exts, ignoreDomains: new Set(version.json.entities?.ignoreDomains ?? []), now },
     now, embedModel: ctx.capability.mode === "hybrid" ? embeddingModelId(userSettings) : null, touchedEntities: new Set<string>(),
   } as unknown as RunState;
-  const remapped = await remapWith(st);
+  const remapped = await remapWith(st, o.limit);
   await recountEntities(ctx.db, source.userId);
+  await consolidateAll(ctx, source.userId, { maxBatches: 20 }).catch((e) => ctx.log(`consolidate failed: ${(e as Error).message}`));
   return { remapped };
 }
 

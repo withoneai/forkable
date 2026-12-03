@@ -1,5 +1,6 @@
 // Field expressions (the Expr union) evaluated over a template context.
 
+import { toDate } from "./time.js";
 import type { Decoder, Expr } from "../contract.js";
 import { decode, STRUCTURAL } from "../decode/index.js";
 import { resolvePath } from "./path.js";
@@ -63,6 +64,17 @@ export function evalExpr(expr: Expr, ctx: TemplateCtx, root: unknown = ctx): unk
   if ("join" in expr) {
     const parts = expr.join.map((e) => evalExpr(e, ctx, root)).map((v) => (Array.isArray(v) ? v.map(scalarString).filter(Boolean).join(", ") : scalarString(v)).trim()).filter(Boolean);
     return parts.length ? parts.join(expr.sep ?? " ") : undefined;
+  }
+  if ("latest" in expr) {
+    let best: number | null = null;
+    for (const e of expr.latest) {
+      const v = evalExpr(e, ctx, root);
+      for (const x of Array.isArray(v) ? v : [v]) {
+        const t = typeof x === "string" || typeof x === "number" ? toDate(x)?.getTime() ?? null : null;
+        if (t !== null && (best === null || t > best)) best = t;
+      }
+    }
+    return best === null ? undefined : new Date(best).toISOString();
   }
   if ("test" in expr) return evalPredicate(expr.test, ctx);
   return undefined;

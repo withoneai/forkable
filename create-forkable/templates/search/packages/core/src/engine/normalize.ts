@@ -1,5 +1,6 @@
 // Raw record -> NormalizedItem (pure, deterministic: its output is hashed).
 
+import { safeLink } from "../links.js";
 import type { EntityRef, ItemFacets, NormalizeEnv, NormalizedItem, RawRecord, ResolvedIs, ResolvedRef, SearchProfile } from "../contract.js";
 import { decodeAddress, decodeDomain, decodeEmail } from "../decode/address.js";
 import { evalExpr, evalList, evalString, isEmptyValue } from "../expr/field.js";
@@ -7,6 +8,7 @@ import { getPath, resolvePath } from "../expr/path.js";
 import { evalPredicate } from "../expr/predicate.js";
 import { renderTemplate, type TemplateCtx } from "../expr/template.js";
 import { toIso } from "../expr/time.js";
+import { dueDayOf } from "../time/format.js";
 
 export const MAX_BODY = 200_000;
 /** A date further ahead than this is not when the thing happened (an expanded series, a typo year). An event past it is not indexed (D45). */
@@ -87,7 +89,10 @@ export function normalize(profile: SearchProfile, raw: RawRecord, env: Normalize
   const sane = (v: string | null) => (v && !(Date.parse(v) > limit) ? v : null);
   const mapped = toIso(evalExpr(f.occurredAt, ctx));
   const farFuture = !!mapped && Date.parse(mapped) > limit;
-  const updatedAt = sane(f.updatedAt ? toIso(evalExpr(f.updatedAt, ctx)) : null);
+  const updatedRaw = sane(f.updatedAt ? toIso(evalExpr(f.updatedAt, ctx)) : null);
+  // a last change before the record was made is its making (Attio values can be older than the record that holds them)
+  const madeAt = sane(toIso(evalExpr(f.occurredAt, ctx)));
+  const updatedAt = updatedRaw && madeAt && Date.parse(updatedRaw) < Date.parse(madeAt) ? madeAt : updatedRaw;
   const own = () => {
     const rec = raw.item && typeof raw.item === "object" ? (raw.item as Record<string, unknown>) : {};
     for (const k of RECORD_DATE_KEYS) { const v = sane(toIso(rec[k])); if (v) return v; }
@@ -107,7 +112,8 @@ export function normalize(profile: SearchProfile, raw: RawRecord, env: Normalize
   }
 
   const doc = { title, body, snippet, occurredAt, updatedAt, container, groupKey, status, labels, facets, externalId };
-  const url = f.url ? renderTemplate(f.url, { ...ctx, doc }, { strict: true }) : null;
+  const url = f.url ? safeLink(renderTemplate(f.url, { ...ctx, doc }, { strict: true })) : null;
+  if ("joinUrl" in facets) { const j = safeLink(facets.joinUrl); if (j) facets.joinUrl = j; else delete facets.joinUrl; }
 
   const refs: ResolvedRef[] = [];
   for (const ref of profile.entities?.refs ?? []) {
@@ -143,9 +149,57 @@ export function normalize(profile: SearchProfile, raw: RawRecord, env: Normalize
 
   const deleted = (profile.deletes?.when ? evalPredicate(profile.deletes.when, ctx) : false) || (farFuture && profile.kind === "event");
 
+  // coded fields read as their labels ("contractsent" is "Contract Sent"), in the facets and the status alike
+  for (const c of profile.codes ?? []) for (const fld of c.fields) {
+    if (fld === "status") continue;
+    if ((facets as Record<string, unknown>)[fld] !== undefined) (facets as Record<string, unknown>)[fld] = readCode(profile, env, fld, (facets as Record<string, unknown>)[fld]);
+  }
+  const statusRead = readCode(profile, env, "status", status) as string | null;
   return {
     externalId, kind: profile.kind, title, body, snippet: snippet ?? null, occurredAt, updatedAt: updatedAt ?? null, url,
-    container, groupKey, status, labels, facets: facets as ItemFacets, refs, is, deleted,
-    ...(known ? {} : { occurredAtGuessed: true }),
+    container, groupKey, status: statusRead, labels, facets: facets as ItemFacets, refs, is, deleted,
+    ...namedTimes(profile, ctx, facets as Record<string, unknown>, sane),
+    // no date on the record at all: occurredAt is when Search first saw it, and the row says so (audit D-16)
+    ...(known ? {} : { occurredAtGuessed: true, dateKind: "first_seen" }),
   };
+}
+
+/**
+ * The named times of an item (audit D, migration 0006): created, end, due, the source's zone,
+ * what occurredAt means, and a calendar date for things with no time of day. A profile maps
+ * them; the facets every built-in already has (end, due, closeDate, timeZone) fill the rest.
+ */
+function namedTimes(profile: SearchProfile, ctx: TemplateCtx, facets: Record<string, unknown>, sane: (v: string | null) => string | null): Pick<NormalizedItem, "createdAt" | "endAt" | "dueAt" | "srcTz" | "dateKind" | "localDate"> {
+  const f = profile.fields;
+  const iso = (e: typeof f.createdAt) => (e === undefined ? null : toIso(evalExpr(e, ctx)));
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const bareDate = (v: unknown) => { const s = str(v); return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : s && /^\d{4}-\d{2}-\d{2}T00:00(:00(\.0+)?)?(Z|\+00:00)$/.test(s) ? s.slice(0, 10) : null; };
+  const createdAt = sane(iso(f.createdAt));
+  const endAt = iso(f.endAt) ?? toIso(facets.end);
+  const dueRaw = f.dueAt !== undefined ? evalExpr(f.dueAt, ctx) : facets.due ?? facets.closeDate;
+  const dueAt = toIso(dueRaw);
+  const srcTz = (f.timeZone !== undefined ? str(evalExpr(f.timeZone, ctx)) : null) ?? str(facets.timeZone);
+  // a date with no time of day: an all-day event's first day, else a due or close date
+  const allDay = profile.kind === "event" && (facets.allDay === true || /^\d{4}-\d{2}-\d{2}$/.test(String(facets.start ?? "")));
+  const localDate = allDay ? bareDate(facets.start) ?? (toIso(facets.start)?.slice(0, 10) ?? null) : profile.kind === "task" || profile.kind === "deal" ? dueDayOf(dueRaw) : bareDate(dueRaw);
+  return { createdAt, endAt, dueAt, srcTz, dateKind: f.dateKind ?? null, localDate };
+}
+
+/** "closed_won" to "Closed won", "inProgress" to "In progress": a code read in words when no label is known. */
+export function codeWords(v: string): string {
+  const w = v.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : v;
+}
+
+/** A coded value as its label: the source's own list, then the pack's fallback, then the code in words. */
+export function readCode(profile: SearchProfile, env: NormalizeEnv, field: string, raw: unknown): unknown {
+  const spec = profile.codes?.find((c) => c.fields.includes(field));
+  if (!spec) return raw;
+  // a numeric code (a HubSpot owner id) is looked up as text
+  const v = typeof raw === "number" ? String(raw) : raw;
+  if (typeof v !== "string" || !v) return raw;
+  const listed = ((env.account as Record<string, unknown> | undefined)?.__codes as { map?: Record<string, Record<string, string>> } | undefined)?.map?.[field]?.[v];
+  if (listed ?? spec.fallback?.[v]) return listed ?? spec.fallback?.[v];
+  if (spec.unknown) return spec.unknown.replace("{code}", v);
+  return /^[a-z0-9]+(?:[_-][a-z0-9]+)*$|^[a-z]+[A-Z][A-Za-z]*$/.test(v) ? codeWords(v) : v;
 }

@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/Toast";
 import { SearchPage } from "@/screens/SearchPage";
 import { EntityPage } from "@/screens/EntityPage";
 import { SourceDetail } from "@/screens/SourceDetail";
+import { Review } from "@/screens/Review";
 import { Access } from "@/screens/Access";
 import { ConnectSetup } from "@/screens/ConnectSetup";
 import { Start } from "@/screens/Start";
@@ -32,6 +33,7 @@ export function App() {
           <Route path="/companies/:entityId" element={<EntityPage />} />
           <Route path="/sources/:id" element={<SourceDetail />} />
           <Route path="/access" element={<Access />} />
+          <Route path="/review" element={<Review />} />
           <Route path="/settings" element={<SettingsLayout />}>
             <Route index element={<Navigate to="general" replace />} />
             <Route path="general" element={<GeneralSettings />} />

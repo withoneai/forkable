@@ -40,7 +40,7 @@ export function ProposalCard({ proposal, onSearchInChat, applied, onApplied }: {
         <p className="flex items-center gap-1.5 pl-8 text-xs text-muted-foreground"><Check className="size-3 text-success-text" /> Applied to the search box</p>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5 pl-8">
-          <Button size="sm" variant="primary" onClick={apply} trailing={<span className="text-11">{MOD}↵</span>}>Apply</Button>
+          <Button size="sm" variant="primary" onClick={apply} trailing={<span data-key-hint className="text-11">{MOD}↵</span>}>Apply</Button>
           <Button size="sm" variant="ghost" disabled={ranHere} onClick={() => { setRanHere(true); onSearchInChat(proposal.query); }}>Search in chat only</Button>
         </div>
       )}

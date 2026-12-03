@@ -84,6 +84,20 @@ try {
   r = await run(["globex", "--json", "--limit", "3", "--type", "deal"]);
   const sj = JSON.parse(r.out);
   check("--json --limit --type gives a SearchResponse", r.code === 0 && sj.results.length <= 3 && sj.results.every((x: any) => x.kind === "deal") && !!sj.queryId, sj.results?.map((x: any) => x.kind));
+  // one row per thing: "lunch owen" is one row for the invite on both calendars, --raw lists both records
+  r = await run(["lunch owen", "--json"]);
+  const folded = JSON.parse(r.out).results.find((x: any) => x.title === "Lunch w/ Owen");
+  check("a folded row lists its records (sources, members, mergedBecause)", folded?.members?.length === 2 && folded.sources.length === 2 && folded.members[1].mergedBecause?.rule === "ical", folded);
+  r = await run(["lunch owen"]);
+  check("the text output says where else it is", r.code === 0 && /also in .*same calendar invite/i.test(r.out), r.out);
+  r = await run(["lunch owen", "--raw", "--json"]);
+  check("--raw lists every record with its thingId", JSON.parse(r.out).results.filter((x: any) => x.title === "Lunch w/ Owen" && x.thingId === folded?.id).length === 2);
+  r = await run(["type:deal", "--raw", "--json", "--limit", "50"]);
+  const rawDeals = JSON.parse(r.out).results;
+  const gx = rawDeals.filter((x: any) => x.title === "Globex renewal 2027");
+  check("--raw lists every deal record; both Globex records name one thing", rawDeals.length === 7 && gx.length === 2 && /^thg_/.test(gx[0].thingId) && gx[0].thingId === gx[1].thingId, rawDeals.map((x: any) => [x.title, x.thingId]));
+  r = await run(["review"]);
+  check("search review lists Ravi, read only", r.code === 0 && /Maybe the same person/.test(r.out) && /ravi@initech\.io/.test(r.out), r.out);
   r = await run(["from:priya", "type:mail", "after:30d", "--json"]);
   check("operators pass through (3 mails from Priya)", JSON.parse(r.out).total === 3);
   r = await run(["ask", "where are we with globex?"]);
@@ -119,6 +133,21 @@ try {
   r = await run(["fetch", anId, "--json"]);
   const fj = JSON.parse(r.out);
   check("search fetch --json gives id, title, text and metadata", r.code === 0 && fj.id === anId && typeof fj.text === "string" && fj.text.length > 20 && !!fj.metadata.source, fj);
+  // CLI parity (audit A-17, A-20, A-21, A-22)
+  r = await run(["globex", "--bogus", "1"]);
+  check("A-20: an unknown option exits 2 and names it (never a word in the query)", r.code === 2 && /Unknown option --bogus/.test(r.err), r);
+  r = await run(["", "--type", "deal", "--amount", ">=50000", "--json"]);
+  check("A-17: filters alone are a query; --amount works (2 deals)", r.code === 0 && JSON.parse(r.out).total === 2, r.err || r.out.slice(0, 200));
+  r = await run(["renewal", "--from", "priya", "--after", "30d", "--json"]);
+  check("A-17: --from and --after become their filters", r.code === 0 && /from:priya after:30d/.test(JSON.parse(r.out).searchedAs ?? JSON.parse(r.out).parsed.text), r.err || r.out.slice(0, 200));
+  r = await run(["globx", "renwal"]);
+  check("A-24: the CLI prints the suggestion and the search to run", /Did you mean "globex" for "globx"/.test(r.out) && /search "globex renewal"/.test(r.out), r.out);
+  r = await run(["zzqxv-nothing", "--fail-empty"]);
+  check("A-22: --fail-empty exits 1 on no results", r.code === 1, r);
+  r = await run(["globex", "--limit", "2"]);
+  check("A-22: each row shows its id, and the next page offset", /itm_[0-9a-f]+/.test(r.out) && /More: --offset 2/.test(r.out), r.out);
+  r = await run(["globex", "--server", "http://localhost:59999"]);
+  check("A-21: --server that is not the signed-in one is an error, not a silent switch", r.code === 3 && /Signed in to .* not http:\/\/localhost:59999/.test(r.err), r);
   r = await run(["fetch", "itm_nope"]);
   check("search fetch on an unknown id exits 1", r.code === 1 && /not found/i.test(r.err), r);
   r = await run(["fetch"]);
@@ -154,7 +183,7 @@ try {
     await client.connect(transport);
     check("search mcp: an MCP client over stdio initializes", client.getServerVersion()?.name === "search", client.getServerVersion());
     const { tools } = await client.listTools();
-    check("search mcp: lists the five tools", tools.length === 5, tools.map((t) => t.name));
+    check("search mcp: lists the nine tools", tools.length === 9, tools.map((t) => t.name));
     const res = await client.callTool({ name: "search", arguments: { query: "globex", limit: 2 } }) as any;
     check("search mcp: search runs through the bridge with paging", !res.isError && res.structuredContent.results.length === 2 && res.structuredContent.nextOffset === 2, res);
     const f = await client.callTool({ name: "fetch", arguments: { id: anId } }) as any;
@@ -196,7 +225,7 @@ try {
     const second = new StdioClientTransport({ command: process.execPath, args: [BIN, "mcp", "--server", base, "--as", "claude-desktop"], env: env as Record<string, string>, stderr: "pipe" });
     const c2 = new Client({ name: "smoke-desktop-2", version: "0" });
     await c2.connect(second);
-    check("the next start reuses that sign-in (no browser)", (await c2.listTools()).tools.length === 5);
+    check("the next start reuses that sign-in (no browser)", (await c2.listTools()).tools.length === 9);
     // the sign-in really ends (Remove on the Agents screen): the person is told what to do, in plain words
     await fetch(`${base}/revoke`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: at.clientId, token: JSON.parse(readFileSync(agentTok, "utf8")).refreshToken }).toString() });
     const gone: any = await c2.callTool({ name: "list_sources", arguments: {} });
@@ -211,7 +240,7 @@ try {
     const transport = new StdioClientTransport({ command: launcher, args: ["--server", base], env: { ...(env as Record<string, string>), PATH: "/usr/bin:/bin", SEARCH_NODE: process.execPath }, stderr: "pipe" });
     const client = new Client({ name: "smoke-launcher", version: "0" });
     await client.connect(transport);
-    check("cli/bin/search-mcp starts the bridge with no node on PATH (SEARCH_NODE)", (await client.listTools()).tools.length === 5);
+    check("cli/bin/search-mcp starts the bridge with no node on PATH (SEARCH_NODE)", (await client.listTools()).tools.length === 9);
     await client.close();
   }
 
@@ -276,6 +305,28 @@ try {
   }
   r = await run(["install", "cursor", "--remove"]);
   check("search install cursor --remove takes it out", r.code === 0 && !("search" in JSON.parse(readFileSync(join(agentHome, ".cursor", "mcp.json"), "utf8")).mcpServers), r.out);
+  // --home is honoured by install (before, it was ignored and the entry pointed at ~/.search)
+  const otherHome = mkdtempSync(join(tmpdir(), "search-smoke-cli-otherhome-"));
+  r = await run(["install", "cursor", "--home", otherHome]);
+  const curH = JSON.parse(readFileSync(join(agentHome, ".cursor", "mcp.json"), "utf8")).mcpServers.search;
+  const hi = curH?.args?.indexOf("--home") ?? -1;
+  check("search install cursor --home <dir>: the entry reads that home, not SEARCH_HOME", r.code === 0 && hi >= 0 && curH.args[hi + 1] === otherHome, { out: r.out, err: r.err, args: curH?.args });
+  await run(["install", "cursor", "--remove", "--home", otherHome]);
+  rmSync(otherHome, { recursive: true, force: true });
+  // 2026-12-03 slip: a temp agent home but no SEARCH_HOME used the real ~/.search. Now refused, nothing written there.
+  const noHome = await new Promise<{ code: number; err: string }>((done) => {
+    const e: NodeJS.ProcessEnv = { ...env }; delete e.SEARCH_HOME;
+    const p = spawn(process.execPath, [BIN, "install", "cursor", "--sample", "--server", base], { env: e, stdio: ["ignore", "pipe", "pipe"] });
+    let err = ""; p.stderr.on("data", (d) => { err += d; }); p.on("close", (code) => done({ code: code ?? 1, err }));
+  });
+  check("install with a temp agent home and no SEARCH_HOME is refused (exit 2), never the real ~/.search", noHome.code === 2 && /real Search home/.test(noHome.err), noHome);
+  const emptyHome = await new Promise<{ code: number; err: string }>((done) => {
+    const p = spawn(process.execPath, [BIN, "install", "cursor"], { env: { ...env, SEARCH_HOME: " " }, stdio: ["ignore", "pipe", "pipe"] });
+    let err = ""; p.stderr.on("data", (d) => { err += d; }); p.on("close", (code) => done({ code: code ?? 1, err }));
+  });
+  check("SEARCH_HOME set but empty is refused, not read as ~/.search", emptyHome.code === 2 && /set but empty/.test(emptyHome.err), emptyHome);
+  r = await run(["install", "cursor", "--home"]);
+  check("search install --home with no folder exits 2 and says so", r.code === 2 && /--home needs a folder/.test(r.err), r);
   r = await run(["install", "claude-code"]);
   check("search install claude-code with no Claude Code here exits 2 with a plain reason", r.code === 2 && /not on this computer/.test(r.err), r);
   r = await run(["install", "nope"]);

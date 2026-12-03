@@ -9,9 +9,12 @@ import { parseDuration } from "../expr/time.js";
 import { newId } from "../ids.js";
 import type { GrantedConnection } from "../contract.js";
 import { grantedConnections } from "../one.js";
+import { rekeySources } from "../engine/recover.js";
+import { clearEmbedHold } from "../embed/index.js";
 import { AI_PLATFORMS } from "../platforms.js";
 import { dropVocab } from "../search/vocab.js";
 import { hashProfile } from "./hash.js";
+import { applyBuiltinUpgrades } from "./upgrade.js";
 
 export { loadBuiltinPacks } from "./packs.js";
 
@@ -38,15 +41,16 @@ export async function upsertProfileVersion(db: Db, userId: string | null, p: Sea
   return { profileId: row.id, versionId, created: false, updated: true };
 }
 
-export async function upsertBuiltins(db: Db, packs: SearchProfilePack[]): Promise<{ created: number; updated: number }> {
+/** Writes the shipped built-ins, then moves every source that can take a newer one without reading its tool again (profile/upgrade.ts). */
+export async function upsertBuiltins(db: Db, packs: SearchProfilePack[]): Promise<{ created: number; updated: number; moved: string[]; copiesUpdated: number }> {
   let created = 0, updated = 0;
   for (const pack of packs) for (const p of pack.profiles) {
     const r = await upsertProfileVersion(db, null, p, "builtin", "builtin");
     if (r.created) created++;
     if (r.updated) updated++;
-    if (r.updated && process.env.SEARCH_AUTO_UPDATE_BUILTINS === "1") await db.update(sources).set({ profileVersionId: r.versionId }).where(eq(sources.profileId, r.profileId));
   }
-  return { created, updated };
+  const up = await applyBuiltinUpgrades(db);
+  return { created, updated, ...up };
 }
 
 export interface BuiltinProfileRow { profileId: string; versionId: string; json: SearchProfile }
@@ -123,6 +127,8 @@ async function builtinSources(ctx: EngineCtx, userId: string, conns: GrantedConn
  *  built-in sources. Nothing else changes: stopped sources stay stopped until a sign-in. */
 export async function attachNewConnections(ctx: EngineCtx, userId: string): Promise<string[]> {
   const conns = (await grantedConnections(ctx.oneConnect, userId)).filter((c) => !AI_PLATFORMS.has(c.platform));
+  // a reconnected account can come back on a new key: move its sources first so none is made twice (E-03)
+  await rekeySources(ctx, userId, conns);
   return (await builtinSources(ctx, userId, conns)).created;
 }
 
@@ -130,6 +136,9 @@ export async function attachNewConnections(ctx: EngineCtx, userId: string): Prom
  *  sources New profile saved before their platform was granted, now attached to it. */
 export async function ensureSources(ctx: EngineCtx, userId: string): Promise<string[]> {
   const conns = await grantedConnections(ctx.oneConnect, userId);
+  await rekeySources(ctx, userId, conns);
+  // a new sign-in may bring the embedder back: ask it on the next pass (E-04)
+  clearEmbedHold(userId);
   const ids: string[] = (await builtinSources(ctx, userId, conns)).ids;
   const waiting = await ctx.db.select().from(sources).where(and(eq(sources.userId, userId), eq(sources.status, "awaiting_grant")));
   // a waiting source goes to every account of its platform: the first takes the waiting row, the rest get their own
@@ -154,7 +163,7 @@ export async function ensureSources(ctx: EngineCtx, userId: string): Promise<str
   }
   // A fresh sign-in can carry a wider grant, and the scheduler never retries
   // sources stopped by the grant or by auth on its own. Give them another run.
-  const stopped = await ctx.db.update(sources).set({ status: "new", nextRunAt: new Date() })
+  const stopped = await ctx.db.update(sources).set({ status: "new", nextRunAt: new Date(), retryAt: null })
     .where(and(eq(sources.userId, userId), inArray(sources.status, ["grant_blocked", "auth_needed"])))
     .returning({ id: sources.id });
   for (const r of stopped) if (!ids.includes(r.id)) ids.push(r.id);

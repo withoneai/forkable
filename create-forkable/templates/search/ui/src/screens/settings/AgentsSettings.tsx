@@ -19,6 +19,7 @@ import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { SectionTitle } from "./SettingsLayout";
+import { errorToast } from "@/lib/errors";
 
 /** How each app is shown: the name people know it by, what it is, what Connect does, where to get it. */
 const APP: Record<AgentId, { name: string; kind: string; icon: React.ReactNode; does: string; get: { label: string; href: string } }> = {
@@ -34,7 +35,7 @@ const APP: Record<AgentId, { name: string; kind: string; icon: React.ReactNode; 
   },
   codex: {
     name: "Codex", kind: "Coding tool", icon: <SquareTerminal />,
-    does: "Adds Search to Codex. Codex then asks you to allow it in your browser.",
+    does: "Adds Search to Codex, already signed in. Then open a new Codex session.",
     get: { label: "developers.openai.com/codex", href: "https://developers.openai.com/codex" },
   },
   cursor: {
@@ -66,7 +67,7 @@ export function AgentsSettings() {
       await Promise.all([qc.invalidateQueries({ queryKey: keys.agents }), qc.invalidateQueries({ queryKey: keys.oauthClients })]);
       toast({ title: remove ? `Removed from ${name}` : r.changed ? `Added to ${name}` : `${name} already has Search`, detail: remove ? "It cannot reach Search any more." : r.agent.nextStep ?? undefined });
     } catch (e) {
-      toast({ title: remove ? `Could not remove it from ${name}` : `Could not connect ${name}`, detail: (e as Error).message, tone: "destructive" });
+      errorToast(remove ? `Could not remove it from ${name}` : `Could not connect ${name}`, e);
     } finally {
       setBusy(null);
     }
@@ -108,6 +109,18 @@ export function AgentsSettings() {
 
 function AgentCard({ a, busy, onConnect, onRemove }: { a: AgentRow; busy: boolean; onConnect: () => void; onRemove: () => void }) {
   const app = APP[a.id];
+  const qc = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      const r = await api.checkAgent(a.id);
+      await qc.invalidateQueries({ queryKey: keys.agents });
+      toast({ title: r.check.seen ? `${app.name} sees Search` : `${app.name} does not see Search`, detail: r.check.detail, tone: r.check.seen ? undefined : "destructive" });
+    } catch (e) {
+      errorToast(`Could not ask ${app.name}`, e);
+    } finally { setChecking(false); }
+  };
   const s = a.needsConnect ? { label: "Connect again", tone: "warning" as BadgeTone } : STATUS[a.state];
   const [details, setDetails] = useState(false);
   const showConnect = !a.added || a.needsConnect;
@@ -163,6 +176,15 @@ function AgentCard({ a, busy, onConnect, onRemove }: { a: AgentRow; busy: boolea
             <dt className="text-muted-foreground">Found at</dt><dd className="min-w-0 truncate font-mono" title={a.foundWhere ?? ""}>{shortPath(a.foundWhere ?? "")}</dd>
             <dt className="text-muted-foreground">Its settings</dt><dd className="min-w-0 truncate font-mono" title={a.configPath}>{shortPath(a.configPath)}</dd>
             {a.entryName && <><dt className="text-muted-foreground">Added as</dt><dd className="font-mono">{a.entryName}</dd></>}
+            {a.added && (
+              <>
+                <dt className="text-muted-foreground">{app.name} says</dt>
+                <dd className="flex min-w-0 items-center gap-2" data-testid="agent-check">
+                  <span className="min-w-0 truncate" title={a.checkDetail ?? ""}>{a.checkDetail ?? "Not asked yet"}</span>
+                  <button type="button" className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50" disabled={checking} onClick={() => void checkAgain()} data-testid="agent-check-again">{checking ? "Asking" : "Check again"}</button>
+                </dd>
+              </>
+            )}
           </dl>
         )}
       </div>
@@ -237,7 +259,7 @@ function SignedInApps() {
       await Promise.all([qc.invalidateQueries({ queryKey: keys.oauthClients }), qc.invalidateQueries({ queryKey: keys.agents })]);
       toast({ title: `${name} is signed out`, detail: "It cannot reach Search until it signs in again." });
     } catch (e) {
-      toast({ title: "Could not sign it out", detail: (e as Error).message, tone: "destructive" });
+      errorToast("Could not sign it out", e);
     }
   };
   return (

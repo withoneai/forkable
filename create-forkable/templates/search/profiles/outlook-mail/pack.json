@@ -74,7 +74,7 @@
       },
       "deletes": {
         "reconcile": "onFullPass",
-        "fullPassEvery": "14d"
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": {

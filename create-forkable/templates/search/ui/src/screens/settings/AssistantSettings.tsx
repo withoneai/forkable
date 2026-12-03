@@ -11,6 +11,7 @@ import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { SectionTitle, Select, SettingRow, SettingsCard } from "./SettingsLayout";
+import { errorToast } from "@/lib/errors";
 
 /** Anthropic models through One on the grant. */
 const CHAT_MODELS = [
@@ -25,8 +26,8 @@ const NAMES: Record<EngineChoice, string> = { auto: "Auto", "claude-code": "Clau
 const withValue = (list: { value: string; label: string }[], v: string) => (list.some((m) => m.value === v) ? list : [{ value: v, label: v }, ...list]);
 
 function autoDetail(e: EngineStatus): string {
-  const now = e.choice === "auto" || e.effective === "auto" ? (e.local ? `Now: ${e.local.name}.` : "Now: Claude through One, nothing found here.") : "";
-  return `Claude Code, else Codex, else Claude through One. ${now}`.trim();
+  const now = e.choice === "auto" || e.effective === "auto" ? (e.local ? `Using ${e.local.name} on this computer.` : "Using Claude through One, nothing found on this computer.") : "";
+  return `Picks the best one you have. ${now}`.trim();
 }
 
 /** Where each agent was found, closed by default: a path is for the curious, not the choice. */
@@ -66,7 +67,7 @@ function EngineChoiceCard({ engine, onPick, saving }: { engine: EngineStatus; on
         {rows.map((r) => {
           const on = engine.choice === r.key || (engine.hosted && r.key === "one");
           const off = !!r.disabled || locked || saving;
-          const running = r.key === "one" ? engine.engine === "one" : r.key === "auto" ? false : engine.local?.id === r.key;
+          const running = engine.choice !== "auto" && (r.key === "one" ? engine.engine === "one" : r.key === "auto" ? false : engine.local?.id === r.key);
           return (
             <button
               key={r.key}
@@ -109,12 +110,12 @@ export function AssistantSettings() {
   const qc = useQueryClient();
   const [checking, setChecking] = useState(false);
   const s = q.data;
-  const put = (patch: Partial<SettingsData>) => save.mutate(patch, { onSuccess: () => toast({ title: "Saved" }), onError: (e) => toast({ title: "Did not save", detail: e.message, tone: "destructive" }) });
+  const put = (patch: Partial<SettingsData>) => save.mutate(patch, { onSuccess: () => toast({ title: "Saved" }), onError: (e) => errorToast("Did not save", e) });
   const checkAgain = () => {
     setChecking(true);
     api.redetectEngine()
       .then((e) => qc.setQueryData(keys.engine, e))
-      .catch((e: Error) => toast({ title: "Could not check", detail: e.message, tone: "destructive" }))
+      .catch((e: Error) => errorToast("Could not check", e))
       .finally(() => setChecking(false));
   };
 
@@ -173,7 +174,7 @@ export function AssistantSettings() {
                 <div key={c.id} className="flex h-11 items-center gap-3 border-b border-border px-3 last:border-b-0">
                   <span className="min-w-0 flex-1 truncate text-13">{c.title}</span>
                   <span className="text-11 text-muted-foreground">{fmtAgo(c.updatedAt)}</span>
-                  <ConfirmButton size="sm" variant="ghost" confirmLabel="Delete it" onConfirm={() => void api.deleteChat(c.id).then(() => qc.invalidateQueries({ queryKey: keys.chats })).catch((e: Error) => toast({ title: "Could not delete it", detail: e.message, tone: "destructive" }))}>Delete</ConfirmButton>
+                  <ConfirmButton size="sm" variant="ghost" confirmLabel="Delete it" onConfirm={() => void api.deleteChat(c.id).then(() => qc.invalidateQueries({ queryKey: keys.chats })).catch((e: Error) => errorToast("Could not delete it", e))}>Delete</ConfirmButton>
                 </div>
               ))}
             </div>

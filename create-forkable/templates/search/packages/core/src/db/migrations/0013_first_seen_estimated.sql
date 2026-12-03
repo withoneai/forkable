@@ -1,0 +1,1 @@
+ALTER TABLE "items" ADD COLUMN "first_seen_estimated" boolean DEFAULT false NOT NULL;

@@ -98,7 +98,9 @@ describe("rerank: score once, keep slow answers", () => {
     jev = new FakeJev();
     const ctx = ctxFor(jev);
     const { s } = await rerank(ctx, Q);
-    const target = s.results[1]!;
+    // a row that is one record (a deal kept in two tools is one row of two records, and both would be asked)
+    // and not a deal, person or company: renaming one of those splits it from its copy in the other CRM, a second new row
+    const target = s.results.find((x, i) => i > 0 && (x.members?.length ?? 1) === 1 && !["deal", "person", "company"].includes(x.kind))!;
     await b.db.update(items).set({ title: sql`${items.title} || ' (revised)'` }).where(eq(items.id, target.id));
     const r = await rerank(ctx, Q);
     assert.equal(jev.calls.length, 1);
@@ -112,7 +114,8 @@ describe("rerank: score once, keep slow answers", () => {
     const ctx = ctxFor(jev);
     const { s } = await rerank(ctx, Q);
     // two items leave the stored set, as if they had just entered the top 30
-    const gone = s.results.slice(0, 2).map((x) => x.id);
+    // scores are per record: a folded row's record is its `best` (its id is the thing's)
+    const gone = s.results.slice(0, 2).map((x) => x.best ?? x.id);
     for (const id of gone) await b.db.delete(rerankScores).where(and(eq(rerankScores.userId, DEMO_USER), eq(rerankScores.itemId, id)));
     const r = await rerank(ctx, Q);
     assert.equal(jev.calls.length, 1);

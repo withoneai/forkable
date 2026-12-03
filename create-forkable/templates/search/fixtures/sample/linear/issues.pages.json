@@ -1,5 +1,5 @@
 {
-  "$shapedFrom": "conn_mod_def::GJ4vJTdCQPY::f4IhKVnuTv6Us2d-GwWvCw Response Fields (One CLI 2.10.0 actions load, 2026-10-29), docs/research/one-actions.md section 8; node fields are the profile's GraphQL selection (I)",
+  "$shapedFrom": "conn_mod_def::GJ4vJTdCQPY::f4IhKVnuTv6Us2d-GwWvCw Response Fields (One CLI 2.10.0 actions load, 2026-10-29), docs/research/one-actions.md section 8; node fields are the profile's GraphQL selection (I) | history nodes shaped from Linear's IssueHistory (createdAt, from/toState, from/toAssignee, from/toDueDate, from/toPriority), 2026-12-03, not checked against a real Linear workspace.",
   "actionId": "conn_mod_def::GJ4vJTdCQPY::f4IhKVnuTv6Us2d-GwWvCw",
   "pages": [
     {
@@ -55,6 +55,9 @@
                 },
                 "needs": {
                   "nodes": []
+                },
+                "history": {
+                  "nodes": []
                 }
               },
               {
@@ -102,6 +105,9 @@
                   ]
                 },
                 "needs": {
+                  "nodes": []
+                },
+                "history": {
                   "nodes": []
                 }
               },
@@ -151,6 +157,9 @@
                 },
                 "needs": {
                   "nodes": []
+                },
+                "history": {
+                  "nodes": []
                 }
               },
               {
@@ -195,6 +204,9 @@
                   ]
                 },
                 "needs": {
+                  "nodes": []
+                },
+                "history": {
                   "nodes": []
                 }
               },
@@ -241,6 +253,9 @@
                   ]
                 },
                 "needs": {
+                  "nodes": []
+                },
+                "history": {
                   "nodes": []
                 }
               },
@@ -290,6 +305,9 @@
                 },
                 "needs": {
                   "nodes": []
+                },
+                "history": {
+                  "nodes": []
                 }
               },
               {
@@ -334,6 +352,9 @@
                   ]
                 },
                 "needs": {
+                  "nodes": []
+                },
+                "history": {
                   "nodes": []
                 }
               },
@@ -385,6 +406,9 @@
                   ]
                 },
                 "needs": {
+                  "nodes": []
+                },
+                "history": {
                   "nodes": []
                 }
               }
@@ -451,6 +475,9 @@
                 },
                 "needs": {
                   "nodes": []
+                },
+                "history": {
+                  "nodes": []
                 }
               },
               {
@@ -516,6 +543,57 @@
                       }
                     }
                   ]
+                },
+                "history": {
+                  "nodes": [
+                    {
+                      "createdAt": {
+                        "$rel": "-12d 10:05"
+                      },
+                      "fromState": null,
+                      "toState": null,
+                      "fromAssignee": null,
+                      "toAssignee": {
+                        "name": "Mia Park"
+                      },
+                      "fromDueDate": null,
+                      "toDueDate": null,
+                      "fromPriority": null,
+                      "toPriority": null
+                    },
+                    {
+                      "createdAt": {
+                        "$rel": "-8d 14:00"
+                      },
+                      "fromState": {
+                        "name": "Todo"
+                      },
+                      "toState": {
+                        "name": "In Progress"
+                      },
+                      "fromAssignee": null,
+                      "toAssignee": null,
+                      "fromDueDate": null,
+                      "toDueDate": null,
+                      "fromPriority": null,
+                      "toPriority": null
+                    },
+                    {
+                      "createdAt": {
+                        "$rel": "-5d 09:00"
+                      },
+                      "fromState": null,
+                      "toState": null,
+                      "fromAssignee": null,
+                      "toAssignee": null,
+                      "fromDueDate": null,
+                      "toDueDate": {
+                        "$relDate": "+20d"
+                      },
+                      "fromPriority": 2,
+                      "toPriority": 1
+                    }
+                  ]
                 }
               },
               {
@@ -573,6 +651,9 @@
                       }
                     }
                   ]
+                },
+                "history": {
+                  "nodes": []
                 }
               },
               {
@@ -623,6 +704,9 @@
                   ]
                 },
                 "needs": {
+                  "nodes": []
+                },
+                "history": {
                   "nodes": []
                 }
               },
@@ -684,6 +768,9 @@
                       }
                     }
                   ]
+                },
+                "history": {
+                  "nodes": []
                 }
               },
               {
@@ -744,6 +831,9 @@
                       }
                     }
                   ]
+                },
+                "history": {
+                  "nodes": []
                 }
               }
             ],

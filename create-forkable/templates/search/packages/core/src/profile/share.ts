@@ -3,8 +3,7 @@
 // diff against any installed copy), then accepted. Exports never carry a user
 // id, a connection or account vars.
 
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockedAddress, fetchPublic, type PublicFetchResult } from "../net-guard.js";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { ImportPreview, SearchProfile, SearchProfilePack, ValidationIssue } from "../contract.js";
 import type { Db } from "../db/client.js";
@@ -17,6 +16,11 @@ import { canonicalJson, hashProfile } from "./hash.js";
 import { PackError, parsePack } from "./packs.js";
 import { PACK_SCHEMA_ID } from "./schema.js";
 import { validateProfile } from "./validate.js";
+import type { CallCtx } from "../ctx.js";
+import { profileWriteIssues } from "../read-guard.js";
+
+/** What the read check needs (E-07): the catalog on the person's grant, or the sample. */
+export type ReadGuardCtx = Pick<CallCtx, "db" | "oneConnect" | "userId" | "mode">;
 
 export const MAX_PACK_BYTES = 256 * 1024;
 const IMPORT_TTL_MS = 30 * 60_000;
@@ -45,7 +49,7 @@ const imports = new Map<string, { userId: string; pack: SearchProfilePack; origi
 const SECTIONS = ["list", "partitions", "incremental", "hydrate", "deletes", "keep", "account", "kind", "fields", "entities", "chunk", "classify", "settings", "limits", "schedule"] as const;
 
 /** Previews a pack: parse, validate every profile, diff against what the user has installed. */
-export async function importPack(db: Db, userId: string, input: unknown, opts: { origin?: "import" | "url"; url?: string } = {}): Promise<ImportPreview> {
+export async function importPack(db: Db, userId: string, input: unknown, opts: { origin?: "import" | "url"; url?: string; guard?: ReadGuardCtx } = {}): Promise<ImportPreview> {
   let pack: SearchProfilePack;
   try {
     pack = parsePack(input, "import");
@@ -60,6 +64,7 @@ export async function importPack(db: Db, userId: string, input: unknown, opts: {
     const rep = validateProfile(p);
     issues.push(...rep.issues.map((i) => ({ ...i, profileId: p.id })));
     if (!rep.issues.some((i) => i.level === "error")) issues.push({ check: "schema", level: "ok", message: "Matches profile-1", profileId: p.id });
+    for (const w of await profileWriteIssues(opts.guard ?? { db, oneConnect: null, userId, mode: "fixture" }, p)) issues.push({ check: "actions", level: "error", message: w.message, profileId: p.id });
     if (p.list.actionId.startsWith("sample::") || p.sampleOnly) issues.push({ check: "actions", level: "warn", message: "This source runs only in the Acme sample", profileId: p.id });
     const [mine] = await db.select({ v: profileVersions }).from(profiles).innerJoin(profileVersions, eq(profileVersions.id, profiles.currentVersionId)).where(and(eq(profiles.userId, userId), eq(profiles.slug, p.id)));
     const [built] = mine ? [] : await db.select({ v: profileVersions }).from(profiles).innerJoin(profileVersions, eq(profileVersions.id, profiles.currentVersionId)).where(and(isNull(profiles.userId), eq(profiles.slug, p.id)));
@@ -75,13 +80,15 @@ export async function importPack(db: Db, userId: string, input: unknown, opts: {
 }
 
 /** Installs a previewed pack as the user's own profiles (origin import or url). */
-export async function acceptImport(db: Db, userId: string, importId: string): Promise<string[]> {
+export async function acceptImport(db: Db, userId: string, importId: string, guard?: ReadGuardCtx): Promise<string[]> {
   const imp = imports.get(importId);
   if (!imp || imp.userId !== userId || Date.now() - imp.at > IMPORT_TTL_MS) throw new SearchError("not_found", "That import expired. Import the file again.");
   const ids: string[] = [];
   for (const raw of imp.pack.profiles) {
     const p = { ...raw, author: raw.author === "builtin" ? "community" : raw.author ?? "community" };
     if (validateProfile(p).issues.some((i) => i.level === "error")) throw new SearchError("invalid_profile", `${p.id} does not validate.`, { report: validateProfile(p) });
+    const writes = await profileWriteIssues(guard ?? { db, oneConnect: null, userId, mode: "fixture" }, p);
+    if (writes.length) throw new SearchError("not_read_only", writes[0]!.message, { report: { ok: false, issues: writes.map((w) => ({ check: "actions", level: "error", message: w.message, profileId: p.id })) } });
     const r = await upsertProfileVersion(db, userId, p, imp.origin, userId, imp.url ? `Imported from ${imp.url}` : "Imported");
     if (imp.url) await db.update(profiles).set({ originUrl: imp.url }).where(eq(profiles.id, r.profileId));
     ids.push(r.profileId);
@@ -90,38 +97,20 @@ export async function acceptImport(db: Db, userId: string, importId: string): Pr
   return ids;
 }
 
-function privateAddress(ip: string): boolean {
-  if (isIP(ip) === 6) {
-    const l = ip.toLowerCase();
-    if (l === "::1" || l === "::" || l.startsWith("fc") || l.startsWith("fd") || l.startsWith("fe80")) return true;
-    const m = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(l);
-    return m ? privateAddress(m[1]!) : false;
-  }
-  const [a, b] = ip.split(".").map(Number) as [number, number];
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-}
-
-/** Fetches a pack by URL: https only, 256 KB cap, 5 s timeout, no redirects, no private addresses. */
-export async function fetchPackUrl(url: string, fetchImpl: typeof fetch = fetch): Promise<unknown> {
+/** Fetches a pack by URL: https only, 256 KB cap, 5 s timeout, no redirects, public addresses only, pinned (E-34). */
+export async function fetchPackUrl(url: string, o: { resolve?: (host: string) => Promise<string[]> } = {}): Promise<unknown> {
   let u: URL;
   try { u = new URL(url); } catch { throw new SearchError("bad_request", "That is not a URL."); }
   if (u.protocol !== "https:") throw new SearchError("bad_request", "Import URLs must be https.");
-  const host = u.hostname.replace(/^\[|\]$/g, "");
-  const addrs = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
-  if (!addrs.length) throw new SearchError("bad_request", `Could not find ${host}.`);
-  if (addrs.some(privateAddress)) throw new SearchError("bad_request", "Import URLs must be on the public internet.");
-  const res = await fetchImpl(u, { redirect: "manual", signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } }).catch((e: Error) => { throw new SearchError("upstream_error", `Could not fetch the pack: ${e.message}`); });
-  if (res.status >= 300 && res.status < 400) throw new SearchError("bad_request", "The URL redirects. Use the final address.");
-  if (!res.ok) throw new SearchError("upstream_error", `The URL answered ${res.status}.`, { status: res.status });
-  const reader = res.body?.getReader();
-  let size = 0;
-  const parts: Uint8Array[] = [];
-  if (reader) for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > MAX_PACK_BYTES) { await reader.cancel(); throw new SearchError("bad_request", "The pack is over 256 KB."); }
-    parts.push(value);
+  let res: PublicFetchResult;
+  try {
+    res = await fetchPublic(u, { timeoutMs: 5000, maxBytes: MAX_PACK_BYTES, headers: { accept: "application/json" }, resolve: o.resolve });
+  } catch (e) {
+    if (e instanceof BlockedAddress) throw new SearchError("bad_request", /public internet/.test(e.message) ? "Import URLs must be on the public internet." : e.message);
+    throw new SearchError("upstream_error", `Could not fetch the pack: ${(e as Error).message}`);
   }
-  try { return JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw new SearchError("bad_request", "The URL did not answer JSON."); }
+  if (res.status >= 300 && res.status < 400) throw new SearchError("bad_request", "The URL redirects. Use the final address.");
+  if (res.tooBig) throw new SearchError("bad_request", "The pack is over 256 KB.");
+  if (res.status < 200 || res.status >= 300) throw new SearchError("upstream_error", `The URL answered ${res.status}.`, { status: res.status });
+  try { return JSON.parse(res.body.toString("utf8")); } catch { throw new SearchError("bad_request", "The URL did not answer JSON."); }
 }

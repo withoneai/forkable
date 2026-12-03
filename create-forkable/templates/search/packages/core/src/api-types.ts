@@ -36,7 +36,269 @@ export interface ResultRow {
   /** Why this row is first when an exact match put it there: an email, a domain, an id or the whole name. */
   exact?: "email" | "domain" | "id" | "name" | null;
   score: number; ranks: { kw: number | null; vec: number | null; title: number | null; rerank: number | null };
+  /** The one time that matters for this row, named, in the reader's zone (LAUNCH-CONTRACT, audit D). */
+  when: When;
+  /** Every time Search knows for it, ISO with the reader's offset; null when unknown. */
+  times: Times;
+  /** Its place in its thread or timeline; null when it has none. */
+  position: Position | null;
+  /** Its source is not current (behind, needs sign-in, failing): the time may be out of date. */
+  stale: boolean;
+  /** It has not happened yet (an event ahead, a task due later). */
+  upcoming: boolean;
+  /** On a story: how it relates to the thing the story is about (prep before a meeting, a follow-up after it). */
+  relation?: Relation;
+  // ---- consolidation (LAUNCH-CONTRACT, Thing): one row per real-world thing ----
+  /** The thing this row stands for ("thg_..."), or the item id when it is a thing on its own. Equals `id` unless the row is unconsolidated (`consolidate: false`). */
+  thingId?: string;
+  /** The item this row shows (its title, snippet and preview). */
+  best?: string;
+  /** Every tool and account holding a copy or part of it, with counts. A single item has one entry. */
+  sources?: ThingSource[];
+  /** The records behind the row, the shown one first. A single item has one member. */
+  members?: ThingMember[];
+  /** Why this row is a member of its thing (only on unconsolidated rows); null on the shown record. */
+  mergedBecause?: MergedBecause | null;
+  /** How sure the fold is: the lowest member confidence, 1 for exact keys. */
+  confidence?: number;
+  /** Fields the members disagree on (filled from phase 7). */
+  conflicts?: unknown[];
+  /** The people and companies this row is about (its copies' included; a deal is about its company). */
+  entityIds?: string[];
+  /** This row stands for more than itself: a recurring meeting's instances (series), or a channel's threads of one day (channel_day). */
+  grouped?: { by: "series" | "channel_day"; count: number };
+  /** Records that link to or name this one (a Slack message linking this doc, a mail naming this issue), newest first, at most 5. */
+  mentionedIn?: { count: number; items: { id: string; platform: string; title: string; occurredAt: string }[] };
 }
+export interface ThingSource { platform: string; account: string | null; count: number }
+
+/** Where a person worked, by event time (consolidation phase 7): one person who moved is one person with this history. */
+export interface CompanySpan {
+  companyId: string | null; name: string; domain: string | null;
+  /** First and last activity there (or the CRM record's dates); null when unknown or still going. */
+  from: string | null; to: string | null;
+  /** In plain words: "34 items they sent", "their HubSpot record". */
+  evidence: string;
+  basis: "activity" | "record" | "record_change";
+  /** The newest one: where they are now. */
+  current: boolean;
+}
+
+/** One side of a pair waiting for a person (the review queue). */
+export interface ReviewSide extends EntityChip { emails: string[]; company: string | null; recent: { id: string; title: string; platform: string; occurredAt: string }[] }
+/**
+ * A doubtful pair in the review queue (consolidation phase 4): "maybe the same person" from the
+ * match check, or "merged automatically, please check" from the merge audit. Read only for agents.
+ */
+export interface ReviewItem {
+  id: string;
+  kind: "possible_match" | "merge_check";
+  a: ReviewSide; b: ReviewSide;
+  /** One plain sentence: why Search asks. */
+  reason: string;
+  confidence: number;
+  /** Items the answer changes (both sides together): the queue's order, with the doubt. */
+  impact: number;
+  createdAt: string;
+}
+export interface ReviewResponse { total: number; items: ReviewItem[]; /** Pairs that can be answered at once, with a preview (a queue of a thousand is cleared in minutes). */ groups?: ReviewGroup[] }
+export interface ReviewGroup {
+  id: "likely_same" | "unsure" | "few_items" | "companies" | "merge_checks";
+  label: string; detail: string; count: number;
+  /** The answer Search suggests for the whole group, or null when it cannot. */
+  suggested: ReviewDecision | null;
+  preview: ReviewItem[];
+}
+/** Decisions a person makes in the queue; agents never call this. */
+export type ReviewDecision = "merge" | "not_same" | "keep" | "separate";
+/** A lookup by name, email or domain: one entity, or the candidates when more than one fits (never a guess). */
+export type EntityLookup = { entityId: string; ambiguous: null } | { entityId: null; ambiguous: { id: string; type: "person" | "company"; name: string; company: string | null; emails: string[]; itemCount: number }[] };
+export interface MergedBecause {
+  rule: "copy" | "ical" | "message_id" | "url" | "issue_key" | "title_time" | "deal_title" | "email" | "name" | "judged" | "user";
+  /** One plain sentence: "Same calendar invite". */
+  detail: string;
+  confidence: number;
+}
+export interface ThingMember {
+  id: string; platform: string; account: string | null; sourceName: string;
+  role: "record" | "copy" | "note" | "invite" | "recording" | "instance" | "mention";
+  kind: string; title: string; occurredAt: string;
+  mergedBecause: MergedBecause | null;
+}
+
+// ---------- time (LAUNCH-CONTRACT; audit D) ----------
+
+/** What `when.at` means. */
+export type WhenKind = "sent" | "received" | "starts" | "due" | "closes" | "created" | "edited" | "happened";
+export interface When {
+  /** ISO 8601 with the reader's offset ("2026-12-03T02:30:00+03:00"); a date-only value is that day's start in the reader's zone. */
+  at: string;
+  kind: WhenKind;
+  /** "12 hours ago, Thu 3 Dec 02:30 GMT+3"; "in 4 days, Mon 7 Dec 20:00 to 20:30 GMT+3 (09:00 Los Angeles)"; "Tue 22 Dec, all day". */
+  human: string;
+  /** The reader's zone the times are written in. */
+  tz: string;
+  /** The zone the source wrote it in, when known and different from tz. */
+  sourceTz: string | null;
+  /** A calendar date with no time of day (an all-day event, a due or close date). */
+  dateOnly: boolean;
+  /** The record has no date of its own: `at` is when Search first saw it ("date unknown, first seen ..."). */
+  guessed?: boolean;
+  /** An all-day span's last day ("2026-12-10"), when it covers more than one day. */
+  lastDay?: string;
+}
+export interface Times {
+  happened: string | null; end: string | null; created: string | null; edited: string | null; due: string | null;
+  firstSeen: string | null; lastSynced: string | null;
+  /** firstSeen is an estimate: Search held this record before it kept first-seen times (never "new" in the change feed). */
+  firstSeenEstimated?: true;
+}
+export interface Position { in: "thread" | "timeline"; n: number; of: number; prev: string | null; next: string | null }
+export type SortOrder = "best" | "newest" | "oldest" | "upcoming";
+export type FreshnessState = "current" | "behind" | "needs_sign_in" | "failing" | "never_synced";
+export interface Freshness {
+  /** "Gmail, dana@acme.com" */
+  source: string; platform: string; account: string | null;
+  state: FreshnessState;
+  lastSyncedAt: string | null;
+  /** "updated 4 days ago and needs you to sign in again"; null when current. */
+  note: string | null;
+  sourceIds: string[];
+}
+/** The time the request asked for, resolved: `since` inclusive, `until` exclusive, ISO with the reader's offset. */
+export interface TimeFilter {
+  phrase: string | null; since: string | null; until: string | null; field: "happened" | "edited" | "due";
+  /** The thing a phrase like "before the renewal" was measured from (audit D-21). */
+  anchor?: AnchorThing | null;
+}
+export interface AnchorThing { id: string; kind: ItemKind; title: string; at: string; human: string }
+/** "before the renewal": what the anchor was read as, or why it was not applied. */
+export interface TimeAnchor {
+  phrase: string;
+  state: "resolved" | "ambiguous" | "not_found";
+  /** One plain sentence: "Before Globex renewal signature call (Mon 7 Dec 20:00 GMT+3)." or "\"the renewal\" could be two things. Pick one." */
+  note: string;
+  thing: AnchorThing | null;
+  /** With ambiguous: each thing it could be, with the filter that would apply it. */
+  choices: (AnchorThing & { filter: string })[];
+}
+/** On every response that lists things (search, timeline, changes, entity, sources). */
+export interface TimeEnvelope {
+  asOf: string; tz: string;
+  /** Why this zone: the request's tz, the person's saved zone, this computer's (a local install), or the server's (send tz). */
+  tzFrom?: "request" | "saved" | "computer" | "server";
+  timeFilter: TimeFilter | null; sort: SortOrder; freshness: Freshness[];
+  /** One sentence an agent can repeat: "As of Thu 3 Dec 14:05 GMT+3. Gmail last updated 4 days ago, needs sign-in." */
+  freshnessLine: string;
+  /**
+   * After an update, while stored records are re-read and items grouped (upgrade path): how far along, in one
+   * plain sentence (also the start of freshnessLine). Absent or null when the index is up to date. On search.
+   */
+  catchingUp?: { percent: number; line: string } | null;
+}
+
+/** GET /api/v1/changes: what is new, changed or removed since a time or a cursor (audit D, LAUNCH-CONTRACT `changes`). */
+export interface ChangesRequest {
+  /** An ISO time; default the last 24 hours. Ignored when cursor is given. */
+  since?: string;
+  /** The nextCursor of the previous answer: poll with it and nothing is missed or repeated. */
+  cursor?: string;
+  limit?: number;
+  tz?: string;
+}
+export interface ChangeRow {
+  /** When Search saw it (ISO with the reader's offset). */
+  at: string;
+  /** When it changed at the source, when the source says; null when unknown. */
+  changedAt: string | null;
+  human: string;
+  change: "new" | "changed" | "deleted";
+  /** "Globex renewal 2027: Stage: Proposal to Won" */
+  summary: string;
+  fields: { field: string; label: string; from: unknown; to: unknown; sentence: string }[];
+  item: ResultRow;
+}
+export interface ChangesResponse extends TimeEnvelope {
+  /** Oldest first. */
+  changes: ChangeRow[];
+  /** Pass it back as cursor to get what happened after these. */
+  nextCursor: string;
+  /** More are waiting after this page. */
+  more: boolean;
+}
+/** GET /api/v1/items/:id/history: each tracked field as intervals, current and earlier (audit D). */
+export interface FieldHistory {
+  field: string; label: string; current: unknown;
+  /** Since when the current value holds (null when unknown). */
+  since: string | null;
+  /** Oldest first; the last one is current (validTo null). basis: from the source's own time, seen by a sync, held since Search first stored the item, or unknown (before Search kept history). */
+  values: { value: unknown; validFrom: string | null; validTo: string | null; learnedAt: string | null; basis: "source" | "sync" | "first_seen" | "unknown" }[];
+}
+export interface ItemHistory { itemId: string; kind: ItemKind; title: string; removedAt: string | null; fields: FieldHistory[]; tz: string; asOf: string }
+
+export interface Relation {
+  /** The row it relates to (the meeting). */
+  to: string;
+  kind: "prep" | "follow_up";
+  /** rule: shares a person and a word of its title in the window; probably: shares two or more people only, not checked yet; judged: probably, then checked by Jev. */
+  basis: "rule" | "probably" | "judged";
+  /** One plain sentence: "Sent after it to people who were in it, about the same thing". */
+  detail: string;
+}
+/** GET /api/v1/items/:id/story: a meeting with the mail before and after it (audit D, relations). */
+export interface StoryStep {
+  at: string; human: string;
+  kind: "created" | "stage" | "meeting" | "mail" | "closes";
+  /** "Stage: Qualified to Buy to Contract Sent", "Meeting: Globex x Acme contract review". */
+  text: string;
+  /** The meeting or mail row; null for a stage move or the dates of the deal itself. */
+  row: ResultRow | null;
+  /** How a meeting or mail was tied to the deal. */
+  why?: string;
+}
+export interface StoryResponse extends TimeEnvelope {
+  kind: "meeting" | "deal";
+  /** The meeting or the deal the story is about. */
+  subject: ResultRow;
+  /** With kind meeting: the meeting (same as subject). */
+  meeting?: ResultRow;
+  /** With kind deal: what happened to it, oldest first (created, stage moves, its meetings and mail, closes). */
+  steps?: StoryStep[];
+  /** Mail that prepared it, oldest first. */
+  before: ResultRow[];
+  /** Mail that followed it up, oldest first. */
+  after: ResultRow[];
+}
+
+/** GET /api/v1/timeline: one thing's history, split at now (audit D, LAUNCH-CONTRACT). */
+export interface TimelineRequest {
+  /** A person or company (its items and, for a company, its people's). */
+  entityId?: string;
+  /** A search: its results in time order. */
+  q?: string;
+  /** One item: its thread (the other messages of the same conversation). */
+  itemId?: string;
+  tz?: string;
+  /** How many of the past to return, newest first (default 50, at most 200). */
+  limit?: number;
+  /** How many still ahead to return, soonest first (default 3, at most 50). */
+  upcomingLimit?: number;
+  /** Read plain phrases in q (as search does). */
+  understand?: boolean;
+  /** As of a past time (ISO): what Search knew existed then, split at that time instead of now. */
+  asOf?: string;
+}
+export interface TimelineResponse extends TimeEnvelope {
+  subject: { kind: "entity" | "query" | "item"; id: string | null; title: string };
+  /** Still ahead, soonest first ("Coming up"). */
+  upcoming: ResultRow[];
+  /** Already happened, newest first ("Earlier"). */
+  past: ResultRow[];
+  /** Everything on the timeline before limits: upcomingTotal + pastTotal. */
+  upcomingTotal: number;
+  pastTotal: number;
+}
+
 export type Lane = "vip" | "needs_you" | "waiting" | "fyi" | "low";
 
 export interface ParsedQuery {
@@ -49,7 +311,7 @@ export type QueryClause =
   | { kind: "phrase"; value: string; negate: boolean }
   | { kind: "or" }
   | { kind: "op"; key: OperatorKey; values: OpValue[]; negate: boolean; raw: string };
-export type OperatorKey = "source" | "account" | "type" | "is" | "from" | "to" | "with" | "about" | "before" | "after" | "on" | "updated" | "during" | "has" | "status" | "stage" | "lane" | "label" | "container" | "amount" | "id";
+export type OperatorKey = "source" | "account" | "type" | "is" | "from" | "to" | "with" | "about" | "before" | "after" | "on" | "updated" | "during" | "has" | "status" | "stage" | "lane" | "label" | "container" | "amount" | "id" | "sort";
 export type OpValue =
   | { t: "text"; v: string }
   | { t: "date"; v: string; resolved: { from: string; to: string } }
@@ -58,13 +320,36 @@ export type OpValue =
 export interface ChipEdit { key: OperatorKey; values: string[] | null; negate?: boolean }
 
 export interface SearchRequest {
-  q: string; /** skip the query vector cache (the UI Refresh) */ fresh?: boolean; limit?: number; offset?: number; sort?: "best" | "newest" | "oldest"; scope?: ItemKind | "all"; selectedEntityIds?: string[];
+  q: string; /** skip the query vector cache (the UI Refresh) */ fresh?: boolean; limit?: number; offset?: number; sort?: SortOrder; scope?: ItemKind | "all"; selectedEntityIds?: string[];
   /** Read plain phrases ("emails from Priya last week") into filters (D48). Off unless asked; REST and the web turn it on. */
   understand?: boolean;
-  /** IANA zone date words resolve in ("Asia/Qatar"): the browser's. Else the server's own. */
+  /** IANA zone date words resolve in and times are written in ("Asia/Qatar"). Else the person's saved zone, else the server's. */
   tz?: string;
+  /** Only things at or after / before this time (ISO 8601, a date "2026-11-30" or a date word "yesterday", read in tz). */
+  since?: string;
+  until?: string;
+  /** Which time since/until look at: when it happened (default), when it last changed, or its due or close date. */
+  time?: "happened" | "edited" | "due";
+  /** false: one row per record (each with `thingId`), as before consolidation. Default true: one row per thing. */
+  consolidate?: boolean;
+  /** "conversation": chat messages of one channel or chat are one row (groupCount says how many); default: one row per message or thread. */
+  group?: "conversation";
 }
-export interface SearchResponse {
+/**
+ * One next step for a search that found little or nothing. `query`, when set, was run
+ * and found `n` (spelling, drop_filter, widen_time); `person` names the close name.
+ */
+export interface SearchSuggestion {
+  kind: "spelling" | "person" | "drop_filter" | "widen_time" | "stale_source" | "empty_index" | "no_match";
+  /** One plain sentence a person or an agent can repeat. */
+  text: string;
+  query: string | null;
+  n: number | null;
+  name?: string | null;
+}
+/** See SearchResponse.partial. */
+export interface SearchPartial { reason: "newest"; read: number; countsExact: boolean; text: string }
+export interface SearchResponse extends TimeEnvelope {
   queryId: string;
   /** What was searched: the box with understood phrases read as filters (the box itself when understanding is off). */
   parsed: ParsedQuery;
@@ -77,6 +362,12 @@ export interface SearchResponse {
   /** The query actually run, as operator text ("type:mail from:priya@globex.com after:..."). Equals q when nothing was understood. */
   searchedAs: string;
   total: number;
+  /**
+   * A listing with no words over a very large set (more than `read` items match its filters): the page,
+   * and the counts unless `countsExact`, come from the newest `read` items by date, so an older item that
+   * was edited or moved later can be missing. `text` says so in plain words. Null when everything was read.
+   */
+  partial?: SearchPartial | null;
   hiddenByFilters: number;
   counts: { scope: Record<ItemKind | "all", number>; source: Record<string, number> };
   entities: EntityChip[];
@@ -106,12 +397,24 @@ export interface SearchResponse {
   hiddenBy?: { label: string; filter: string; phrase: string | null; start: number | null; end: number | null; n: number }[];
   /** Plain dates read from the text ("last month", "in October"), offered as chips; never applied on their own. */
   dateProposals: DateProposal[];
+  /** A phrase measured from a thing ("before the renewal", "since my last meeting with Priya"), read or not (audit D-21). */
+  timeAnchor?: TimeAnchor;
   /** An entity whose name is close to the text when nothing named it exactly ("Did you mean Priya Shah?"). */
   didYouMean: EntityChip | null;
+  /** What to try next when little or nothing matched (audit A-24): the same field on REST, the CLI's --json and MCP. Null when the results need no help. */
+  suggestion?: SearchSuggestion | null;
   ms: number;
 }
 /** semantic is false when the vector arm did not run; reason says why (D41). */
-export interface EmbedderStatus { model: string; semantic: boolean; reason: SemanticOffReason | null; platform: string | null; message: string | null }
+export interface EmbedderStatus {
+  model: string; semantic: boolean; reason: SemanticOffReason | null; platform: string | null; message: string | null;
+  /** Chunks waiting to be read for meaning (semanticStatus only). */
+  pending?: number;
+  /** When the embed worker asks the embedder again while it is paused, else null (E-04). */
+  nextTryAt?: string | null;
+  /** Since when search by meaning has been off, else null. */
+  since?: string | null;
+}
 export type SemanticOffReason = "not_in_grant" | "error" | "keyword_mode" | "sample";
 
 export interface EntityChip { id: string; type: "person" | "company"; name: string; subtitle: string | null; avatarUrl: string | null; logoUrl: string | null; itemCount: number; sources: string[]; isSelf: boolean; email: string | null }
@@ -132,15 +435,26 @@ export interface ItemDetail {
   rawAvailable: boolean;
 }
 
-export interface EntityDetail {
+export interface EntityDetail extends Omit<TimeEnvelope, "timeFilter" | "sort"> {
+  /** Still ahead, soonest first, at most 3 ("Coming up"); `timeline` is what already happened. */
+  upcoming: ResultRow[];
+  upcomingTotal: number;
   entity: { id: string; type: "person" | "company"; name: string; emails: string[]; domain: string | null; title: string | null; company: EntityChip | null; avatarUrl: string | null; isSelf: boolean; sources: { platform: string; count: number; lastAt: string }[];
     /** The same number every card that opens this page shows (EntityChip.itemCount, both from entityItemStats): live items linked to it, its own records included, and for a company its people's items. */
     itemCount: number };
   /** Newest first, at most 50: its own records (the contact itself) left out, two tools' copies of one thing shown once, and for a company its people's items too. Fewer than itemCount when any of those apply. */
   timeline: ResultRow[];
   pendingMatches: { matchId: string; other: EntityChip; probability: number; reason: string }[];
+  /** Where this person worked, newest first, by event time (one person who moved is one person). */
+  companyHistory?: CompanySpan[];
   /** People merged into this one (by email, by Jev or by the user); each can be unmerged (POST /entities/:mergedId/unmerge). */
-  merged?: { id: string; name: string; email: string | null; platforms: string[]; decidedBy: "jev" | "user" | "fixture" | null; probability: number | null }[];
+  merged?: { id: string; name: string; email: string | null; platforms: string[]; decidedBy: "jev" | "user" | "fixture" | "rule" | null; probability: number | null;
+    /** Why they are one (consolidation): "One record lists both addresses (priya@...)". */
+    mergedBecause?: MergedBecause | null;
+    /** A merge made automatically that a person should look at (both on one email, two companies at once). */
+    needsReview?: boolean;
+    /** What made Search doubt it: "Merged automatically. Check: both were on the same email or meeting". */
+    reviewReason?: string | null }[];
 }
 
 export interface Citation { n: number; itemId: string; chunkId: string | null; kind: ItemKind; title: string; platform: string; url: string | null; quote: string; occurredAt: string }
@@ -160,7 +474,11 @@ export interface AnswerResponse { text: string; citations: Citation[]; grounded:
 
 export interface ApiSource {
   id: string; platform: string; name: string; logoUrl: string; connectionLabel: string; mode: "fixture" | "connect";
-  profile: { id: string; slug: string; title: string; kind: ItemKind; version: number; origin: "builtin" | "user" | "import" | "url"; verified: "none" | "fixture" | "real"; updateAvailable: boolean };
+  profile: {
+    id: string; slug: string; title: string; kind: ItemKind; version: number; origin: "builtin" | "user" | "import" | "url"; verified: "none" | "fixture" | "real"; updateAvailable: boolean;
+    /** A newer built-in this source does not run yet (merge rehearsal 2). Unedited sources take one on their own unless it reads everything again. */
+    update?: { version: number; edited: boolean; readsAgain: boolean; changes: string[] };
+  };
   health: SourceHealth; scheduleEvery: string; settings: Record<string, unknown>; settingsSpec: Record<string, ProfileSetting>;
   /** True when a setting the fetch reads (or the profile's fetch) changed since the last good run: the next run fetches every item again. */
   refetchPending: boolean;
@@ -168,7 +486,7 @@ export interface ApiSource {
   actions?: SourceAction[];
 }
 export interface SourceAction { actionId: string; method: string | null; path: string | null }
-export interface SourcesResponse { semantic: EmbedderStatus; sources: ApiSource[]; available: { platform: string; name: string; logoUrl: string; connectionKey: string; connectionLabel: string; builtinProfiles: string[] }[]; notInApp: { platform: string; name: string; logoUrl: string }[]; banner: { level: "warn" | "error"; text: string; sourceId: string | null; action: "reconnect" | "manage_in_one" | "retry" } | null }
+export interface SourcesResponse extends Omit<TimeEnvelope, "timeFilter" | "sort"> { semantic: EmbedderStatus; sources: ApiSource[]; available: { platform: string; name: string; logoUrl: string; connectionKey: string; connectionLabel: string; builtinProfiles: string[] }[]; notInApp: { platform: string; name: string; logoUrl: string }[]; banner: { level: "warn" | "error"; text: string; sourceId: string | null; action: "reconnect" | "manage_in_one" | "retry" } | null; /** True while a fresh sign-in is still making her sources (they arrive within seconds). */ settingUp?: boolean }
 export interface ApiRun extends RunSummary { trigger: RunTrigger }
 export interface ApiItemError { externalId: string; stage: string; code: string; message: string; attempts: number; lastAt: string }
 
@@ -210,6 +528,22 @@ export interface AgentRow {
   skillInstalled?: boolean;
   /** Search is in the agent's settings but its sign-in ended (signed out, another account, removed): Connect signs it in again. */
   needsConnect?: boolean;
+  /** What the agent itself said the last time Search asked it (its own `mcp get`, or its settings file read back): true when it lists Search exactly as written. Null when never asked. */
+  seenByAgent?: boolean | null;
+  checkedAt?: string | null;
+  /** The agent's own answer in one plain line ("Claude Code lists search (Connected)."). */
+  checkDetail?: string | null;
+}
+/** GET /agents/prompt (A-01): whether the app should lead this person to connect an AI app. */
+export interface AgentPrompt {
+  show: boolean;
+  /** Agents already connected (the agent lists Search and a sign-in is live). */
+  connected: AgentId[];
+  /** The app to suggest first: the Claude app, then Claude Code, Cursor, Codex; null when none is installed. */
+  suggest: AgentId | null;
+  reason: "connected" | "one_step_left" | "not_connected" | "no_app" | "hosted";
+  /** One plain line to show, or null. */
+  text: string | null;
 }
 export interface AgentsResponse {
   /** False when this server does not run on the person's own computer. */

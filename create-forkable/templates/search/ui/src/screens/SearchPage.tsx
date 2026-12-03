@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useKeys } from "@/lib/keys";
 import { keys as qk, useMe, useRecent, useSaveSearch, useSearch, useSources } from "@/lib/queries";
 import { toast } from "@/lib/toast";
-import { cn, fmtNum, fmtRelative, LANE_OP, MOD, platformName, SCOPES, useMedia } from "@/lib/utils";
+import { cn, fmtNum, fmtRelative, LANE_OP, MOD, platformName, SCOPES, useMedia, usePrefersReducedMotion, useTouch } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 import { cacheKey, dropCached, patchAnswer, patchCached, readCached, saveSearch } from "@/lib/searchCache";
 import { SearchBox, type SearchBoxHandle } from "@/components/results/SearchBox";
@@ -18,6 +18,8 @@ import { FirstIndex, useExamples } from "@/components/results/HomeHelp";
 import { ResultRowView } from "@/components/results/ResultRow";
 import { EntityStrip } from "@/components/results/EntityStrip";
 import { AnswerStrip, answerKey } from "@/components/results/AnswerStrip";
+import { AnchorNote, RangeNote, TimeChip, type TimeRange } from "@/components/results/TimeChip";
+import { AsOfPill } from "@/components/results/AsOfPill";
 import { PreviewPane } from "@/components/preview/PreviewPane";
 import { HealthDot, rollup } from "@/components/Shell";
 import { SourceLogo } from "@/components/SourceLogo";
@@ -25,10 +27,15 @@ import { Menu } from "@/components/ui/Menu";
 import { Kbd } from "@/components/ui/Kbd";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
-import { Button } from "@/components/ui/Button";
+import { Button, Spinner } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
-import { COPY, meaningOffReason, MEANING_DB_REASON } from "@/lib/copy";
+import { COPY, meaningOffReason, meaningWaiting, MEANING_DB_REASON } from "@/lib/copy";
+import { GettingStarted } from "@/components/onboarding/GettingStarted";
+import { ComingUp } from "@/components/onboarding/ComingUp";
+import { NothingShared } from "@/components/onboarding/NothingShared";
+import { markDone, noteBaseline } from "@/lib/onboarding";
+import { STATUS_WORD } from "@/lib/copy";
 
 export function SearchPage() {
   const ws = useWorkspace();
@@ -38,13 +45,16 @@ export function SearchPage() {
   const q = ws.query;
   const scope = (params.get("scope") ?? "all") as ItemKind | "all";
   const sort = params.get("sort") ?? "best";
+  // the time chip: dates in the browser's zone, until is the last day included
+  const time = { since: params.get("since"), until: params.get("until") };
 
   useEffect(() => { ws.boxFocus.current = () => box.current?.focus(); }, [ws.boxFocus]);
   useEffect(() => { if (routeId) ws.select(routeId, { open: true }); }, [routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = (text: string) => ws.askAbout(undefined, text || undefined);
   if (!q.trim() && !routeId) return <Home box={box} onCommit={ws.setQuery} onAsk={ask} />;
-  return <Results box={box} q={q} scope={scope} sort={sort} setParam={(k, v) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); }} onAsk={ask} />;
+  const setMany = (kv: Record<string, string | null>) => { const n = new URLSearchParams(params); for (const [k, v] of Object.entries(kv)) { if (v) n.set(k, v); else n.delete(k); } setParams(n, { replace: true }); };
+  return <Results box={box} q={q} scope={scope} sort={sort} time={time} setParam={(k, v) => setMany({ [k]: v })} setTime={(r) => setMany({ since: r.since, until: r.until })} onAsk={ask} />;
 }
 
 // ---- home ---------------------------------------------------------------------
@@ -58,11 +68,16 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
   const [shuffle, setShuffle] = useState(0);
   const examples = useExamples();
   const [tip, setTip] = useState(0);
+  const touch = useTouch();
   const list = sources.data?.sources ?? [];
   const total = list.reduce((n, s) => n + s.health.itemCount, 0);
   const byPlatform = new Map<string, typeof list>();
   for (const s of list) byPlatform.set(s.platform, [...(byPlatform.get(s.platform) ?? []), s]);
-  useEffect(() => { const t = setInterval(() => setTip((x) => x + 1), 8000); return () => clearInterval(t); }, []);
+  // one chip per tool and account that needs her, not one per part of it
+  const problems = [...new Map(list.filter((s) => ["auth_needed", "grant_blocked", "error", "degraded", "awaiting_grant"].includes(s.health.status)).map((s) => [`${s.platform}|${s.connectionLabel ?? ""}`, s])).values()];
+  useEffect(() => { if (sources.data && byPlatform.size) noteBaseline(byPlatform.size); }, [sources.data, byPlatform.size]);
+  const still = usePrefersReducedMotion();
+  useEffect(() => { if (still) return; const t = setInterval(() => setTip((x) => x + 1), 8000); return () => clearInterval(t); }, [still]);
 
   // three plain sentences from the person's own people and tools; the tip line walks the rest
   const tries = examples.length ? [0, 1, 2].map((i) => examples[(i + shuffle * 3) % examples.length]!).filter((x, i, a) => a.indexOf(x) === i) : [];
@@ -87,13 +102,29 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
           <p className="px-1 text-11 text-muted-foreground" data-testid="tip">
             Type it the way you would say it, like{" "}
             <button type="button" onClick={() => onCommit(tipText)} className="text-foreground/80 underline-offset-2 hover:text-foreground hover:underline">“{tipText}”</button>
-            . To ask a question instead, press {MOD} Enter.
+            . {touch ? "To ask a question instead, tap Ask." : <>To ask a question instead, press {MOD} Enter.</>}
           </p>
         </div>
 
+        {sources.data?.semantic && !sources.data.semantic.semantic && (sources.data.semantic.reason === "not_in_grant" || sources.data.semantic.reason === "error") && (
+          <div role="status" data-testid="home-meaning-off" className="flex flex-col gap-0.5 rounded-lg border border-warning-text/30 bg-warning-text/[0.07] px-3 py-2.5 text-xs">
+            <span><span className="font-medium">{COPY.meaningOff}</span> {meaningOffReason(sources.data.semantic.reason, sources.data.semantic.message)} {COPY.meaningOffResults}</span>
+            <span className="text-muted-foreground">{meaningWaiting(sources.data.semantic)}</span>
+          </div>
+        )}
+
         {sources.isError ? (
           <LoadError what="Your sources" error={sources.error} onRetry={() => void sources.refetch()} retrying={sources.isFetching} className="rounded-lg border border-border" />
+        ) : list.length === 0 && sources.data?.settingUp ? (
+          <div role="status" data-testid="setting-up" className="flex items-center gap-3 rounded-lg border border-border bg-card p-4">
+            <Spinner />
+            <div className="flex flex-col gap-0.5">
+              <p className="text-13 font-semibold">Getting your tools ready</p>
+              <p className="text-xs text-muted-foreground">You're signed in. Search is setting up each tool you shared and starts reading at once. This takes a few seconds.</p>
+            </div>
+          </div>
         ) : list.length === 0 && sources.data ? (
+          me.data?.user && !me.data.user.isSample ? <NothingShared /> : (
           <div className="flex flex-col gap-3 rounded-lg border border-dashed border-border-strong p-5">
             <p className="text-13">Search reads the tools you connect. Add one to start.</p>
             <div className="flex flex-wrap gap-2">
@@ -101,11 +132,14 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
                 <Link key={p} to="/settings/integrations/new" className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-xs transition-colors hover:bg-card-hover"><SourceLogo platform={p} size={14} />{platformName(p)}</Link>
               ))}
             </div>
-            <div><Button size="sm" onClick={() => void api.sampleSources().then(() => qc.invalidateQueries())}>Try the Acme sample</Button></div>
+            <div><Button size="sm" onClick={() => void api.sampleSources().then(() => qc.invalidateQueries())}>Look at the Acme sample</Button></div>
           </div>
+          )
         ) : (
           <>
+            <GettingStarted onTry={onCommit} />
             <FirstIndex sources={list} />
+            <ComingUp />
             {groups.length > 0 && (
               <section className="flex flex-col gap-1" aria-label="Recent">
                 <div className="flex items-center justify-between px-1">
@@ -139,28 +173,22 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
                 </div>
               </section>
             )}
-            <section className="flex flex-col gap-2" aria-label="Sources">
-              <div className="flex items-center justify-between px-1">
-                <p className="label-caps">Sources</p>
-                <span className="tnum text-11 text-muted-foreground">{fmtNum(total)} items</span>
+            <section className="flex flex-col gap-2" aria-label="Sources" data-testid="home-sources">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-11 text-muted-foreground">
+                <span className="flex items-center -space-x-1" aria-hidden>{[...byPlatform.keys()].slice(0, 6).map((p) => <span key={p} className="rounded-sm bg-background ring-2 ring-background"><SourceLogo platform={p} size={14} /></span>)}</span>
+                <span className="tnum">{byPlatform.size} {byPlatform.size === 1 ? "tool" : "tools"} · {fmtNum(total)} items · {problems.length ? `${problems.length} need${problems.length === 1 ? "s" : ""} attention` : "all up to date"}</span>
+                <Link to="/settings/integrations" className="font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline">Manage</Link>
+                <button type="button" onClick={() => nav("/settings/integrations/new")} className="inline-flex items-center gap-1 font-medium text-foreground/80 hover:text-foreground"><Plus className="size-3" />Add a source</button>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {[...byPlatform.entries()].map(([p, l]) => {
-                  const r = rollup(l);
-                  const syncing = l.find((s) => s.health.status === "syncing" && s.health.progress);
-                  return (
-                    <Link key={p} to={`/sources/${l[0]!.id}`} className="relative inline-flex h-8 items-center gap-2 overflow-hidden rounded-md border border-border bg-card px-2.5 text-xs transition-colors hover:border-border-strong hover:bg-card-hover" title={syncing ? `Updating ${platformName(p)}, ${syncing.health.progress!.done} of about ${syncing.health.progress!.estimate ?? "many"}` : undefined}>
-                      <SourceLogo platform={p} size={14} />
-                      <span>{platformName(p)}</span>
-                      <HealthDot status={r.status} />
-                      <span className="tnum text-muted-foreground">{fmtNum(r.items)}</span>
-                      {syncing?.health.progress?.estimate ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" style={{ width: `${(syncing.health.progress.done / syncing.health.progress.estimate) * 100}%` }} /> : null}
+              {problems.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {problems.map((s) => (
+                    <Link key={s.id} to={`/sources/${s.id}`} className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-xs transition-colors hover:border-border-strong hover:bg-card-hover">
+                      <SourceLogo platform={s.platform} size={14} /><span>{platformName(s.platform)}</span><HealthDot status={s.health.status} /><span className="text-muted-foreground">{STATUS_WORD[s.health.status]}</span>
                     </Link>
-                  );
-                })}
-                <button type="button" onClick={() => nav("/settings/integrations/new")} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed border-border-strong px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground"><Plus className="size-3.5" />Add a source</button>
-              </div>
-              {me.data?.settings?.embedding.provider === "local" && <p className="px-1 text-11 text-muted-foreground">{COPY.meaningSample}</p>}
+                  ))}
+                </div>
+              )}
             </section>
           </>
         )}
@@ -171,8 +199,9 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
 
 // ---- results ------------------------------------------------------------------
 
-function Results({ box, q, scope, sort, setParam, onAsk }: {
-  box: React.RefObject<SearchBoxHandle | null>; q: string; scope: ItemKind | "all"; sort: string; setParam: (k: string, v: string | null) => void; onAsk: (q: string) => void;
+function Results({ box, q, scope, sort, time, setParam, setTime, onAsk }: {
+  box: React.RefObject<SearchBoxHandle | null>; q: string; scope: ItemKind | "all"; sort: string; time: TimeRange;
+  setParam: (k: string, v: string | null) => void; setTime: (r: TimeRange) => void; onAsk: (q: string) => void;
 }) {
   const ws = useWorkspace();
   const me = useMe();
@@ -181,16 +210,17 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
 
   // Saved results (lib/searchCache): a page from the last 30 minutes renders at once, with
   // its Jev order and answer, and no search, rerank or answer call. `rev` moves on Refresh.
-  const ck = cacheKey(q, scope, sort);
+  const ck = cacheKey(q, scope, time.since || time.until ? `${sort}|${time.since ?? ""}|${time.until ?? ""}` : sort);
   const [rev, setRev] = useState(0);
   const freshPending = useRef(false);
   const cached = useMemo(() => (uid ? readCached(uid, ck) : null), [uid, ck, rev]);
   const [applied, setApplied] = useState<{ k: string; res: SearchResponse } | null>(null);
   const appliedRes = applied?.k === ck ? applied.res : null;
   const fromCache = !appliedRes && !!cached;
-  const search = useSearch(q, sort, scope, !!uid && !cached && !appliedRes, { rev, fresh: () => freshPending.current });
+  const search = useSearch(q, sort, scope, !!uid && !cached && !appliedRes, { rev, fresh: () => freshPending.current, since: time.since, until: time.until });
   const saveSearchM = useSaveSearch();
   const data = appliedRes ?? cached?.search ?? search.data;
+  useEffect(() => { if (data && new Set(data.results.map((r) => r.platform)).size >= 2) markDone("cross"); }, [data]);
   const placeholder = !fromCache && !appliedRes && search.isPlaceholderData;
   const rows = useMemo(() => data?.results ?? [], [data]);
   const [rr, setRr] = useState<{ queryId: string; order: string[] } | null>(null);
@@ -216,7 +246,14 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
   const focusChips = () => { const b = chipsRef.current?.querySelector<HTMLElement>("button"); if (!b) return false; b.focus(); return true; };
   const movedSince = useRef(false);
   const wide = useMedia("(min-width: 1440px)"); // list, preview and dock side by side need about 1440px; below that the preview takes over the list while the dock is open
-  const takeoverMode = !wide && ws.dockOpen;
+  // Under 768px the list comes first; a tapped row opens its preview as a full-screen sheet
+  // over the list, and Back returns to it (B-20a). A question's answer is never covered.
+  const narrow = useMedia("(max-width: 767px)");
+  const routeItem = useParams().id ?? null;
+  const [sheet, setSheet] = useState(() => !!routeItem);
+  useEffect(() => { if (!routeItem) setSheet(false); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeSheet = () => { setSheet(false); setTimeout(() => (listRef.current?.querySelector<HTMLElement>(`[data-id="${ws.selectedId}"]`) ?? listRef.current)?.focus(), 0); };
+  const takeoverMode = !wide && ws.dockOpen && !narrow;
   const [takeover, setTakeover] = useState(false);
 
   // Hand the results to the dock (it cites and counts them).
@@ -253,7 +290,7 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
   useEffect(() => {
     if (!fromCache || !cached) return;
     let live = true;
-    api.search({ q, sort, scope }).then((res) => {
+    api.search({ q, sort, scope, since: time.since ?? undefined, until: time.until ?? undefined }).then((res) => {
       if (!live) return;
       const had = new Set(cached.search.results.map((r) => r.id));
       const n = res.results.filter((r) => !had.has(r.id)).length;
@@ -304,6 +341,16 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
     }
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A question opens with the preview closed, so the answer has the width; a plain search keeps it (design critic 16).
+  useEffect(() => { ws.setPreviewOpen(!isQuestion(q)); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // When the better order lands and she has not moved, the highlight follows the new first row
+  // instead of riding its old row down the list (B-14).
+  useEffect(() => {
+    if (!order || movedSince.current || !shown.length) return;
+    if (ws.selectedId !== shown[0]!.id) ws.select(shown[0]!.id);
+  }, [order]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const idx = shown.findIndex((r) => r.id === ws.selectedId);
   const sel = idx >= 0 ? shown[idx]! : null;
   const selRow = sel ?? (ws.selectedId ? { id: ws.selectedId } as ResultRow : null);
@@ -326,7 +373,7 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
   useKeys({
     j: () => move(1), arrowdown: () => move(1),
     k: () => move(-1), arrowup: () => { if (idx <= 0) box.current?.focus(); else move(-1); },
-    enter: () => { if (takeoverMode) setTakeover(true); else ws.setPreviewOpen(true); },
+    enter: () => { if (narrow) setSheet(true); else if (takeoverMode) setTakeover(true); else ws.setPreviewOpen(true); },
     o: openSource, "mod+enter": openSource,
     space: () => ws.setPreviewOpen(!ws.previewOpen),
     y: copyLink,
@@ -335,7 +382,7 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
     s: () => setSaving(true),
     p: () => { const person = sel?.kind === "person" || sel?.kind === "company" ? sel.title : sel?.people.find((x) => x.role === "from" || x.role === "organizer")?.name ?? sel?.people[0]?.name; if (person) setQ(`with:"${person}"`); },
     l: () => { setLaneChord(true); setTimeout(() => setLaneChord(false), 1200); },
-    escape: () => { if (takeover) setTakeover(false); else if (ws.previewOpen && sel) ws.setPreviewOpen(false); else box.current?.focus(); },
+    escape: () => { if (narrow && sheet) closeSheet(); else if (takeover) setTakeover(false); else if (ws.previewOpen && sel) ws.setPreviewOpen(false); else box.current?.focus(); },
     "mod+shift+j": () => ws.askAbout(sel ? [sel] : undefined),
     "shift+r": refresh,
     ...Object.fromEntries(visibleScopes(data).slice(0, 9).map((s, i) => [String(i + 1), () => setParam("scope", s.key === "all" ? null : s.key)])),
@@ -348,7 +395,8 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
   // how many tabs fit: each is about its label and count wide; the active one always shows
   const tabSplit = useMemo(() => {
     const est = (t: (typeof tabs)[number]) => 22 + t.label.length * 7.2 + (tabCount(t.key) ? String(tabCount(t.key)).length * 6.5 + 6 : 0);
-    const room = tabRowWidth - (tabRowWidth >= 560 ? 120 : 40) - 72;
+    // the time chip and the sort menu sit at the end of the row
+    const room = tabRowWidth - (tabRowWidth >= 560 ? 240 : 80) - 72;
     let used = 0;
     const shown: typeof tabs = [];
     const more: typeof tabs = [];
@@ -362,7 +410,20 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
     return { shown, more };
   }, [tabs, tabRowWidth, scope, data]); // eslint-disable-line react-hooks/exhaustive-deps
   const capability = me.data?.capability;
-  const preview = ws.previewOpen && selRow && !takeoverMode;
+  // the sort the server ran: the menu's, or one read from the words ("latest" is Newest)
+  const shownSort = (placeholder ? sort : data?.sort) ?? sort;
+  const sortFromWords = !!data && !placeholder && sort === "best" && data.sort !== "best";
+  // clearing the range: the chip's dates go; a range read from the words goes with its words
+  const clearTime = (d: SearchResponse): (() => void) | null => {
+    if (time.since || time.until) return () => setTime({ since: null, until: null });
+    const phrase = d.timeFilter?.phrase?.trim();
+    if (!phrase) return null;
+    const at = q.toLowerCase().indexOf(phrase.toLowerCase());
+    if (at < 0) return null;
+    return () => setQ(`${q.slice(0, at)}${q.slice(at + phrase.length)}`.replace(/\s{2,}/g, " ").trim());
+  };
+  // a failed search never keeps showing an item from the search before it (B-38)
+  const preview = ws.previewOpen && selRow && !takeoverMode && !narrow && !(search.isError && !data);
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -391,10 +452,11 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
                 anchor={<button type="button" data-testid="more-tabs" onClick={() => setMoreOpen(!moreOpen)} className="inline-flex h-8 shrink-0 items-center gap-1 px-2.5 text-13 font-medium text-muted-foreground transition-colors hover:text-foreground">More<ChevronDown className="size-3.5" /></button>} />
             )}
           </div>
-            <div className="ml-auto flex shrink-0 items-center">
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              <TimeChip value={time} onChange={setTime} />
               <Menu open={sortOpen} onClose={() => setSortOpen(false)} align="end"
-                items={[["best", "Best match"], ["newest", "Newest"], ["oldest", "Oldest"]].map(([k, l]) => ({ key: k!, label: l!, hint: sort === k ? "on" : undefined, onSelect: () => setParam("sort", k === "best" ? null : k!) }))}
-                anchor={<button type="button" onClick={() => setSortOpen(!sortOpen)} title="Sort" className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-card-hover hover:text-foreground"><ArrowUpDown className="size-3.5" /><span className="hidden @[560px]:inline">{{ best: "Best match", newest: "Newest", oldest: "Oldest" }[sort] ?? "Best match"}</span></button>} />
+                items={SORTS.map(([k, l]) => ({ key: k, label: l, hint: shownSort === k ? (sortFromWords ? "from your words" : "on") : undefined, onSelect: () => setParam("sort", k === "best" ? null : k) }))}
+                anchor={<button type="button" data-testid="sort-menu" data-sort={shownSort} onClick={() => setSortOpen(!sortOpen)} title={sortFromWords ? "Sort, read from your words" : "Sort"} className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-card-hover hover:text-foreground", shownSort === "best" ? "text-muted-foreground" : "font-medium text-foreground")}><ArrowUpDown className="size-3.5" /><span className="hidden @[560px]:inline">{SORT_LABEL[shownSort] ?? "Best match"}</span></button>} />
             </div>
           </div>
         </div>
@@ -405,7 +467,7 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
         <div ref={listRef} tabIndex={-1} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto outline-none" data-testid="results" data-loading={!data || placeholder ? "1" : "0"}>
           {data?.parsed.errors.length ? <p className="px-4 pt-2 text-11 text-warning-text">{data.parsed.errors[0]!.message}.</p> : null}
           {isQuestion(q) && <div className="px-3 pt-3"><AnswerStrip query={q} queryId={data?.queryId ?? null} rev={rev} cached={cached?.answer ?? null} onAnswer={onAnswer} /></div>}
-          {data?.entities.length ? <EntityStrip chips={data.entities} onSearch={(name) => setQ(`with:"${name}"`)} /> : null}
+          {data?.entities.length ? <EntityStrip chips={data.entities} compact={isQuestion(q)} onSearch={(name) => setQ(`with:"${name}"`)} /> : null}
           {search.isError && !data ? (
             <LoadError what="Results" error={search.error} onRetry={() => void search.refetch()} retrying={search.isFetching} />
           ) : !data ? (
@@ -415,6 +477,7 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
               <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-4 py-1 text-11 text-muted-foreground">
                 <span className="label-caps">{fmtNum(data.total)} {data.total === 1 ? "result" : "results"}</span>
                 {(data.hiddenBy?.length || data.hiddenByFilters > 0) ? <><span>·</span><HiddenBy q={q} data={data} setQ={setQ} /></> : null}
+                {data.timeFilter && <RangeNote filter={data.timeFilter} onClear={clearTime(data)} />}
                 {fromCache && cached && <SavedNote at={cached.at} onRefresh={refresh} />}
                 {newResults && (
                   <button type="button" data-testid="new-results" onClick={applyNew}
@@ -422,8 +485,10 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
                     <ArrowUp className="size-3" />{newResults.n} new {newResults.n === 1 ? "result" : "results"}
                   </button>
                 )}
-                <span className="ml-auto min-w-0 truncate tnum" data-testid="order-note" title={`${order ? `${COPY.judgeOrdered}. ` : ""}${data.ms} ms${!data.embedder.semantic ? ", matched by words" : ""}`}>{order ? COPY.bestFirst : ""}<span className="hidden 2xl:inline">{order ? " · " : ""}{data.ms} ms{!data.embedder.semantic ? " · matched by words" : ""}</span></span>
+                {data.asOf && <AsOfPill asOf={data.asOf} tz={data.tz} freshness={data.freshness ?? []} className="ml-auto" />}
+                <span className={cn("min-w-0 truncate tnum", !data.asOf && "ml-auto")} data-testid="order-note" title={`${order ? `${COPY.judgeOrdered}. ` : ""}${data.ms} ms${!data.embedder.semantic ? ", matched by words" : ""}`}>{order ? COPY.bestFirst : ""}</span>
               </div>
+              {data.timeAnchor && <AnchorNote anchor={data.timeAnchor} q={q} setQ={setQ} />}
               <QueryNotes data={data} q={q} setQ={setQ} />
               {data.fallback === "filters" && !data.matchedWords && shown.length > 0 && <div className="px-4 pb-2"><Nearby q={q} data={data} setQ={setQ} /></div>}
               {shown.length === 0 ? (
@@ -434,7 +499,7 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
                     <div key={r.id} className="contents">
                       {top > 0 && i === top && <RestDivider label={data.restLabel ?? "Other results"} n={data.total - top} open onToggle={() => setRestOpen(false)} />}
                       <ResultRowView row={r} index={i} selected={r.id === ws.selectedId}
-                        onSelect={() => { movedSince.current = true; ws.select(r.id, { open: true }); listRef.current?.focus(); }}
+                        onSelect={() => { movedSince.current = true; ws.select(r.id, { open: true }); if (narrow) setSheet(true); else listRef.current?.focus(); }}
                         onOpen={() => { if (r.url) window.open(r.url, "_blank", "noopener"); }} />
                     </div>
                   ))}
@@ -448,6 +513,9 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
           <PreviewPane row={sel ?? selRow} words={words} quote={ws.focusQuote} takeover onClose={() => setTakeover(false)} onNext={() => move(1)} onAsk={() => ws.askAbout(sel ? [sel] : undefined)} />
         )}
       </div>
+      {narrow && sheet && selRow && !(search.isError && !data) && (
+        <PreviewPane sheet row={sel ?? selRow} words={words} quote={ws.focusQuote} onClose={closeSheet} onNext={() => move(1)} onAsk={() => { setSheet(false); ws.askAbout(sel ? [sel] : undefined); }} />
+      )}
       {preview && (
         <div className="slide-in-right w-[420px] max-w-[45%] shrink-0 border-l border-border" style={{ minWidth: 380 }}>
           <PreviewPane row={sel ?? selRow} words={words} quote={ws.focusQuote} onClose={() => ws.setPreviewOpen(false)} onNext={() => move(1)} onAsk={() => ws.askAbout(sel ? [sel] : undefined)} />
@@ -462,6 +530,9 @@ function Results({ box, q, scope, sort, setParam, onAsk }: {
     return SCOPES.filter((s) => s.key === "all" || (d?.counts.scope[s.key] ?? 0) > 0 || s.key === scope);
   }
 }
+
+const SORTS = [["best", "Best match"], ["newest", "Newest"], ["oldest", "Oldest"], ["upcoming", "Coming up"]] as const;
+const SORT_LABEL: Record<string, string> = Object.fromEntries(SORTS);
 
 /** The line between the rows the words match best and the rest: "Other messages in Slack, 53", collapsed by default. */
 function RestDivider({ label, n, open, onToggle }: { label: string; n: number; open: boolean; onToggle: () => void }) {
@@ -551,9 +622,14 @@ function Empty({ q, data, setQ, onAsk }: { q: string; data: SearchResponse; setQ
   const from = opValues(p, "from");
   const srcs = opValues(p, "source");
   const dated = ["after", "before", "on", "updated", "during"].some((k) => opValues(p, k as never).length);
+  // nothing for the whole phrase: offer its longest words one at a time (B-40)
+  const words = freeText(p).split(/\s+/).filter((w) => w.length > 2);
+  const fewer = words.length > 1 ? [...words].sort((a, b) => b.length - a.length).slice(0, 2) : [];
+  const me = useMe();
+  const sampleWords = me.data?.settings?.embedding.provider === "local";
   return (
     <div className="fade-in flex flex-col gap-3 px-4 py-8" data-testid="empty">
-      <p className="text-13">Nothing matched <span className="font-medium">“{q}”</span> {srcs.length ? <>in {srcs.map(platformName).join(", ")}</> : <>{n ? `in your ${n} sources` : "in your sources"}</>}.</p>
+      <p className="text-13">Nothing matched <span className="font-medium">“{q}”</span> {srcs.length ? <>in {srcs.map(platformName).join(", ")}</> : <>{n ? `in your ${n} ${n === 1 ? "tool" : "tools"}` : "in your tools"}</>}.</p>
       <div className="flex flex-wrap gap-1.5">
         {read.map((u) => <Button key={`${u.start}-${u.filter}`} size="sm" onClick={() => setQ(keepWords(q, [u]))}>Remove {u.label}</Button>)}
         {from.length > 0 && <Button size="sm" onClick={() => setQ(applyChip(q, { key: "from", values: null }))}>Remove From: {from.map((f) => data.entities.find((e) => e.name.toLowerCase().startsWith(f.toLowerCase()))?.name ?? f).join(", ")}</Button>}
@@ -561,8 +637,11 @@ function Empty({ q, data, setQ, onAsk }: { q: string; data: SearchResponse; setQ
         {dated && <Button size="sm" onClick={() => setQ(["after", "before", "on", "updated", "during"].reduce((acc, k) => applyChip(acc, { key: k as never, values: null }), q))}>Search all time</Button>}
         {(data.hiddenBy ?? []).map((h) => <Button key={h.filter} size="sm" onClick={() => setQ(dropFilter(q, h))}>Without {h.label}, {h.n} {h.n === 1 ? "result" : "results"}</Button>)}
         {data.hiddenByFilters > 0 && (data.hiddenBy?.length ?? 0) !== 1 && <Button size="sm" onClick={() => setQ(wordsOnly(q, data))}>Without any filter, {data.hiddenByFilters} {data.hiddenByFilters === 1 ? "result" : "results"}</Button>}
+        {fewer.map((w) => <Button key={w} size="sm" onClick={() => setQ(w)}>Search only “{w}”</Button>)}
         <Button size="sm" icon={<Sparkles />} onClick={onAsk}>Ask the assistant</Button>
       </div>
+      {words.length > 1 && !read.length && !srcs.length && !from.length && !dated && <p className="text-11 text-muted-foreground">Fewer words find more. {sampleWords ? "The sample matches your exact words, not their meaning." : ""}</p>}
+      {words.length === 1 && sampleWords && <p className="text-11 text-muted-foreground">The sample matches your exact words, not their meaning.</p>}
       <Nearby q={q} data={data} setQ={setQ} />
     </div>
   );
@@ -617,7 +696,7 @@ function SemanticBanner({ status }: { status: SearchResponse["embedder"] }) {
   if (status.semantic || (status.reason !== "not_in_grant" && status.reason !== "error") || hidden) return null;
   return (
     <div role="status" data-testid="semantic-banner" className="flex h-9 shrink-0 items-center gap-3 border-b border-border bg-warning-text/[0.07] px-4 text-xs">
-      <span className="min-w-0 flex-1 truncate">{COPY.meaningOff} {meaningOffReason(status.reason, status.message)}{status.reason === "error" ? ` ${COPY.meaningOffResults}` : ""}</span>
+      <span className="min-w-0 flex-1 truncate" title={meaningWaiting(status)}>{COPY.meaningOff} {meaningOffReason(status.reason, status.message)}{status.reason === "error" ? ` ${COPY.meaningOffResults}` : ""}</span>
       {status.reason === "not_in_grant"
         ? <a href="https://app.withone.ai/connections" target="_blank" rel="noreferrer" className="shrink-0 font-medium underline-offset-2 hover:underline">{COPY.manageInOne}</a>
         : <Link to="/settings/search" className="shrink-0 font-medium underline-offset-2 hover:underline">Settings</Link>}
@@ -632,7 +711,9 @@ function QueryNotes({ data, q, setQ }: { data: SearchResponse; q: string; setQ: 
   const dates = data.dateProposals ?? [];
   const und = data.undated;
   const undatedLine = und && (und.deals || und.tasks) ? [und.deals ? `${und.deals} ${und.deals === 1 ? "deal has" : "deals have"} no close date` : "", und.tasks ? `${und.tasks} ${und.tasks === 1 ? "task has" : "tasks have"} no due date` : ""].filter(Boolean).join(" and ") : "";
-  if (!dym && !data.fallback && !dates.length && !undatedLine) return null;
+  const behind = data.catchingUp?.line ?? "";
+  const partial = data.partial?.text ?? "";
+  if (!dym && !data.fallback && !dates.length && !undatedLine && !partial && !behind) return null;
   const useDates = (d: (typeof dates)[number]) => {
     const i = q.toLowerCase().indexOf(d.remove.toLowerCase());
     const rest = i >= 0 ? `${q.slice(0, i)}${q.slice(i + d.remove.length)}` : q;
@@ -640,6 +721,7 @@ function QueryNotes({ data, q, setQ }: { data: SearchResponse; q: string; setQ: 
   };
   return (
     <div className="flex flex-col gap-1.5 px-4 pb-2 text-xs" data-testid="query-notes">
+      {behind && <p className="text-muted-foreground" data-testid="catching-up">{behind}</p>}
       {dym && (
         <p data-testid="did-you-mean">
           <span className="text-muted-foreground">Did you mean </span>
@@ -647,6 +729,7 @@ function QueryNotes({ data, q, setQ }: { data: SearchResponse; q: string; setQ: 
           <span className="text-muted-foreground">?</span>
         </p>
       )}
+      {partial && <p className="text-muted-foreground" data-testid="partial">{partial}</p>}
       {undatedLine && <p className="text-muted-foreground" data-testid="undated">{undatedLine}, so {(und!.deals || 0) + (und!.tasks || 0) === 1 ? "it is" : "they are"} not listed.</p>}
       {data.fallback === "or" && (
         <p className="text-muted-foreground" data-testid="or-fallback">No result had every word, so these match any of them.</p>

@@ -18,6 +18,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { COPY, HELPER_TEXT } from "@/lib/copy";
+import { errorToast } from "@/lib/errors";
 
 const ACTORS: { key: string; label: string }[] = [
   { key: "", label: "All" }, { key: "indexer", label: "Updates" }, { key: "assistant", label: "Assistant" },
@@ -53,7 +54,7 @@ export function Access() {
       setDetail(row);
       await qc.invalidateQueries({ queryKey: ["ledger"] });
     } catch (e) {
-      toast({ title: "No receipt", detail: (e as Error).message, tone: "destructive" });
+      errorToast("No receipt", e);
     } finally { setBusy(false); }
   };
 
@@ -65,7 +66,7 @@ export function Access() {
       toast({ title: "Search is disconnected", detail: "Your access still exists in your One account. Remove it there to end it everywhere." });
       nav("/start");
     } catch (e) {
-      toast({ title: "Could not disconnect", detail: (e as Error).message, tone: "destructive" });
+      errorToast("Could not disconnect", e);
     } finally { setDisconnecting(false); }
   };
 
@@ -119,9 +120,15 @@ export function Access() {
             <section className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                 <h2 className="text-13 font-semibold">What Search can read</h2>
-                <p className="text-xs text-muted-foreground">{a.mode === "fixture" ? "Search can read. It has no action that sends, edits or deletes." : "Search only reads, whatever your access in One allows. You can narrow it there."}</p>
+                <p className="text-xs text-muted-foreground">{a.mode === "fixture" ? "Search can read. It has no action that sends, edits or deletes." : "Search only reads, whatever your access in One allows. You can narrow it there."} Everything listed is allowed.</p>
               </div>
               <Actions platforms={groups.tools} onReceipt={a.mode === "fixture" ? () => void showReceipt() : null} busy={busy} />
+              {a.mode === "fixture" && (
+                <button type="button" onClick={() => void showReceipt()} disabled={busy} data-testid="write-row"
+                  className="w-fit text-left text-11 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                  In the sample you can watch One refuse a delete Search never makes. See the receipt
+                </button>
+              )}
             </section>
           )}
 
@@ -250,14 +257,14 @@ function Actions({ platforms, onReceipt, busy }: { platforms: AccessResponse["pl
               {p.connectionLabel.split(" · ").filter(Boolean).map((l) => <span key={l} className="truncate text-11 text-muted-foreground" title={l}>{l}</span>)}
             </span>
           </div>
-          <ul className="flex min-w-0 flex-1 flex-col gap-1">
-            {groupActions(p.actions).map(({ x, ids }) => {
+          <ul className="flex min-w-0 flex-1 flex-col gap-1" data-testid="read-actions">
+            {groupActions(p.actions).filter(({ x }) => !(onReceipt && !x.granted && x.level === "write")).map(({ x, ids }) => {
               const line = (
                 <>
                   <span className={cn("min-w-0 flex-1 text-xs", !x.granted && "text-muted-foreground")}>
                     <span className="font-semibold text-foreground">{x.verb}</span> {actionText(x.title, x.verb)}
                   </span>
-                  {x.granted ? <Badge tone="success">{COPY.allowed}</Badge> : <Badge tone="outline">{COPY.notAllowed}</Badge>}
+                  {!x.granted && <Badge tone="outline">{COPY.notAllowed}</Badge>}
                 </>
               );
               return (

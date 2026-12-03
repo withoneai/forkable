@@ -52,6 +52,7 @@ export function validateProfile(input: unknown): ValidationReport {
     if ("path" in e) return checkPath(e.path, where, rooted);
     if ("template" in e) return checkTemplate(e.template, where);
     if ("coalesce" in e) return e.coalesce.forEach((x, i) => checkExpr(x, `${where}.coalesce[${i}]`, rooted));
+    if ("latest" in e) return e.latest.forEach((x, i) => checkExpr(x, `${where}.latest[${i}]`, rooted));
     if ("join" in e) return e.join.forEach((x, i) => checkExpr(x, `${where}.join[${i}]`, rooted));
     if ("test" in e) return checkPredicate(e.test, where);
   };

@@ -49,21 +49,21 @@
     },
     {
       "platform": "google-calendar",
-      "actionId": "conn_mod_def::GJ6RlnIYK20::YzuWSmaVQgurletRDNJavA",
-      "access": "read",
-      "usedBy": "profiles/google-calendar/pack.json",
-      "reason": "Index Google Calendar events for search",
-      "method": "GET",
-      "path": "/calendars/{{calendarId}}/events"
-    },
-    {
-      "platform": "google-calendar",
       "actionId": "conn_mod_def::GJ6Rk8ghCfI::FsO0bmOYSHOsPSIvrcOZxQ",
       "access": "read",
       "usedBy": "profiles/google-calendar/pack.json",
       "reason": "Index Google Calendar events for search",
       "method": "GET",
       "path": "/users/me/calendarList"
+    },
+    {
+      "platform": "google-calendar",
+      "actionId": "conn_mod_def::GJ6RlnIYK20::YzuWSmaVQgurletRDNJavA",
+      "access": "read",
+      "usedBy": "profiles/google-calendar/pack.json",
+      "reason": "Index Google Calendar events for search",
+      "method": "GET",
+      "path": "/calendars/{{calendarId}}/events"
     },
     {
       "platform": "granola",
@@ -103,6 +103,15 @@
     },
     {
       "platform": "hubspot",
+      "actionId": "conn_mod_def::GOllW413Vng::VgGPhYFeT8mH1TLYBYKkEg",
+      "access": "read",
+      "usedBy": "profiles/hubspot/pack.json",
+      "reason": "Index HubSpot contacts for search",
+      "method": "GET",
+      "path": "/crm/owners/2026-09"
+    },
+    {
+      "platform": "hubspot",
       "actionId": "conn_mod_def::GJ3kQvNreBM::Zpab8Ig5TSivqCj1UhG37w",
       "access": "read",
       "usedBy": "profiles/hubspot/pack.json",
@@ -118,6 +127,24 @@
       "reason": "Index HubSpot deals for search",
       "method": "POST",
       "path": "/crm/objects/2026-03/{{objectType}}/search"
+    },
+    {
+      "platform": "hubspot",
+      "actionId": "conn_mod_def::GOllXNJRATA::cVxCm4c3SOmEjfs5WVcSkA",
+      "access": "read",
+      "usedBy": "profiles/hubspot/pack.json",
+      "reason": "Index HubSpot deals for search",
+      "method": "GET",
+      "path": "/crm/objects/2026-09/0-3/{{dealId}}"
+    },
+    {
+      "platform": "hubspot",
+      "actionId": "conn_mod_def::GOllfdkMmGA::_lgQ_LnlRCy0B3Ztibu1Uw",
+      "access": "read",
+      "usedBy": "profiles/hubspot/pack.json",
+      "reason": "Index HubSpot deals for search",
+      "method": "GET",
+      "path": "/crm/pipelines/2026-09/{{objectType}}"
     },
     {
       "platform": "hubspot",

@@ -15,6 +15,8 @@ export type Expr =
   | { template: Template }
   | { coalesce: Expr[] }
   | { join: Expr[]; sep?: string }
+  /** The newest of several dates (each may be a list): Attio's last change is its newest value's active_from (audit D-15). */
+  | { latest: Expr[] }
   | { test: string };
 
 export type Decoder =
@@ -86,10 +88,22 @@ export interface Hydrate {
   when?: string;
 }
 
+/**
+ * Where a record keeps its own history (audit D, platform history): `each` lists entries; either a value
+ * series (`value`, one entry per value the field held, like HubSpot's propertiesWithHistory) or change events
+ * (`from` and `to`, like Linear's issue history). `field` is the tracked field it fills (stage, state, due...).
+ */
+export interface HistorySpec { each: Path; field: string; at: Expr; value?: Expr; from?: Expr; to?: Expr }
+
 export interface Deletes {
   when?: string;
   reconcile?: "never" | "onFullPass";
   fullPassEvery?: Duration;
+  /**
+   * A scheduled full pass re-reads only this recent window (and reconciles deletes inside it) instead of
+   * the whole backfill: for a source whose full read is too costly to repeat (Slack history) (audit D-11).
+   */
+  reconcileWindow?: Duration;
 }
 
 export type ItemKind =
@@ -107,6 +121,12 @@ export interface FieldMap {
   snippet?: Expr;
   occurredAt: Expr;
   updatedAt?: Expr;
+  /** Named times (audit D): created at the source, a span's end, a plan's due or close date, the source's zone, what occurredAt means. */
+  createdAt?: Expr;
+  endAt?: Expr;
+  dueAt?: Expr;
+  timeZone?: Expr;
+  dateKind?: "sent" | "received" | "starts" | "created" | "edited" | "happened";
   url?: Template;
   container?: Expr;
   groupKey?: Expr;
@@ -142,6 +162,9 @@ export interface Chunking {
   strategy: "whole" | "paragraph" | "message" | "heading";
   unit?: Path;
   unitBody?: Expr;
+  /** With strategy message: each message's time and sender, so a thread reads as messages with author and time (audit D-12). */
+  unitAt?: Expr;
+  unitFrom?: Expr;
   maxTokens?: number;
   overlapTokens?: number;
   header?: Template;
@@ -182,19 +205,39 @@ export interface SearchProfile {
   sampleOnly?: boolean;
   enabledByDefault?: boolean;
   account?: { request: RequestSpec; vars: Record<string, Path>; self?: { kind: "email" | "domain" | "ext"; var: string }[]; optional?: boolean };
+  /**
+   * Coded fields read as their labels (audit D round 3): HubSpot's "contractsent" is "Contract Sent". `request` lists
+   * the codes once a day (`each` the entries, `id` and `label` in each); `fields` are the facets (and "status")
+   * holding a code. Without the list, a code still reads in words ("contractsent" stays readable through `fallback`).
+   */
+  codes?: { request?: RequestSpec; each?: Path; id?: Path; label?: Path | Path[]; fields: string[]; fallback?: Record<string, string>;
+    /** A code not in the list or the fallback, in words: "Owner {code}". */
+    unknown?: string }[];
   settings?: Record<string, ProfileSetting>;
   partitions?: PartitionSpec;
   list: ListSpec;
   incremental: Incremental;
   hydrate?: Hydrate;
   deletes?: Deletes;
+  history?: HistorySpec[];
   keep?: string;
   fields: FieldMap;
   entities?: Entities;
+  /** How records of this source are recognized elsewhere (consolidation): shared keys make one thing. */
+  identity?: IdentityBlock;
   chunk?: Chunking;
   classify?: ClassifyExtra[];
   limits?: Limits;
   schedule?: { every: Duration };
+}
+
+/**
+ * A profile's identity (docs/profiles.md, Identity): keys in shared namespaces, so a tool nobody
+ * planned for still consolidates. `ical` = a calendar invite id (with `withStart`, one per
+ * instance), `msgid` = an email Message-ID, `url` = a link to the record, `issue` = an issue key.
+ */
+export interface IdentityBlock {
+  keys: { ns: "ical" | "msgid" | "url" | "issue"; paths: Path[]; strength?: "exact" | "strong" | "weak"; withStart?: boolean; lower?: boolean }[];
 }
 
 export interface SearchProfilePack {
@@ -217,6 +260,14 @@ export interface NormalizedItem {
   snippet: string | null;
   occurredAt: string;
   updatedAt: string | null;
+  /** Named times (audit D, migration 0006); null when the profile maps none. */
+  createdAt?: string | null;
+  endAt?: string | null;
+  dueAt?: string | null;
+  srcTz?: string | null;
+  dateKind?: string | null;
+  /** A calendar date with no time of day (an all-day event's first day, a due date): "2026-12-22". */
+  localDate?: string | null;
   url: string | null;
   container: string | null;
   groupKey: string | null;
@@ -279,7 +330,11 @@ export interface RawRecord { item: unknown; detail?: unknown; children?: Record<
 export interface NormalizeEnv { account: Record<string, unknown>; settings: Record<string, unknown>; now: Date; selfAddresses: string[] }
 
 export interface RunProgress { runId: string; pages: number; fetched: number; hydrated: number; upserted: number; unchanged: number; tombstoned: number; skipped: number; calls: number; retries: number; itemCount?: number }
-export interface RunOptions { trigger: RunTrigger; full?: boolean; maxPages?: number; signal?: AbortSignal; onProgress?: (p: RunProgress) => void }
+export interface RunOptions {
+  trigger: RunTrigger; full?: boolean; maxPages?: number; signal?: AbortSignal; onProgress?: (p: RunProgress) => void;
+  /** The Acme sample moving to today (server/src/sample.ts): nothing changed at a source, so no change rows. Honoured on fixture sources only. */
+  quiet?: boolean;
+}
 export type RunTrigger = "schedule" | "manual" | "first" | "remap" | "reindex" | "resume";
 export type RunOutcome = "ok" | "partial" | "failed" | "rate_limited" | "auth_needed" | "grant_blocked" | "cancelled" | "running";
 export interface RunSummary {
@@ -289,7 +344,7 @@ export interface RunSummary {
   startedAt: string; finishedAt: string; retryAt?: string; error?: SourceError;
 }
 export type SourceStatus = "new" | "syncing" | "healthy" | "degraded" | "rate_limited" | "auth_needed" | "grant_blocked" | "awaiting_grant" | "paused" | "error";
-export interface SourceError { code: ErrorCode; message: string; at: string; actionId?: string; httpStatus?: number }
+export interface SourceError { code: ErrorCode; message: string; at: string; actionId?: string; httpStatus?: number; /** What One said about the connection when it was refused; a change retries at once (E-03). */ grantSig?: string }
 export interface SourceHealth { status: SourceStatus; lastSuccessAt: string | null; lastAttemptAt: string | null; nextRunAt: string | null; retryAt: string | null; consecutiveFailures: number; itemCount: number; added24h: number; updated24h: number; failed24h: number; lastError: SourceError | null; progress?: { done: number; estimate: number | null } }
 
 export type ErrorCode =
@@ -298,7 +353,7 @@ export type ErrorCode =
   | "forbidden" | "local_only" | "not_found" | "conflict" | "not_connected"
   | "blocked_by_grant" | "reconnect_required" | "rate_limited" | "plan_limit"
   | "upstream_error" | "model_unavailable" | "embedding_unavailable" | "keyword_only"
-  | "sample_action_live" | "unresolved_action" | "internal";
+  | "sample_action_live" | "unresolved_action" | "not_read_only" | "internal";
 
 // ---------- settings (CONTRACT 4.5) ----------
 
@@ -323,6 +378,8 @@ export interface SettingsData {
   onePlan: OnePlan;
   /** Calls a minute when onePlan is "custom" (an Enterprise limit). */
   oneRpm: number | null;
+  /** The person's time zone (IANA, "Asia/Qatar"): what answers are written in when a request names none. Set from the browser; null until then. */
+  timeZone?: string | null;
 }
 
 export type OnePlan = "auto" | "free" | "starter" | "pro" | "custom";

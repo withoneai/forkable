@@ -99,17 +99,8 @@ export async function listPlatforms(ctx: EngineCtx, userId: string, q = ""): Pro
     .slice(0, 200);
 }
 
-const WRITE_VERB = /\b(create|update|delete|remove|send|post a|add|insert|upsert|patch|put|merge|archive|move|cancel|bulk|import|upload|set|reply|forward|invite|mark|trash|modify)\b/i;
-const LIST_WORD = /\b(list|search|query|get many|get all|export|incremental|retrieve .*s|recent|history|feed)\b/i;
-
-/** Read-only and list-shaped, by method and title (SPEC 10.2 step 1). */
-export function classifyAction(a: { title: string; method: string; path: string }): { listLike: boolean; readOnly: boolean } {
-  const m = a.method.toUpperCase();
-  const write = WRITE_VERB.test(a.title) && !LIST_WORD.test(a.title);
-  const readOnly = !write && (m === "GET" || (m === "POST" && /search|query|list|graphql|find/i.test(`${a.title} ${a.path}`)));
-  const listLike = readOnly && (LIST_WORD.test(a.title) || /s$/.test(a.path.replace(/\/$/, "").split("/").pop() ?? "")) && !/\{\{?[^}]+\}?\}$/.test(a.path);
-  return { listLike, readOnly };
-}
+export { classifyAction } from "../read-guard.js";
+import { classifyAction } from "../read-guard.js";
 
 function permits(access: GrantAccess | undefined, a: { actionId: string; method: string }): boolean {
   if (!access) return false;

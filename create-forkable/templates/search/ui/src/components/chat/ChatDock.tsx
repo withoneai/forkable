@@ -18,6 +18,9 @@ import { SourceLogo } from "@/components/SourceLogo";
 import { useOpenCitation } from "./citations";
 import { AssistantTurn, UserBubble, type Turn } from "./Messages";
 import { Composer, type ContextChip } from "./Composer";
+import { explain, plainLine } from "@/lib/errors";
+import { ApiError } from "@/lib/api";
+import { markDone } from "@/lib/onboarding";
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 420;
@@ -89,6 +92,7 @@ export function ChatDock({ overlay = false, width, onWidthChange, onClose }: { o
   };
 
   const send = (text: string, override?: ChatContext) => {
+    markDone("ask");
     const message = text.trim();
     if (!message || streaming) return;
     setValue("");
@@ -121,7 +125,7 @@ export function ChatDock({ overlay = false, width, onWidthChange, onClose }: { o
         case "followups": followupsAcc = ev.items; setLiveFollowups(ev.items); break;
         case "error":
           if (ev.error.code === "model_unavailable") setNeedsModel(ev.error.message);
-          update({ error: ev.error.message, streaming: false });
+          update({ error: plainLine(explain(new ApiError(ev.error.code === "internal" && /fetch|network/i.test(ev.error.message) ? 0 : 500, ev.error.code, ev.error.message), "The answer")), streaming: false });
           break;
         case "done": {
           const finished = { ...acc, streaming: false };
@@ -328,6 +332,7 @@ export function ChatDock({ overlay = false, width, onWidthChange, onClose }: { o
         onStop={stop}
         chips={chips}
         focusRef={ws.composerFocus}
+        onReady={() => { if (ws.takeFocusRequest()) ws.composerFocus.current?.(); }}
         onEscape={() => ws.boxFocus.current?.()}
       />
     </aside>

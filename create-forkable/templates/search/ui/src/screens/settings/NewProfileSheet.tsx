@@ -30,6 +30,8 @@ import { humanizeIssue, leafPaths, missingTargets, rowsFromProposal, rowsToPatch
 import { onControl } from "@/components/profile/keys";
 import { COPY } from "@/lib/copy";
 import { applyMapOps, describeOp, MappingAssistant, type AssistMessage, type AssistOp } from "@/components/profile/MappingAssistant";
+import { errorToast } from "@/lib/errors";
+import { explain, plainLine } from "@/lib/errors";
 
 const STEPS = ["Source", "Check", "Connect"] as const;
 // server checks that are context, not something to fix
@@ -81,6 +83,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
   }, [all.data, params]);
 
   useServerEvent((e) => {
+    // copy-ok: a draft stage line the server writes for people, not an error
     if (e.type === "draft" && (creatingRef.current || mappingRef.current)) setStages((s) => [...s.filter((x) => x.stage !== e.stage), { stage: e.stage, message: e.message }]);
   });
 
@@ -127,7 +130,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
         setVersion((v) => v + 1);
         // the checks always read the map just saved, never an older one
         await runValidate();
-      } catch (e) { toast({ title: "Could not save the change", detail: (e as Error).message, tone: "destructive" }); }
+      } catch (e) { errorToast("Could not save the change", e); }
     }, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,7 +146,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
   const runValidate = async () => {
     if (!draft) return;
     setChecking(true);
-    try { setReport(await api.validateDraft(draft.id)); } catch (e) { toast({ title: "Checks did not run", detail: (e as Error).message, tone: "destructive" }); }
+    try { setReport(await api.validateDraft(draft.id)); } catch (e) { errorToast("Checks did not run", e); }
     finally { setChecking(false); }
   };
 
@@ -162,7 +165,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
       setAccountKeys(d.accounts.map((a) => a.key));
       initFromDraft(d);
     } catch (e) {
-      toast({ title: `Could not read ${picked.name}`, detail: (e as Error).message, tone: "destructive" });
+      errorToast(`Could not read ${picked.name}`, e);
     } finally {
       creatingRef.current = false;
       setCreating(false);
@@ -208,11 +211,11 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
       if (reprop) {
         setReproposing(true);
         try { const d = await api.repropose(draft.id, reprop.hint); setDraft(d); initFromDraft(d); }
-        catch (e) { toast({ title: "Could not suggest again", detail: (e as Error).message, tone: "destructive" }); }
+        catch (e) { errorToast("Could not suggest again", e); }
         finally { setReproposing(false); }
       }
     } catch (e) {
-      setAssistMsgs((all) => [...all, { id: ++msgId.current, role: "assistant", text: (e as Error).message, error: true }]);
+      setAssistMsgs((all) => [...all, { id: ++msgId.current, role: "assistant", text: plainLine(explain(e, "The suggestion")), error: true }]);
     } finally { setAssistBusy(false); }
   };
 
@@ -244,7 +247,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
       else if (got) toast({ title: `${got} of ${picks.length} ready`, detail: "The others say why. Continue with what is ready, or change your picks." });
       else toast({ title: "Nothing is ready", detail: "Search could not read records from what you picked. Try other picks.", tone: "destructive" });
     } catch (e) {
-      toast({ title: "Could not set up your picks", detail: (e as Error).message, tone: "destructive" });
+      errorToast("Could not set up your picks", e);
     } finally {
       mappingRef.current = false;
       setMapping(false);
@@ -289,7 +292,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
     } catch (e) {
       const r = e instanceof ApiError ? (e.data as { report?: ValidationReport } | null)?.report : undefined;
       if (r) setReport(r);
-      toast({ title: "Not saved", detail: (e as Error).message, tone: "destructive" });
+      errorToast("Not saved", e);
     } finally { setSaving(false); }
   };
 

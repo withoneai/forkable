@@ -19,6 +19,7 @@
 //
 // The mirrors read the committed templates/ directory, not the source
 // repos sync-template.mjs copies from, so this runs the same in CI.
+import { ensureGitignore, restoreGitignores } from "../bin/gitignore.mjs";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
@@ -37,7 +38,6 @@ const MIRROR_OWNER = "withoneai";
 const SKIP = new Set(["node_modules", "package-lock.json", ".git", "dist", "tsconfig.tsbuildinfo", ".env", ".DS_Store"]);
 const SKIP_PATHS = ["docs/qa", "site/docs/qa"];
 
-const DEFAULT_GITIGNORE = ["node_modules", "dist", ".env", ".env.*", "!.env.example", "*.log", ".DS_Store", "tsconfig.tsbuildinfo"];
 
 const MIT = (holder) => `MIT License
 
@@ -235,6 +235,8 @@ function exportTemplate(id, dir) {
     },
   });
 
+  restoreGitignores(dir);
+
   const pkgPath = join(dir, "package.json");
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
   pkg.name = id;
@@ -253,11 +255,7 @@ function exportTemplate(id, dir) {
   // A mirror is given none, so {{FOR}} and {{IN}} stay for the owner.
 
   // .gitignore: keep the template's, add the defaults it lacks.
-  const giPath = join(dir, ".gitignore");
-  const existing = existsSync(giPath) ? readFileSync(giPath, "utf8").split("\n").map((l) => l.trimEnd()) : [];
-  const lines = existing.filter((l, i) => l || i < existing.length - 1);
-  for (const l of DEFAULT_GITIGNORE) if (!lines.includes(l)) lines.push(l);
-  writeFileSync(giPath, `${lines.join("\n")}\n`);
+  ensureGitignore(dir);
 
   // LICENSE: the template's if it is MIT, else a fresh MIT one.
   const licPath = join(dir, "LICENSE");

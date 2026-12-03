@@ -102,7 +102,8 @@ describe("one budget", () => {
     b.setPlan({ plan: "starter", rpm: null });
     b.observe({ status: 429, limit: 100, remaining: 0, retryAfterMs: 15_000, refusal: "rate_limit" });
     let done = 0;
-    void b.acquire("now").then(() => done++);
+    // a call that may wait 20 s waits the block out (the default leash, 10 s, fails at once: E-11)
+    void b.acquire("now", { maxWaitMs: 20_000 }).then(() => done++);
     await c.advance(14_000);
     assert.equal(done, 0);
     await c.advance(2_000);
@@ -170,7 +171,7 @@ describe("one.call keeps to the plan", () => {
   }) as unknown as OneConnectKeyClient;
 
   const ctx = (actor: CallCtx["actor"] = "user"): CallCtx => ({ db: b.db, userId: "u_budget", actor, mode: "connect", oneConnect: client(), transport: null });
-  const input = { platform: "gmail", action: "profile", level: "read" as const, actionId: "conn_mod_def::test", method: "GET" as const, path: "/users/me/profile", summary: "profile" };
+  const input = { platform: "gmail", action: "profile", level: "read" as const, actionId: "conn_mod_def::GJ3oa8bJZNA::ZS9kXmE_Rzi4utfESor_ng", method: "GET" as const, path: "/users/me/profile", summary: "profile" };
 
   it("learns the plan from the answer, counts the call and honours the setting", async () => {
     resetBudgets(); forgetGrant("u_budget");
@@ -205,5 +206,60 @@ describe("one.call keeps to the plan", () => {
     await one.raw(ctx("user"), input);
     assert.equal(calls, before + 1, "the person's call still goes");
     assert.equal(quotaHeld("u_budget"), false, "and it going through ends the hold");
+  });
+
+  it("a restart keeps the limit One reported and the monthly hold (E-44)", async () => {
+    resetBudgets(); forgetGrant("u_budget"); await putSettings(b.db, "u_budget", { onePlan: "auto", oneRpm: null });
+    answers = [{ status: 200, rateLimit: { limit: 300, remaining: 299, resetsIn: 30, retryAfter: null } }, { status: 402, rateLimit: null }];
+    await one.raw(ctx(), input);
+    await one.raw(ctx("indexer"), input);
+    assert.ok(quotaHeld("u_budget"));
+    await new Promise((r) => setTimeout(r, 100)); // the save is fire and forget
+    resetBudgets(); // a new process: nothing in memory
+    const before = calls;
+    const held = await one.raw(ctx("indexer"), input);
+    assert.equal(held.status, 402, "background work stays held after the restart");
+    assert.equal(calls, before, "and never reaches One");
+    assert.equal(budgetFor("u_budget").limit(), 300, "the limit One reported is known before any call");
+    answers = [];
+    await one.raw(ctx("user"), input);
+    await new Promise((r) => setTimeout(r, 100));
+    resetBudgets();
+    await one.raw(ctx("indexer"), input);
+    assert.equal(calls, before + 2, "a call that went through ended the hold for the next process too");
+  });
+});
+
+describe("a person's call never hangs behind background work (E-11, E-25)", () => {
+  it("fails at once while One's slow-down block is longer than the call may wait", async () => {
+    const c = fakeClock();
+    const b = new Budget(c);
+    b.observe({ status: 429, refusal: "rate_limit", retryAfterMs: 60_000 });
+    const { OneBudgetDeadline } = await import("../src/one-budget.js");
+    await assert.rejects(b.acquire("now", { maxWaitMs: 1_500 }), OneBudgetDeadline);
+    await assert.rejects(b.acquire("now"), OneBudgetDeadline, "the default leash is 10 s");
+    // background still waits its turn
+    let bg = false;
+    void b.acquire("background").then(() => { bg = true; });
+    await c.advance(61_000);
+    assert.equal(bg, true);
+  });
+
+  it("an explicit leash bounds a plain wait for a token", async () => {
+    const c = fakeClock();
+    const b = new Budget(c);
+    for (let i = 0; i < 18; i++) await b.acquire("now");
+    const { OneBudgetDeadline } = await import("../src/one-budget.js");
+    const p = b.acquire("now", { maxWaitMs: 1_500 });
+    const r = assert.rejects(p, OneBudgetDeadline);
+    await c.advance(1_600);
+    await r;
+    assert.equal(b.status().waiting.now, 0, "the timed-out waiter left the queue");
+  });
+
+  it("a One call that never answers is cut off and counts as a network error", async () => {
+    const { withTimeout, OneTimeout } = await import("../src/one.js");
+    await assert.rejects(withTimeout(new Promise(() => {}), 50), OneTimeout);
+    assert.equal(await withTimeout(Promise.resolve(7), 50), 7);
   });
 });

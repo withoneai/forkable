@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertHomeAllowed } from "@search/core/home";
 import { CONNECT_NAMES, type ConnectName, type ConnectStore } from "./connect-store.js";
 
 /** The repo root: server/src/config.ts -> ../.. */
@@ -69,7 +70,7 @@ export function loadEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
   const pgPort = Number(overrides.PG_PORT ?? str("SEARCH_PG_PORT") ?? DEFAULT_PG_PORT);
   const p = Number.isFinite(port) && port > 0 ? port : DEFAULT_PORT;
   const secrets = str("SEARCH_SECRETS");
-  return {
+  const cfg: ServerEnv = {
     ONE_CLIENT_ID: str("ONE_CLIENT_ID"),
     ONE_CLIENT_SECRET: undefined,
     ONE_CONNECT_KEY: undefined,
@@ -88,6 +89,9 @@ export function loadEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
     ...overrides,
     ENV_DIR: envDir ? resolve(expandHome(envDir)) : undefined,
   };
+  // a test (SEARCH_SMOKE=1) never runs a server on the person's real ~/.search
+  assertHomeAllowed(cfg.HOME);
+  return cfg;
 }
 
 export const localRedirectUri = (port: number) => `http://localhost:${port}/api/one/callback`;

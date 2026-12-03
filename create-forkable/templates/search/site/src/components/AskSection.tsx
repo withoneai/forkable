@@ -6,7 +6,7 @@ import { useReveal } from "../lib/hooks";
 const POINTS = [
   { icon: Quote, title: "Every claim is numbered", body: "Each number opens the row it came from, with the quote that backs it." },
   { icon: ListFilter, title: "It can narrow the search", body: "It proposes a tighter query. Apply it, or keep the question in the chat." },
-  { icon: MessageSquareText, title: "Only what Search found", body: "No outside facts. If the results do not say it, the answer does not either." },
+  { icon: MessageSquareText, title: "Only what Search found", body: "It is told to answer only from the results. When they do not say it, it says it could not find it." },
 ];
 
 export function AskSection() {

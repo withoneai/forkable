@@ -42,6 +42,7 @@ Look-alikes for the entity match check (`matches.json`):
 | Priya Shah (priya@globex.com) and "Priya S." (priya.shah@gmail.com, Granola attendee) | 0.93 | merged |
 | Ravi Menon (ravi@initech.io) and "Ravi M." (ravi.menon@protonmail.com, Granola, Initech security review) | 0.72 | pending, the one possible match the UI shows |
 | Mia Park (mia@acme.com) and Mia Park (mia.park@hooli.dev, cc on the Hooli cold pitch) | 0.08 | rejected |
+| Mia Park (mia@acme.com) and Mia Park (Teams guest, no address) | 0.66 | pending, a second pair in Review |
 
 ## Storylines
 
@@ -62,7 +63,7 @@ Look-alikes for the entity match check (`matches.json`):
 | Attio | 8 people (Owen Price twice, the two records share owen@northwind.vc and fold into one person), 5 companies, 3 deals, 3 notes | 19 |
 | Gmail | 24 threads (2 pages of 12) on dana@acme.com; a second account, dana@acme.dev (`gmail-personal/`, connection `sample:gmail:personal`): 3 personal threads (Lisbon trip, book club, climbing gym) | 24 + 3 |
 | Outlook Mail | 14 messages in 8 conversations (2 pages) | 14 |
-| Google Calendar | 2 calendars, 16 events, one cancelled; second run is a sync token with no changes. A second account, dana@acme.dev (`google-calendar-personal/`, connection `sample:google-calendar:personal`): 4 events, one an instance of an endless series 900 days out that is not indexed | 15 + 3 |
+| Google Calendar | 2 calendars, 16 events, one cancelled; second run is a sync token with no changes. A second account, dana@acme.dev (`google-calendar-personal/`, connection `sample:google-calendar:personal`): 5 events, one an instance of an endless series 900 days out that is not indexed, and Lunch w/ Owen, the same invite as on the work calendar (Dana added her personal address), which Search shows as one row | 15 + 4 |
 | Outlook Calendar | 1 calendar, 6 events (2 pages); the second delta removes "EU pipeline sync" | 5 |
 | Notion | 8 pages (2 pages of results), markdown for each | 8 |
 | Linear | 14 issues (2 pages), 2 projects, 3 documents, 6 comments (comments off by default) | 19 |

@@ -7,7 +7,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "
 const SCOPE_TEXT: Record<string, string> = {
   "search:read": "Search everything you connected and read what it finds",
   "search:ask": "Ask the assistant about your items (it uses AI calls through One)",
-  "sources:write": "Update, pause and change your sources",
+  "sources:write": "Change what Search reads: add, edit, pause, update and remove your sources",
   "account:read": "See your account, Access and the activity record",
 };
 
@@ -29,6 +29,7 @@ button{font:inherit;font-weight:500;height:40px;border-radius:10px;border:1px so
 button.primary{background:#CCED73;color:#000;border-color:#CCED73}button.primary:hover{background:#b3d258}
 button.quiet{border:0;color:var(--muted);height:32px}button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .who{margin-top:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}.who b{color:var(--ink);font-weight:500}
+.warn{margin-top:16px;padding:10px 12px;border-radius:10px;border:1px solid #d9a400;color:var(--ink)}.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid #d9a400;font-size:12px;font-weight:500;vertical-align:middle}
 .foot{margin-top:18px;font-size:12px;color:var(--muted)}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 </style></head><body><main class="card">${MARK}${body}</main></body></html>`;
 }
@@ -37,27 +38,46 @@ export interface ConsentInput {
   pendingId: string;
   clientName: string;
   redirectHost: string;
+  /** Where the code goes: a loopback address on this computer, an app scheme, or a website. */
+  redirectKind?: "loopback" | "app" | "website";
+  /** A self-registered app whose name claims one people know (Claude Code, Cursor, ...). */
+  unverified?: boolean;
   scopes: string[];
   user: { name: string; isSample: boolean } | null;
   oneConfigured: boolean;
 }
 
+/** Scopes that never change anything (E-06). */
+const READ_ONLY = new Set(["search:read", "search:ask", "account:read"]);
+
 export function consentPage(i: ConsentInput): string {
   const list = i.scopes.map((s) => `<li>${esc(SCOPE_TEXT[s] ?? s)}</li>`).join("");
+  const website = i.redirectKind === "website";
   const btn = (action: string, label: string, cls = "") => `<button type="submit" name="action" value="${action}"${cls ? ` class="${cls}"` : ""}>${esc(label)}</button>`;
+  // a website or an unverified name: Continue is not the big button
+  const go = website || i.unverified ? "" : "primary";
   const buttons: string[] = [];
   if (i.user) {
-    buttons.push(btn("allow", `Continue as ${i.user.name}${i.user.isSample ? " (Acme sample)" : ""}`, "primary"));
+    buttons.push(btn("allow", `Continue as ${i.user.name}${i.user.isSample ? " (Acme sample)" : ""}`, go));
     if (i.oneConfigured && i.user.isSample) buttons.push(btn("one", "Sign in with One instead"));
   } else {
-    if (i.oneConfigured) buttons.push(btn("one", "Continue with One", "primary"));
-    buttons.push(btn("sample", "Use the Acme sample", i.oneConfigured ? "" : "primary"));
+    if (i.oneConfigured) buttons.push(btn("one", "Continue with One", go));
+    buttons.push(btn("sample", "Use the Acme sample", i.oneConfigured ? "" : go));
   }
-  buttons.push(btn("deny", "Cancel", "quiet"));
+  buttons.push(btn("deny", "Cancel", go ? "quiet" : "primary"));
   const who = i.user ? `<div class="who">Signed in as <b>${esc(i.user.name)}</b></div>` : "";
   const note = !i.user && !i.oneConfigured ? `<p class="foot">Sign in with One is off on this computer. Open <code>/setup/connect</code> to turn it on, or try everything on the Acme sample.</p>` : "";
-  return shell("Allow access", `<h1>${esc(i.clientName)} wants to use your Search</h1>
-<p>It will send you back to <b>${esc(i.redirectHost)}</b> when you continue. Read only: it can never change anything in your tools.</p>${who}
+  const readOnly = i.scopes.every((s) => READ_ONLY.has(s));
+  const promise = readOnly
+    ? "Read only: it can never change anything in your tools or in Search."
+    : "It can change what Search reads and how often, as listed below. It can never change anything in your tools.";
+  const where = i.redirectKind === "app" ? "When you continue, it opens an app on this computer." : `When you continue, it sends you back to <b>${esc(i.redirectHost)}</b>.`;
+  const warn = [
+    website ? `<div class="warn"><b>${esc(i.redirectHost)}</b> is a website, not an app on this computer. Continue only if you started this from that website and trust it.</div>` : "",
+    i.unverified ? `<div class="warn">Apps choose their own names, and Search cannot check this one. Continue only if you just started this sign-in from that app.</div>` : "",
+  ].join("");
+  return shell("Allow access", `<h1>${esc(i.clientName)}${i.unverified ? `<span class="tag">Unverified</span>` : ""} wants to use your Search</h1>
+<p>${where} ${promise}</p>${warn}${who}
 <ul>${list}</ul>
 <form method="post" action="/oauth/consent"><input type="hidden" name="pending" value="${esc(i.pendingId)}"><div class="row">${buttons.join("")}</div></form>
 <p class="foot">Secured by One. Remove this app any time in Settings, Agents.</p>${note}`);

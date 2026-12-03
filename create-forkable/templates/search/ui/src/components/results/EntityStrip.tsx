@@ -5,8 +5,21 @@ import { Avatar } from "@/components/ui/Avatar";
 import { LogoStack } from "@/components/SourceLogo";
 
 /** People and companies that match strongly, above the list (max 3). "Everything about Priya" is the commonest personal search. */
-export function EntityStrip({ chips, onSearch }: { chips: EntityChip[]; onSearch: (name: string) => void }) {
+export function EntityStrip({ chips, onSearch, compact }: { chips: EntityChip[]; onSearch: (name: string) => void; compact?: boolean }) {
   const nav = useNavigate();
+  // under an answer, one quiet line: the answer is the focus, the card would be a third one (design critic N14)
+  if (compact) return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2 text-xs text-muted-foreground" data-testid="entity-line">
+      {chips.slice(0, 3).map((c) => (
+        <button key={c.id} type="button" onClick={() => nav(`/${c.type === "person" ? "people" : "companies"}/${c.id}`)} className="inline-flex items-center gap-1.5 rounded-md hover:text-foreground">
+          <Avatar name={c.name} src={c.avatarUrl ?? c.logoUrl} size="xs" className={c.type === "company" ? "rounded-sm" : undefined} />
+          <span className="font-medium text-foreground">{c.name}</span>
+          <span className="tnum">{c.itemCount} {c.itemCount === 1 ? "item" : "items"}</span>
+          <ChevronRight className="size-3" />
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="flex gap-2 overflow-x-auto px-3 pt-3 scrollbar-none" data-testid="entity-strip">
       {chips.slice(0, 3).map((c) => (

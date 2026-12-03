@@ -214,6 +214,9 @@ const STATES: [string[], string, string][] = [
   [["that", "have", "attachments"], "has:attachment", "With an attachment"],
   [["from", "my", "vips"], "lane:vip", "VIPs"], [["from", "vips"], "lane:vip", "VIPs"], [["vips"], "lane:vip", "VIPs"], [["vip"], "lane:vip", "VIPs"],
   [["unread"], "is:unread", "Unread"], [["upcoming"], "is:upcoming", "Upcoming"], [["unanswered"], "lane:needs-you", "Needs you"],
+  // the page's order, never a filter (audit D-09)
+  [["most", "recent"], "sort:newest", "Newest first"], [["latest"], "sort:newest", "Newest first"], [["newest"], "sort:newest", "Newest first"],
+  [["recent"], "sort:newest", "Newest first"], [["oldest"], "sort:oldest", "Oldest first"], [["earliest"], "sort:oldest", "Oldest first"],
 ];
 /** States an issue or ticket can be in, read only after an issue type word ("issues in review"). */
 const ISSUE_STATES: [string[], string, string][] = [
@@ -552,9 +555,9 @@ export function understandQuery(text: string, vocab: Vocab, opts: UnderstandOpti
       // "closing this quarter", "due next week": the date a thing ends or is due, not when it was made
       // "edited this week": when it last changed, not when it was made
       const edited = a > 0 && toks[a - 1]!.seg === toks[a]!.seg && !toks[a - 1]!.used && EDIT_WORDS.has(toks[a - 1]!.norm) && !typed.has("updated") ? updatedOf(d) : null;
-      if (edited) { add(a - 1, b, { filter: edited, keys: ["updated"], label: `Changed ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)}`, kind: "date" }); continue; }
+      if (edited) { add(a - 1, b, { filter: edited, keys: ["updated"], label: `Changed ${lowerLabel(d.label)}`, kind: "date" }); continue; }
       const due = a > 0 && toks[a - 1]!.seg === toks[a]!.seg && !toks[a - 1]!.used && DUE_WORDS.has(toks[a - 1]!.norm) ? duringOf(d) : null;
-      if (due) { add(a - 1, b, { filter: due, keys: ["during"], label: `${DUE_LABEL[toks[a - 1]!.norm] ?? "Ending"} ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)}`, kind: "date" }); continue; }
+      if (due) { add(a - 1, b, { filter: due, keys: ["during"], label: `${DUE_LABEL[toks[a - 1]!.norm] ?? "Ending"} ${lowerLabel(d.label)}`, kind: "date" }); continue; }
       add(a, b, { filter: d.insert, keys: d.insert.split(" ").map((x) => x.split(":")[0] as OperatorKey), label: d.label, kind: "date" });
     }
   }
@@ -1013,6 +1016,11 @@ function sourceUnderstood(slugs: string[]): Omit<Understood, "phrase" | "start" 
  * "Priya Shah"), for looking up a person or company the sentence names. The text itself
  * when nothing would be left.
  */
+/** A question or filler word ("anything", "what", "the"): nothing to match once a filter was read. */
+export function isFiller(w: string): boolean {
+  return FILLER.has(fold(w).replace(/[?.!,;:]+$/g, "").replace(/’/g, "'"));
+}
+
 export function withoutFiller(text: string): string {
   const kept = text.split(/\s+/).filter((w) => w && !FILLER.has(fold(w).replace(/[?.!,;:]+$/g, "").replace(/’/g, "'")));
   return kept.length ? kept.join(" ").replace(/[?.!]+$/, "") : text;
@@ -1071,4 +1079,9 @@ export function writeUnderstood(text: string, understood: Understood[], keys?: O
     out = `${out.slice(0, at[0])}${u.filter}${out.slice(at[1])}`;
   }
   return out.replace(/\s+/g, " ").trim();
+}
+
+/** "This week, ..." to "this week, ..." inside a longer label; a month name keeps its capital ("Closing December 2026"). */
+function lowerLabel(l: string): string {
+  return /^(January|February|March|April|May|June|July|August|September|October|November|December|Q[1-4]|\d)/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1);
 }

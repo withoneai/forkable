@@ -77,7 +77,8 @@ export async function runDemo(deps: DemoDeps, out: (line: string) => void): Prom
   let settings: SettingsData = { ...SAMPLE_SETTINGS };
   const ctx: EngineCtx = {
     db, oneConnect: null, capability: deps.capability, transport,
-    settingsFor: async () => settings, emit: () => {}, log: deps.log ?? (() => {}), now: () => new Date(),
+    // a frozen sample (tests pass `now`) is frozen everywhere: its dates and the clock its searches rank by
+    settingsFor: async () => settings, emit: () => {}, log: deps.log ?? (() => {}), now: () => (deps.now ? new Date(deps.now) : new Date()),
   };
   const expect = (world.expectDemo ?? {}) as { items?: number; bySource?: Record<string, number>; sources?: Record<string, Record<string, number>>; queries?: Record<string, number | { results?: number; top?: string[] }>; queryDetails?: Record<string, { top?: string[] }>; matches?: Record<string, number>; lanes?: Record<string, number>; access?: string; ask?: { citations?: number } };
   const qWant = (q: string): number | undefined => { const v = expect.queries?.[q]; return typeof v === "number" ? v : v?.results; };
@@ -212,9 +213,12 @@ export async function runDemo(deps: DemoDeps, out: (line: string) => void): Prom
   const rr = await jevRerank(ctx, DEMO_USER, { queryId: r1.queryId });
   if (!rr.reranked) fail(`Search "${q1}"`, `rerank did not run (${rr.reason ?? "unknown"})`);
   const pos = new Map(rr.order.map((id, i) => [id, i]));
-  const rrfTop = r1.results[0]?.id;
+  const before = r1.results.slice(0, 10).map((r) => r.id).join(",");
   r1.results.sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
-  if (rr.reranked && r1.results[0]?.id === rrfTop) fail(`Search "${q1}"`, "rerank did not change the order");
+  // rerank must reorder something in the first ten. Not necessarily the first row: since recency
+  // weighs by kind (audit D-22), a deal or contract that matches the words is first before rerank
+  // too, which is the right first row for someone typing "globex renewal" (expect-demo.json says so).
+  if (rr.reranked && r1.results.slice(0, 10).map((r) => r.id).join(",") === before) fail(`Search "${q1}"`, "rerank did not change the order");
   const want1 = qTop(q1)?.[0];
   if (want1 && !r1.results[0]?.title.includes(want1)) fail(`Search "${q1}"`, `expected "${want1}" first, got "${r1.results[0]?.title}"`);
   if (process.env.SEARCH_DEMO_DEBUG) {

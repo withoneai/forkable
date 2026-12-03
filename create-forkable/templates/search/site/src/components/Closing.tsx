@@ -6,7 +6,10 @@ import { REPO_URL, SOURCE_URL } from "../lib/links";
 
 const CHECKS = [
   "Sign in with One, already wired",
-  "Eleven sources built in, any other tool addable",
+  "Twelve sources built in, any other tool addable",
+  "One row per real thing across your tools, times in your zone",
+  "Connects to Claude Code, Codex, Cursor and Claude Desktop in one click",
+  "Runs on macOS and Linux",
   "Hybrid keyword and semantic search",
   "Open source, MIT licensed",
 ];

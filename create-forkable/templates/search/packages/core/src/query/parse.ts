@@ -3,8 +3,11 @@
 import type { ChipEdit, OpValue, OperatorKey, ParsedQuery, QueryClause } from "../api-types.js";
 import { resolveDateValue } from "./dates.js";
 
-export const OPERATOR_KEYS: OperatorKey[] = ["source", "account", "type", "is", "from", "to", "with", "about", "before", "after", "on", "updated", "during", "has", "status", "stage", "lane", "label", "container", "amount", "id"];
+export const OPERATOR_KEYS: OperatorKey[] = ["source", "account", "type", "is", "from", "to", "with", "about", "before", "after", "on", "updated", "during", "has", "status", "stage", "lane", "label", "container", "amount", "id", "sort"];
 const ALIASES: Record<string, OperatorKey> = { in: "source" };
+/** sort:newest and friends: the order of the page, never a filter (audit D-09). */
+export const SORT_VALUES = ["best", "newest", "oldest", "upcoming"];
+
 export const DATE_KEYS = new Set<OperatorKey>(["before", "after", "on", "updated", "during"]);
 export const IS_VALUES = ["unread", "vip", "needs-you", "waiting", "mine", "open", "upcoming", "past"];
 export const HAS_VALUES = ["attachment", "link", "joinurl", "transcript"];
@@ -64,7 +67,8 @@ function parseValue(key: OperatorKey, raw: string, now: Date, errs: (m: string) 
     if (DATE_KEYS.has(key)) {
       const d = resolveDateValue(val, now, tz);
       if (!d) errs(`${key}: "${val}" is not a date`);
-      return { t: "cmp", op, v: val, resolved: d ? (op === ">" || op === ">=" ? d.from : d.from) : undefined };
+      // "<=" a day takes the whole day and ">" starts after it: both compare against the day's end (D-19)
+      return { t: "cmp", op, v: val, resolved: d ? (op === ">" || op === "<=" ? d.to : d.from) : undefined };
     }
     const n = Number(val.replace(/[,_$]/g, ""));
     return { t: "cmp", op, v: Number.isFinite(n) ? n : val };
@@ -105,6 +109,7 @@ export function parseQuery(text: string, now: Date = new Date(), tz?: string | n
       if (key === "is") for (const v of values) if (v.t === "text" && !IS_VALUES.includes(v.v.toLowerCase())) errs(`is: unknown value "${v.v}"`);
       if (key === "type") for (const v of values) if (v.t === "text" && !TYPE_ALIASES[v.v.toLowerCase()]) errs(`type: unknown type "${v.v}"`);
       if (key === "has") for (const v of values) if (v.t === "text" && !HAS_VALUES.includes(v.v.toLowerCase())) errs(`has: unknown value "${v.v}"`);
+      if (key === "sort") for (const v of values) if (v.t === "text" && !SORT_VALUES.includes(v.v.toLowerCase())) errs(`sort: unknown order "${v.v}" (best, newest, oldest, upcoming)`);
       clauses.push({ kind: "op", key, values, negate, raw: tok.text });
       continue;
     }

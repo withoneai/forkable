@@ -15,6 +15,7 @@ export const KEYMAP: KeyGroup[] = [
     { id: "go-home", keys: "G H", label: "Home" },
     { id: "go-integrations", keys: "G I", label: "Sources" },
     { id: "go-access", keys: "G A", label: "Access" },
+    { id: "go-review", keys: "G R", label: "Review records Search is not sure about" },
     { id: "go-settings", keys: "G ,", label: "Settings" },
     { id: "go-people", keys: "G P", label: "People" },
     { id: "go-saved", keys: "G 1-9", label: "Saved search n" },

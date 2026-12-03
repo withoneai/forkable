@@ -35,12 +35,20 @@ export const priorityFor = (actor: LedgerActor): CallPriority => (BACKGROUND.has
 
 export interface PlanSetting { plan: OnePlan; rpm: number | null }
 
+/** How long a call a person waits on may wait for its turn before it gives up (E-11). */
+export const FOREGROUND_MAX_WAIT_MS = 10_000;
+
+/** Thrown to a call a person waits on when its turn would come after its deadline (One said slow down). */
+export class OneBudgetDeadline extends Error {
+  constructor(public until: Date) { super("One asked Search to slow down; this call would wait too long"); }
+}
+
 /** Thrown to background callers while the month's requests are used up. */
 export class OneQuotaHeld extends Error {
   constructor(public until: Date) { super("One plan's monthly requests are used up"); }
 }
 
-interface Waiter { priority: CallPriority; resolve: () => void; reject: (e: unknown) => void }
+interface Waiter { priority: CallPriority; resolve: () => void; reject: (e: unknown) => void; deadline?: unknown }
 
 export interface Clock { now(): number; setTimer(fn: () => void, ms: number): unknown; clearTimer(t: unknown): void }
 const realClock: Clock = {
@@ -93,6 +101,31 @@ export class Budget {
     this.last = now;
   }
 
+  // ---- kept across restarts (E-44): the limit One reported and a monthly hold ----
+  /** Set once the saved state was read (or there was none). */
+  restored = false;
+  /** The state last written, so an unchanged one is not written again. */
+  savedSig = "";
+
+  /** What a restart should remember. */
+  persisted(): { learnedRpm: number | null; learnedAt: Date | null; quotaUntil: Date | null; sig: string } {
+    const q = this.quotaUntil > this.clock.now() ? this.quotaUntil : 0;
+    return { learnedRpm: this.learned, learnedAt: this.learnedAt ? new Date(this.learnedAt) : null, quotaUntil: q ? new Date(q) : null, sig: `${this.learned}|${q}` };
+  }
+
+  /** Puts back what an earlier process learned; a hold that already ended is ignored. */
+  restore(s: { learnedRpm: number | null; learnedAt: Date | null; quotaUntil: Date | null }): void {
+    this.restored = true;
+    if (s.learnedRpm && s.learnedRpm > 0 && this.learned === null) {
+      const lim = s.learnedRpm;
+      this.resize(() => { this.learned = lim; });
+      this.learnedAt = s.learnedAt ? s.learnedAt.getTime() : null;
+    }
+    const q = s.quotaUntil ? s.quotaUntil.getTime() : 0;
+    if (q > this.clock.now() && q > this.quotaUntil) { this.quotaUntil = q; this.lastRefusal = { kind: "plan_limit", at: this.clock.now() }; }
+    this.savedSig = this.persisted().sig;
+  }
+
   setPlan(s: PlanSetting): void {
     this.resize(() => { this.setting = s; });
     this.settingAt = this.clock.now();
@@ -108,11 +141,28 @@ export class Budget {
     this.tokens = full ? this.capacity() : Math.min(this.tokens, this.capacity());
   }
 
-  acquire(priority: CallPriority): Promise<void> {
+  /**
+   * Waits for a turn. A call a person waits on never sits behind One's slow-down block for longer than
+   * `maxWaitMs` (default 10 s): it fails at once instead. With an explicit `maxWaitMs` (a search's query
+   * embed passes about 1.5 s) any wait past it fails, so the caller falls back instead of hanging (E-11).
+   */
+  acquire(priority: CallPriority, o: { maxWaitMs?: number } = {}): Promise<void> {
     const now = this.clock.now();
     if (priority === "background" && now < this.quotaUntil) return Promise.reject(new OneQuotaHeld(new Date(this.quotaUntil)));
+    const maxWait = priority === "now" ? o.maxWaitMs ?? FOREGROUND_MAX_WAIT_MS : null;
+    if (maxWait !== null && this.blockedUntil - now > maxWait) return Promise.reject(new OneBudgetDeadline(new Date(this.blockedUntil)));
     return new Promise<void>((resolve, reject) => {
-      this.waiters.push({ priority, resolve, reject });
+      const w: Waiter = { priority, resolve: () => { if (w.deadline !== undefined) this.clock.clearTimer(w.deadline); resolve(); }, reject };
+      // an explicit leash (a search's query embed) also bounds a plain wait for a token
+      if (maxWait !== null && o.maxWaitMs !== undefined) {
+        w.deadline = this.clock.setTimer(() => {
+          const i = this.waiters.indexOf(w);
+          if (i < 0) return;
+          this.waiters.splice(i, 1);
+          reject(new OneBudgetDeadline(new Date(Math.max(this.blockedUntil, this.clock.now()))));
+        }, maxWait);
+      }
+      this.waiters.push(w);
       this.pump();
     });
   }

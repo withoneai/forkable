@@ -84,6 +84,11 @@ if (a[0] === "mcp" && a[1] === "add") {
   d.mcpServers[name] = dash >= 0 ? { type: "stdio", command: tail[0], args: tail.slice(1), env: {} } : { type: "http", url: pos[1] };
   write(d); console.log("Added MCP server " + name); process.exit(0);
 }
+if (a[0] === "mcp" && a[1] === "get") {
+  const e = (read().mcpServers || {})[a[2]];
+  if (!e || process.env.FAKE_CLAUDE_BLIND === "1") { console.error("No MCP server named " + a[2]); process.exit(1); }
+  console.log([a[2] + ":", "  Scope: User config", "  Status: ✔ Connected", "  Type: " + (e.type || "stdio"), "  Command: " + (e.command || ""), "  Args: " + (e.args || []).join(" "), ""].join(String.fromCharCode(10))); process.exit(0);
+}
 if (a[0] === "mcp" && a[1] === "remove") {
   const d = read(); if (!d.mcpServers || !d.mcpServers[a[2]]) { console.error("No MCP server named " + a[2]); process.exit(1); }
   delete d.mcpServers[a[2]]; write(d); process.exit(0);
@@ -97,10 +102,19 @@ fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ bin: "codex", argv: pro
 const a = process.argv.slice(2);
 const read = () => { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } };
 if (a[0] === "mcp" && a[1] === "add") {
-  const name = a[2], url = a[a.indexOf("--url") + 1];
+  const name = a[2], dash = a.indexOf("--"), NL = String.fromCharCode(10);
   fs.mkdirSync(dir, { recursive: true });
-  const t = read(); fs.writeFileSync(file, (t && !t.endsWith("\\n") ? t + "\\n" : t) + "\\n[mcp_servers." + name + "]\\nurl = \\"" + url + "\\"\\n");
+  const body = dash >= 0 ? "command = " + JSON.stringify(a[dash + 1]) + NL + "args = " + JSON.stringify(a.slice(dash + 2)) : "url = " + JSON.stringify(a[a.indexOf("--url") + 1]);
+  const t = read(); fs.writeFileSync(file, (t && !t.endsWith(NL) ? t + NL : t) + NL + "[mcp_servers." + name + "]" + NL + body + NL);
   process.exit(0);
+}
+if (a[0] === "mcp" && a[1] === "get") {
+  const lines = read().split(String.fromCharCode(10)); const at = lines.findIndex((l) => l.trim() === "[mcp_servers." + a[2] + "]");
+  if (at < 0) { console.error("No MCP server named " + a[2] + " found."); process.exit(1); }
+  const rest = lines.slice(at + 1); const end = rest.findIndex((l) => l.startsWith("[")); const sec = end >= 0 ? rest.slice(0, end) : rest;
+  const val = (k) => { const l = sec.find((x) => x.startsWith(k + " = ")); return l ? JSON.parse(l.slice(k.length + 3)) : undefined; };
+  const transport = val("url") ? { type: "streamable_http", url: val("url") } : { type: "stdio", command: val("command"), args: val("args") || [] };
+  console.log(JSON.stringify({ name: a[2], enabled: true, transport })); process.exit(0);
 }
 if (a[0] === "mcp" && a[1] === "remove") {
   const lines = read().split("\\n"); const out = []; let skip = false;
@@ -120,6 +134,15 @@ const P = agentPaths();
 check("paths: every agent path sits inside SEARCH_AGENT_HOME", [P.claudeJson, P.claudeSkills, P.codexConfig, P.cursorConfig, P.desktopConfig].every((p) => p.startsWith(H)), P);
 check("paths: a CLAUDE_CONFIG_DIR outside the override is ignored", P.claudeConfigDir === join(H, ".claude"), P.claudeConfigDir);
 check("paths: a CODEX_HOME outside the override is ignored", P.codexHome === join(H, ".codex"), P.codexHome);
+{
+  // A-02: outside a temp agent home, an inherited CLAUDE_CONFIG_DIR / CODEX_HOME is never used; SEARCH_* says so explicitly
+  const real = agentPaths({ PATH: process.env.PATH, CLAUDE_CONFIG_DIR: "/tmp/some-session/claude", CODEX_HOME: "/tmp/some-session/codex" } as NodeJS.ProcessEnv);
+  check("A-02: an inherited CLAUDE_CONFIG_DIR is ignored: Claude Code's own ~/.claude.json", real.claudeConfigDir === null && real.claudeJson === join(userInfo().homedir, ".claude.json"), { dir: real.claudeConfigDir, json: real.claudeJson });
+  check("A-02: an inherited CODEX_HOME is ignored: ~/.codex/config.toml", real.codexHome === null && real.codexConfig === join(userInfo().homedir, ".codex", "config.toml"), real.codexConfig);
+  check("A-02: both are reported as ignored", real.ignored.map((x) => x.name).sort().join(",") === "CLAUDE_CONFIG_DIR,CODEX_HOME", real.ignored);
+  const explicit = agentPaths({ PATH: process.env.PATH, CLAUDE_CONFIG_DIR: "/tmp/x", SEARCH_CLAUDE_CONFIG_DIR: "/tmp/mine/claude", SEARCH_CODEX_HOME: "/tmp/mine/codex" } as NodeJS.ProcessEnv);
+  check("A-02: SEARCH_CLAUDE_CONFIG_DIR and SEARCH_CODEX_HOME move them on purpose", explicit.claudeJson === "/tmp/mine/claude/.claude.json" && explicit.codexConfig === "/tmp/mine/codex/config.toml", explicit);
+}
 {
   let threw = false;
   try { agentPaths({ ...process.env, SEARCH_AGENT_HOME: "" }); } catch { threw = true; }
@@ -160,6 +183,8 @@ try {
   r = await call("GET", "/agents");
   check("GET /agents: four agents, the MCP address and the sentence", r.status === 200 && r.json.agents.length === 4 && r.json.mcpUrl === MCP && r.json.setupSentence === `Set up Search for me with ${base}/start.md`, r.json);
   check("nothing installed: every agent is not found", r.json.agents.every((a: any) => a.state === "not_found" && !a.found), r.json.agents.map((a: any) => a.state));
+  r = await call("GET", "/agents/prompt");
+  check("A-01: no AI app installed: no prompt", r.status === 200 && r.json.show === false && r.json.reason === "no_app", r.json);
 
   writeFileSync(join(BIN, "claude"), fakeClaude); chmodSync(join(BIN, "claude"), 0o755);
   writeFileSync(join(BIN, "codex"), fakeCodex); chmodSync(join(BIN, "codex"), 0o755);
@@ -174,6 +199,8 @@ try {
 
   r = await call("GET", "/agents");
   check("fakes on PATH, apps and config folders: all four found, none connected", r.json.agents.every((a: any) => a.found && a.state === "not_connected"), r.json.agents.map((a: any) => [a.id, a.state, a.foundWhere]));
+  r = await call("GET", "/agents/prompt");
+  check("A-01: apps found, none connected: the prompt suggests the Claude app first", r.json.show === true && r.json.reason === "not_connected" && r.json.suggest === "claude-desktop" && /Connect it in one click/.test(r.json.text ?? ""), r.json);
 
   // ---------- the guards ----------
   {
@@ -215,24 +242,52 @@ try {
   check("the usage skill is in Claude Code's skills folder", existsSync(skill) && /^---\nname: search\n/.test(readFileSync(skill, "utf8")) && r.json.agent.skillInstalled === true);
   r = await call("POST", "/agents/claude-code/connect");
   const tok2 = JSON.parse(readFileSync(tokFile, "utf8"));
-  check("connect again: nothing changes, claude is not run again, the sign-in is kept", r.status === 200 && r.json.changed === false && calls().filter((c) => c.bin === "claude").length === 1 && tok2.refreshToken === tok.refreshToken, { changed: r.json.changed });
+  check("connect again: nothing changes, claude is not run again, the sign-in is kept", r.status === 200 && r.json.changed === false && calls().filter((c) => c.bin === "claude" && c.argv[1] !== "get").length === 1 && tok2.refreshToken === tok.refreshToken, { changed: r.json.changed });
+  // ---------- A-02: Connected only when the agent itself lists Search ----------
+  check("A-02: connect asked Claude Code itself (`claude mcp get search`)", calls().some((c) => c.bin === "claude" && c.argv.join(" ") === "mcp get search"), calls().map((c) => c.argv.join(" ")));
+  check("A-02: the card says what Claude Code answered", r.json.agent.seenByAgent === true && /Claude Code lists search/.test(r.json.agent.checkDetail ?? ""), r.json.agent);
+  process.env.FAKE_CLAUDE_BLIND = "1";
+  r = await call("POST", "/agents/claude-code/check");
+  check("A-02: when Claude Code does not list it, Check says so and the card is not Connected", r.status === 200 && r.json.check.seen === false && r.json.agent.state === "added" && /does not list Search/.test(r.json.agent.note ?? ""), r.json);
+  r = await call("GET", "/agents/prompt");
+  check("A-01: prompt leads to finish the step left", r.status === 200 && r.json.show === true && r.json.reason === "one_step_left" && r.json.suggest === "claude-code", r.json);
+  delete process.env.FAKE_CLAUDE_BLIND;
+  r = await call("POST", "/agents/claude-code/check");
+  check("A-02: Check again after it sees it: Connected", r.json.check.seen === true && r.json.agent.state === "connected", r.json);
+  r = await call("GET", "/agents/prompt");
+  check("A-01: with an app connected the prompt hides", r.json.show === false && r.json.connected.includes("claude-code"), r.json);
+  {
+    // A-26: the Search folder moved, so the entry's launcher is gone: the card says so and Connect repairs it
+    const cj = jsonOf(P.claudeJson);
+    const keep = cj.mcpServers.search.command;
+    cj.mcpServers.search.command = "/tmp/search-moved-away/cli/bin/search-mcp";
+    writeFileSync(P.claudeJson, JSON.stringify(cj, null, 2));
+    r = await call("GET", "/agents");
+    const moved = row(r, "claude-code");
+    check("A-26: a launcher that is not there any more: not Connected, says the folder moved, Connect again", moved.state === "added" && moved.needsConnect === true && /folder moved/.test(moved.note ?? ""), moved);
+    r = await call("POST", "/agents/claude-code/connect");
+    check("A-26: Connect points it back at this folder", r.status === 200 && jsonOf(P.claudeJson).mcpServers.search.command === keep && r.json.agent.state === "connected", { cmd: jsonOf(P.claudeJson).mcpServers.search.command, st: r.json.agent?.state });
+  }
+  r = await call("POST", "/agents/claude-code/check", undefined, { origin: "http://localhost:5999" });
+  check("check is a write: another localhost port is refused", r.status === 403, r.json);
   r = await call("GET", "/agents");
   check("Signed-in apps lists Search for Claude Code", (await call("GET", "/oauth-clients")).json.some((c: any) => c.name === "Search for Claude Code" && c.activeTokens === 1));
 
   // ---------- Codex (HTTP, its own sign-in) ----------
   r = await call("POST", "/agents/codex/connect");
   const cadd = calls().filter((c) => c.bin === "codex" && c.argv[1] === "add");
-  check("connect codex: `codex mcp add search --url <mcp>` with CODEX_HOME in the temp home", r.status === 200 && cadd.length === 1 && cadd[0]!.argv.join(" ") === `mcp add search --url ${MCP}` && cadd[0]!.dir === join(H, ".codex"), { status: r.status, cadd, json: r.json });
+  check("A-25: connect codex runs the bridge: `codex mcp add search -- <launcher> --as codex ...` with CODEX_HOME in the temp home", r.status === 200 && cadd.length === 1 && cadd[0]!.argv.join(" ") === ["mcp", "add", "search", "--", LAUNCHER, "--server", base, "--as", "codex", "--home", searchHome].join(" ") && cadd[0]!.dir === join(H, ".codex"), { status: r.status, cadd, json: r.json });
   check("codex config keeps its other settings", readFileSync(P.codexConfig, "utf8").startsWith(codexOriginal.trimEnd()), readFileSync(P.codexConfig, "utf8"));
-  check("codex: added, one step left (codex mcp login search)", r.json.agent.state === "added" && /codex mcp login search/.test(r.json.agent.nextStep), r.json.agent);
+  check("A-25: codex is Connected at once, no browser step, and Codex itself lists the bridge", r.json.agent.state === "connected" && r.json.agent.seenByAgent === true && existsSync(join(searchHome, "agents", "codex-token.json")) && !readFileSync(P.codexConfig, "utf8").includes(JSON.parse(readFileSync(join(searchHome, "agents", "codex-token.json"), "utf8")).accessToken), r.json.agent);
   check("a backup of the codex config was kept", backups("codex").length === 1, backups("codex"));
   r = await call("POST", "/agents/codex/connect");
-  check("codex again: unchanged, not run again", r.json.changed === false && calls().filter((c) => c.bin === "codex").length === 1);
+  check("codex again: unchanged, not run again", r.json.changed === false && calls().filter((c) => c.bin === "codex" && c.argv[1] !== "get").length === 1);
 
   // ---------- Cursor: one click, signed in ----------
   r = await call("POST", "/agents/cursor/connect");
   const cursorNow = jsonOf(P.cursorConfig);
   check("connect cursor: the bridge entry merged, the rest of the file kept", r.status === 200 && r.json.changed && cursorNow.theme === "dark" && cursorNow.mcpServers.other.url === "https://example.com/mcp" && cursorNow.mcpServers.search.command === LAUNCHER && cursorNow.mcpServers.search.args.join(" ") === ["--server", base, "--as", "cursor", "--home", searchHome].join(" "), cursorNow);
+  check("cursor: the entry was read back and started the way Cursor starts it (bare PATH, tools listed)", r.json.agent.seenByAgent === true && /starts with a desktop app's PATH \(9 tools\)/.test(r.json.agent.checkDetail ?? ""), r.json.agent.checkDetail);
   check("cursor: Connected at once with how to start", r.json.agent.state === "connected" && /Cursor picks it up/.test(r.json.agent.nextStep ?? "") && /in Cursor open Settings, then MCP/.test(r.json.agent.nextStep ?? ""), r.json.agent);
   check("cursor: file mode kept (0640)", (statSync(P.cursorConfig).mode & 0o777) === 0o640, (statSync(P.cursorConfig).mode & 0o777).toString(8));
   check("cursor: a backup holds the original", backups("cursor").length === 1 && JSON.parse(readFileSync(join(searchHome, "backups", "agents", backups("cursor")[0]!), "utf8")).theme === "dark", backups("cursor"));
@@ -246,6 +301,7 @@ try {
   const entry = desk.mcpServers?.search;
   check("connect claude-desktop: creates the config with the launcher (no node path)", r.status === 200 && entry?.command === LAUNCHER && !JSON.stringify(entry).includes(process.execPath) && existsSync(LAUNCHER), entry);
   check("claude-desktop: no token in the config", !JSON.stringify(desk).match(/sat_|srt_|Bearer|token/i), desk);
+  check("claude-desktop: read back and started the way Claude's app starts it", r.json.agent.seenByAgent === true && /desktop app's PATH/.test(r.json.agent.checkDetail ?? ""), r.json.agent.checkDetail);
   check("claude-desktop: Connected, ready after a restart", r.json.agent.state === "connected" && /Quit Claude and open it again/.test(r.json.agent.nextStep), r.json.agent);
 
   // ---------- an agent's sign-in belongs to the account that pressed Connect ----------
@@ -421,12 +477,11 @@ try {
       check("real claude: after remove, `mcp list` has no search", r.status === 200 && !/^search:/m.test(after), after);
     } else console.log("skip real claude: not installed");
     if (realCodex) {
-      // An address with nothing behind it: Codex adds the entry and has no OAuth to start, so no browser.
-      const dead = `http://localhost:${PORT + 1}`;
-      const ctx = { searchHome, base: dead, root: ROOT, waitForLogin: true };
+      // the bridge entry: Codex starts no sign-in of its own, so no browser
+      const ctx = { searchHome, base, root: ROOT, waitForLogin: true };
       const c1 = await agents.connectAgent("codex", ctx);
-      const list = JSON.parse(await sh(realCodex, ["mcp", "list", "--json"], env)) as { name: string; transport: { url?: string } }[];
-      check("real codex: `codex mcp add` worked; its own `mcp list --json` has search at the address", c1.agent.added && list.some((s) => s.name === "search" && s.transport.url === `${dead}/mcp`), list);
+      const list = JSON.parse(await sh(realCodex, ["mcp", "list", "--json"], env)) as { name: string; transport: { type?: string; command?: string; args?: string[] } }[];
+      check("real codex: `codex mcp add` worked; its own `mcp list --json` has search as the bridge", c1.agent.added && list.some((s) => s.name === "search" && s.transport.command === LAUNCHER && (s.transport.args ?? []).includes("codex")), list);
       await agents.disconnectAgent("codex", ctx);
       const after = JSON.parse(await sh(realCodex, ["mcp", "list", "--json"], env)) as { name: string }[];
       check("real codex: after remove, no search", !after.some((s) => s.name === "search"), after);

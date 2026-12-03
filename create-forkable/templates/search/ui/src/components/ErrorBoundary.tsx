@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { ErrorDetails } from "./ui/EmptyState";
 
 /**
  * Catches a render error so one bad row shows a message with Reload
@@ -19,8 +20,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (!this.state.error) return this.props.children;
     return (
       <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
-        <p className="text-15 font-semibold">Something on this page failed to load.</p>
-        <p className="max-w-md text-13 text-muted-foreground">{this.state.error.message}</p>
+        <p className="text-15 font-semibold">Something on this page went wrong.</p>
+        <p className="max-w-md text-13 text-muted-foreground">Reload the page. If it happens again, restart Search with pnpm dev.</p>
+        <ErrorDetails technical={this.state.error.message} />
         <button
           type="button"
           onClick={() => window.location.reload()}

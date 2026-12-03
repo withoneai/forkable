@@ -3,7 +3,8 @@
 
 import type { Context, MiddlewareHandler } from "hono";
 import { generateCookie, getCookie, setCookie } from "hono/cookie";
-import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import { dbSchema, newId, type Db } from "@search/core";
 import type { AppEnv, UserRow } from "./deps.js";
 import { notSignedIn } from "./errors.js";
@@ -44,12 +45,24 @@ export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/**
+ * E-55: the sessions table keeps a hash of the cookie, never the cookie, so a copy of
+ * the database cannot ride a browser session. "h:" marks a hashed row.
+ */
+export const sidKey = (sid: string) => `h:${createHash("sha256").update(sid).digest("hex")}`;
+
+/** Hashes rows an older Search stored in the clear (boot; a quick update on a small table, safe to run again). */
+export async function hashStoredSessions(db: Db): Promise<number> {
+  const r = await db.execute(sql`update sessions set sid = 'h:' || encode(sha256(convert_to(sid, 'UTF8')), 'hex') where sid not like 'h:%'`);
+  return r.rowCount ?? 0;
+}
+
 function randomSid(): string {
   return `sid_${newId("usr").slice(4)}${newId("usr").slice(4)}`;
 }
 
 export async function userForSid(db: Db, sid: string): Promise<UserRow | null> {
-  const [row] = await db.select({ user: users }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(eq(sessions.sid, sid)).limit(1);
+  const [row] = await db.select({ user: users }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(eq(sessions.sid, sidKey(sid))).limit(1);
   return row?.user ?? null;
 }
 
@@ -59,7 +72,7 @@ export async function ensureUserForSid(db: Db, sid: string): Promise<UserRow> {
   if (existing) return existing;
   const id = newId("usr");
   const [user] = await db.insert(users).values({ id }).returning();
-  await db.insert(sessions).values({ sid, userId: id }).onConflictDoUpdate({ target: sessions.sid, set: { userId: id, lastSeenAt: new Date() } });
+  await db.insert(sessions).values({ sid: sidKey(sid), userId: id }).onConflictDoUpdate({ target: sessions.sid, set: { userId: id, lastSeenAt: new Date() } });
   return (await userForSid(db, sid)) ?? user!;
 }
 
@@ -71,7 +84,7 @@ export async function ensureUserForSid(db: Db, sid: string): Promise<UserRow> {
  * (connect.ts), see agent-signins.ts.
  */
 export async function bindSid(db: Db, sid: string, userId: string): Promise<void> {
-  await db.insert(sessions).values({ sid, userId }).onConflictDoUpdate({ target: sessions.sid, set: { userId, lastSeenAt: new Date() } });
+  await db.insert(sessions).values({ sid: sidKey(sid), userId }).onConflictDoUpdate({ target: sessions.sid, set: { userId, lastSeenAt: new Date() } });
 }
 
 export async function currentUser(c: Context<AppEnv>): Promise<UserRow | null> {

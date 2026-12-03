@@ -3,13 +3,17 @@
 // our pgvector loaded from <home>/pg-ext through two -c flags. Then migrations and the
 // capability check (hybrid or keyword-only).
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
+import { totalmem } from "node:os";
 import net from "node:net";
 import { dirname, relative, resolve } from "node:path";
 import { sql } from "drizzle-orm";
+import pg from "pg";
 import { postgresFlags, resolvePgvector } from "@search/pgvector";
 import type { Capability } from "../contract.js";
+import { retireEmbeddingCache } from "../embed/retire.js";
 import { createDb, detectCapability, ensureDatabase, ensureVectorSchema, runMigrations, vectorSchemaOf, type Db } from "./client.js";
 
 type EmbeddedPostgresInstance = { initialise(): Promise<void>; start(): Promise<void>; stop(): Promise<void> };
@@ -43,23 +47,101 @@ export interface BootedDatabase {
   stop(): Promise<void>;
 }
 
+// E-53: the embedded Postgres keeps a fixed user and password, so it listens on 127.0.0.1
+// only (never ::1 or the network) and its folder is the person's alone (0700, E-54). Another
+// program run by the same person on this computer can still reach it: that is the line.
 const PG_USER = "search";
 const PG_PASSWORD = "search";
+
+/** A folder only its owner can open (E-54): made 0700, and tightened if it already exists. */
+export function ensurePrivateDir(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { chmodSync(dir, 0o700); } catch { /* not ours to change (a shared folder): leave it */ }
+}
 
 function pidRunning(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
-/** postmaster.pid: line 1 pid, line 4 port. */
-function liveEmbedded(dataDir: string): { pid: number; port: number } | null {
+/**
+ * Is `pid` our Postgres for this data dir? After a crash and a reboot the old pid can belong to any
+ * program, so a live pid alone proves nothing (E-13, D9). True or false from `ps`; null when `ps`
+ * cannot tell (Windows), then the caller asks the server itself.
+ */
+export function pidIsOurPostgres(pid: number, dataDir: string): boolean | null {
+  let cmd: string;
+  try { cmd = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch (e) { return (e as { status?: number }).status === 1 ? false : null; }
+  if (!cmd || !/postgres/.test(cmd)) return false;
+  const dirs = new Set([dataDir, resolve(dataDir)]);
+  try { dirs.add(realpathSync(dataDir)); } catch { /* gone */ }
+  return [...dirs].some((d) => cmd.includes(d));
+}
+
+/** postmaster.pid: line 1 pid, line 4 port. A file whose pid is not our Postgres is stale and removed, never signalled. */
+export function liveEmbedded(dataDir: string, log: (line: string) => void = () => {}): { pid: number; port: number; verified: boolean } | null {
   const pidFile = resolve(dataDir, "postmaster.pid");
   if (!existsSync(pidFile)) return null;
   const lines = readFileSync(pidFile, "utf8").split("\n").map((l) => l.trim());
   const pid = Number(lines[0]);
   const port = Number(lines[3]);
-  if (Number.isInteger(pid) && pid > 0 && pidRunning(pid)) return { pid, port: Number.isInteger(port) && port > 0 ? port : 0 };
+  if (Number.isInteger(pid) && pid > 0 && pidRunning(pid)) {
+    const ours = pidIsOurPostgres(pid, dataDir);
+    if (ours !== false) return { pid, port: Number.isInteger(port) && port > 0 ? port : 0, verified: ours === true };
+    log(`The embedded Postgres lock file names pid ${pid}, which is now another program. Leaving that program alone and starting fresh.`);
+  }
   rmSync(pidFile, { force: true });
   return null;
+}
+
+/** The Postgres major this install ships (embedded-postgres "18.4.0-beta.17" is Postgres 18.4). */
+export function bundledPgMajor(): number | null {
+  try {
+    const req = createRequire(import.meta.url);
+    // its exports hide package.json: walk up from the entry
+    let dir = dirname(req.resolve("embedded-postgres"));
+    while (!existsSync(resolve(dir, "package.json")) && dirname(dir) !== dir) dir = dirname(dir);
+    const pkg = JSON.parse(readFileSync(resolve(dir, "package.json"), "utf8")) as { name?: string; version?: string };
+    if (pkg.name !== "embedded-postgres") return null;
+    const m = /^(\d+)\./.exec(pkg.version ?? "");
+    return m ? Number(m[1]) : null;
+  } catch { return null; }
+}
+
+/** The major a data folder was made by (its PG_VERSION file), or null for a new folder. */
+export function dataDirPgMajor(dataDir: string): number | null {
+  try { const v = Number(readFileSync(resolve(dataDir, "PG_VERSION"), "utf8").trim().split(".")[0]); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
+}
+
+/** A plain error about the embedded Postgres, with what to do and its last log lines. */
+export class PostgresStartError extends Error {
+  constructor(public readonly what: string, public readonly logTail: string[] = []) {
+    super(logTail.length ? `${what}\n\nThe last lines Postgres wrote:\n${logTail.map((l) => `  ${l}`).join("\n")}` : what);
+    this.name = "PostgresStartError";
+  }
+}
+
+/** Settings for the embedded Postgres scaled to this computer's memory (E-22). Only for the instance Search starts. */
+export function tunedFlags(ramBytes = totalmem()): string[] {
+  const mb = Math.floor(ramBytes / 1024 / 1024);
+  const shared = Math.max(128, Math.min(1024, Math.floor(mb / 8)));
+  const maint = mb >= 8192 ? 1024 : 512;
+  return ["-c", `shared_buffers=${shared}MB`, "-c", "work_mem=32MB", "-c", `maintenance_work_mem=${maint}MB`, "-c", `effective_cache_size=${Math.max(512, Math.floor(mb / 2))}MB`];
+}
+
+/** Words for what the Postgres log says, when we know the cause. */
+function explainStartFailure(lines: string[], dataDir: string, port: number): string {
+  const all = lines.join("\n");
+  if (/lock file .* already exists|another server might be running/i.test(all)) {
+    return `Another Postgres is already using ${dataDir}. Is a second copy of Search running on this folder? Stop it (or restart the computer), then start Search again.`;
+  }
+  if (/database files are incompatible with server|was initialized by PG_VERSION/i.test(all)) {
+    return `The data folder ${dataDir} was made by a different Postgres version than this Search ships. See "Your data" in the README to export it or move it aside.`;
+  }
+  if (/could not bind|Address already in use/i.test(all)) return `Port ${port} is taken by another program. Set SEARCH_PG_PORT to a free port, or stop that program.`;
+  if (/No space left on device/i.test(all)) return `The disk is full. Free some space, then start Search again.`;
+  if (/Permission denied/i.test(all)) return `Search cannot write to ${dataDir}. Check that the folder belongs to you.`;
+  return `The embedded Postgres in ${dataDir} did not start.`;
 }
 
 function portFree(port: number, host = "127.0.0.1"): Promise<boolean> {
@@ -122,6 +204,7 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
         db = createDb(o.databaseUrl, { schema: o.schema, extraSearchPath: [vs] });
       }
       await ensureVectorSchema(db, capability);
+      await retireEmbeddingCache(db, { log });
     }
     return {
       db, url: o.databaseUrl, kind: "external", dataDir: null, port: null, capability, extDir: null,
@@ -131,15 +214,30 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
   }
 
   const extDir = o.forceKeyword ? null : resolvePgvector(o.home, log);
-  const flags = postgresFlags(extDir);
+  const flags = [...postgresFlags(extDir), "-c", "listen_addresses=127.0.0.1"];
+  ensurePrivateDir(o.home);
   const dataDir = resolve(o.home, "db");
-  mkdirSync(dataDir, { recursive: true });
+  ensurePrivateDir(dataDir);
   const initialised = existsSync(resolve(dataDir, "PG_VERSION"));
   const basePort = o.pgPort ?? 55441;
 
+  // a data folder from another Postgres major cannot open with this one: say so before Postgres does (E-12, E-14)
+  const want = bundledPgMajor();
+  const have = initialised ? dataDirPgMajor(dataDir) : null;
+  if (want && have && want !== have) {
+    throw new PostgresStartError(
+      `The data folder ${dataDir} was made by Postgres ${have}, and this Search ships Postgres ${want}. It cannot open that folder.\n` +
+      `Two ways forward:\n` +
+      `  1. Keep it: start the Search version that made it, run "search export" (your sources, settings and people), then come back and import.\n` +
+      `  2. Start over: move the folder aside (mv "${dataDir}" "${dataDir}-pg${have}") and start Search again. It reads everything again from your connected tools.\n` +
+      `See "Your data" in the README.`);
+  }
+
   let port = basePort;
   let instance: EmbeddedPostgresInstance | null = null;
-  let live = liveEmbedded(dataDir);
+  // a Postgres a crashed Search left running, ours by its data folder: this process stops it on a clean exit (E-46)
+  let adoptedPid: number | null = null;
+  let live = liveEmbedded(dataDir, log);
   if (live && extDir) {
     // A reused server must have been started with our flags, else vector cannot load.
     const probe = createDb(`postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${live.port}/postgres`, 1);
@@ -149,7 +247,14 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
       ok = String((r.rows[0] as Record<string, string>).dynamic_library_path ?? "").includes(extDir);
     } catch { /* not ours or not reachable */ }
     await probe.$client.end().catch(() => {});
+    if (!ok && !live.verified) {
+      // ps could not tell, and the server did not answer as ours: never signal a process we cannot vouch for
+      log(`The embedded Postgres lock file names pid ${live.pid}, which does not answer as Search's Postgres. Leaving it alone.`);
+      throw new PostgresStartError(`The data folder ${dataDir} is locked by process ${live.pid}, and Search cannot tell whether it is its own Postgres. Stop that process if it is an old Search, or delete ${resolve(dataDir, "postmaster.pid")} if it is not, then start Search again.`);
+    }
+    if (ok || live.verified) adoptedPid = live.pid;
     if (!ok) {
+      adoptedPid = null;
       log(`Restarting the embedded Postgres (pid ${live.pid}) so it loads pgvector`);
       try { process.kill(live.pid, "SIGINT"); } catch { /* gone */ }
       await waitGone(live.pid, 15000);
@@ -157,24 +262,48 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
     }
   }
   if (live) {
+    if (!extDir && live.verified) adoptedPid = live.pid;
     port = live.port || port;
     log(`Reusing the embedded Postgres already running (pid ${live.pid}, port ${port})`);
   } else {
     port = await detectFreePort(basePort);
+    instance = await startEmbedded();
+  }
+
+  async function startEmbedded(attempt = 0): Promise<EmbeddedPostgresInstance> {
     hydrateEmbeddedSymlinks(log);
     const EmbeddedPostgres = ((await import("embedded-postgres")) as { default: EmbeddedPostgresCtor }).default;
+    // the last lines Postgres wrote, printed when it will not start (E-12: it used to say only "undefined")
+    const tail: string[] = [];
+    const keep = (m: unknown) => { for (const l of String(m ?? "").split("\n")) { const t = l.trim(); if (t) { tail.push(t); if (tail.length > 40) tail.shift(); } } };
     instance = new EmbeddedPostgres({
       databaseDir: dataDir, user: PG_USER, password: PG_PASSWORD, port, persistent: true,
       initdbFlags: ["--encoding=UTF8", "--locale=C"],
-      postgresFlags: flags,
-      onLog: () => {},
-      onError: (m) => { const t = String(m); if (/FATAL|PANIC/.test(t)) log(`embedded postgres: ${t.trim()}`); },
+      postgresFlags: [...flags, ...(process.env.SEARCH_PG_TUNE === "0" ? [] : tunedFlags())],
+      onLog: keep,
+      onError: (m) => { keep(m); const t = String(m); if (/FATAL|PANIC/.test(t)) log(`embedded postgres: ${t.trim()}`); },
     });
-    if (!initialised) {
-      log(`Initialising the embedded Postgres in ${dataDir}`);
-      await instance.initialise();
+    const pg = instance;
+    try {
+      if (!initialised && attempt === 0) {
+        log(`Initialising the embedded Postgres in ${dataDir}`);
+        await pg.initialise();
+      }
+      await pg.start();
+      return pg;
+    } catch (err) {
+      if (err instanceof Error && err.message) keep(err.message);
+      const last = tail.slice(-20);
+      // another process took the free port between the check and the start: take the next one
+      if (attempt < 3 && /could not bind|Address already in use|could not create any TCP\/IP sockets/i.test(last.join("\n"))) {
+        await pg.stop().catch(() => {});
+        rmSync(resolve(dataDir, "postmaster.pid"), { force: true });
+        port = await detectFreePort(port + 1);
+        log(`Port taken while starting; trying ${port}`);
+        return startEmbedded(attempt + 1);
+      }
+      throw new PostgresStartError(explainStartFailure(last, dataDir, port), last);
     }
-    await instance.start();
   }
 
   await ensureDatabase(`postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${port}/postgres`, dbName);
@@ -183,15 +312,57 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
   await runMigrations(db, { schema: o.schema });
   const capability = await detectCapability(db, { embedded: true, extDir, force: o.forceKeyword ? "keyword" : undefined });
   await ensureVectorSchema(db, capability);
+  if (capability.mode === "hybrid") await retireEmbeddingCache(db, { log });
+  const presence = await holdPresence(url);
+  if (adoptedPid) log(`Search will stop that Postgres (pid ${adoptedPid}) when it shuts down`);
 
   return {
     db, url, kind: "embedded", dataDir, port, capability, extDir, serverVersion: await serverVersion(db),
     startedEmbedded: instance !== null,
     async stop() {
       await db.$client.end().catch(() => {});
-      if (instance) await instance.stop().catch((err) => log(`Could not stop the embedded Postgres: ${String(err)}`));
+      await presence?.end().catch(() => {});
+      if (!instance && !adoptedPid) return;
+      // E-45/E-46: another Search on this data still holds its presence lock: leave Postgres running for it
+      if (await otherSearchLive(url)) { log("Another Search process still uses the embedded Postgres; leaving it running."); return; }
+      if (instance) { await instance.stop().catch((err) => log(`Could not stop the embedded Postgres: ${String(err)}`)); return; }
+      const still = liveEmbedded(dataDir);
+      if (!still || still.pid !== adoptedPid) return;
+      try { process.kill(still.pid, "SIGINT"); } catch { return; }
+      await waitGone(still.pid, 15000);
     },
   };
+}
+
+const PRESENCE_KEY = "search_server_presence";
+
+/** Each Search process on an embedded Postgres holds a shared lock for its lifetime, so a stop can tell whether another is still live. */
+async function holdPresence(url: string): Promise<pg.Client | null> {
+  const c = new pg.Client({ connectionString: url });
+  c.on("error", () => { /* Postgres stopped under us */ });
+  try {
+    await c.connect();
+    await c.query("select pg_advisory_lock_shared(hashtext($1))", [PRESENCE_KEY]);
+    return c;
+  } catch {
+    await c.end().catch(() => {});
+    return null;
+  }
+}
+
+/** True when another process still holds the presence lock (this one has let its own go). */
+export async function otherSearchLive(url: string): Promise<boolean> {
+  const c = new pg.Client({ connectionString: url });
+  c.on("error", () => {});
+  try {
+    await c.connect();
+    const r = await c.query("select pg_try_advisory_lock(hashtext($1)) as ok", [PRESENCE_KEY]);
+    return !r.rows[0]?.ok;
+  } catch {
+    return false;
+  } finally {
+    await c.end().catch(() => {});
+  }
 }
 
 /** The connection string with its password hidden. */

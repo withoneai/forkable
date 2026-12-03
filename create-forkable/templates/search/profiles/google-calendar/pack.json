@@ -96,7 +96,9 @@
         "initial": "{{ settings.backfill }}"
       },
       "deletes": {
-        "when": "item.status == 'cancelled'"
+        "when": "item.status == 'cancelled'",
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": {

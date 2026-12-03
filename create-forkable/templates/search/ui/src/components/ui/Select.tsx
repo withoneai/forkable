@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search as SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,10 @@ export function Select({
   const listRef = useRef<HTMLDivElement>(null);
   const typeBuf = useRef("");
   const typeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // ids for assistive tech: the field or list names the highlighted option (aria-activedescendant)
+  const uid = useId();
+  const listId = `${uid}-list`;
+  const optId = (i: number) => `${uid}-opt-${i}`;
 
   const withSearch = searchable ?? options.length > 8;
   const selected = options.find((o) => o.value === value);
@@ -59,6 +63,7 @@ export function Select({
     return options.filter((o) => optionText(o).includes(q));
   }, [options, query, withSearch]);
   const enabled = filtered.filter((o) => !o.disabled);
+  const active = open && enabled[hi] ? optId(filtered.indexOf(enabled[hi]!)) : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -141,6 +146,7 @@ export function Select({
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
         aria-label={label}
         onClick={() => setOpen((v) => !v)}
         onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) { setOpen(true); e.preventDefault(); } }}
@@ -162,6 +168,12 @@ export function Select({
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setHi(0); }}
                 onKeyDown={onKeyDown}
+                role="combobox"
+                aria-label={`Find in ${label}`}
+                aria-expanded
+                aria-autocomplete="list"
+                aria-controls={listId}
+                aria-activedescendant={active}
                 placeholder={searchPlaceholder}
                 className="h-8 w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
               />
@@ -170,6 +182,9 @@ export function Select({
           <div
             ref={listRef}
             role="listbox"
+            id={listId}
+            aria-label={label}
+            aria-activedescendant={withSearch ? undefined : active}
             tabIndex={withSearch ? -1 : 0}
             onKeyDown={withSearch ? undefined : onKeyDown}
             className="max-h-64 overflow-y-auto p-1 outline-none"
@@ -181,7 +196,9 @@ export function Select({
               return (
                 <button
                   key={o.value}
+                  id={optId(filtered.indexOf(o))}
                   type="button"
+                  tabIndex={-1}
                   role="option"
                   aria-selected={isSel}
                   data-idx={idx}

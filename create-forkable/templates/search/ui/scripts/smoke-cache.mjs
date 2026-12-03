@@ -3,8 +3,11 @@
 // ⇧R skip every cache; the quiet check offers new results behind a pill; sign-out clears it.
 // Usage: SHOOT_URL=http://localhost:5695 node ui/scripts/smoke-cache.mjs [shotsDir]
 import { chromium } from "playwright";
+import { watchRealHome } from "../../packages/core/src/real-home-guard.mjs";
+// fails the run loudly if it touched the real ~/.search; sets SEARCH_SMOKE=1 for every child
+watchRealHome("smoke-cache.mjs");
 
-const base = process.env.SHOOT_URL ?? "http://localhost:5695";
+const base = process.env.SMOKE_URL ?? process.env.SHOOT_URL ?? "http://localhost:5695";
 if (/:(5680|52289)(\/|$)/.test(base)) { console.error("refusing the owner's running copy"); process.exit(2); }
 const shots = process.argv[2] ?? null;
 const Q = "where are we with globex";

@@ -33,10 +33,14 @@ Cohere or Mistral through One), or the local sample embedder.
 - TypeSafe for Jev.
 
 **What it may never do:**
-- Write to any platform. Every profile action is `access: "read"`. A call
-  to anything else comes back declined (403) and the provider is never
-  called.
-- Read outside the grant, or call an action the manifest does not list.
+- Write to any platform. Profiles name list and get actions only (every
+  built-in action is `access: "read"` in the manifest). The Connect app asks for everything,
+  so a person's grant may allow writes: reading only is Search's rule, not
+  One's. One declines (403) only what the person left out of their access,
+  and then the provider is never called.
+- Read outside the grant. A built-in pack names only actions in
+  `connect.manifest.json`; a source a person makes in the app may name any
+  read action of a tool they connected.
 - Store a secret, a token or a connection key. Profiles name action ids
   only; the connection is bound from the user's grant at run time.
 - Index one user's tools into another user's index.

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, Lock, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, ExternalLink, Lock, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import type { ConnectSetupResponse } from "@/contract/api-types";
 import { api, ApiError, type FieldName } from "@/lib/api";
 import { keys } from "@/lib/queries";
@@ -16,7 +16,8 @@ import { Button, Spinner } from "@/components/ui/Button";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { LoadError } from "@/components/ui/EmptyState";
+import { ErrorDetails, LoadError } from "@/components/ui/EmptyState";
+import { errorToast, looksRaw } from "@/lib/errors";
 
 const DASHBOARD = "https://app.withone.ai/connect";
 
@@ -79,7 +80,7 @@ export function ConnectSetup() {
     } catch (e) {
       const fields = e instanceof ApiError ? (e.data as { fields?: Record<string, string> } | null)?.fields : undefined;
       if (fields) setErrors(fields);
-      else toast({ title: "Did not save", detail: (e as Error).message, tone: "destructive" });
+      else errorToast("Did not save", e);
     } finally {
       setSaving(false);
     }
@@ -88,47 +89,58 @@ export function ConnectSetup() {
   const remove = async (name: FieldName) => {
     setRemoving(name);
     try { await apply(await api.removeConnectSetup(name)); }
-    catch (e) { toast({ title: "Could not remove it", detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast("Could not remove it", e); }
     finally { setRemoving(null); }
   };
 
   const create = async () => {
     setCreating(true);
     try { await apply(await api.createConnectApp()); }
-    catch (e) { toast({ title: "Could not start it", detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast("Could not start it", e); }
     finally { setCreating(false); }
   };
+
+  const idSaved = !!s?.fields.find((f) => f.name === "ONE_CLIENT_ID")?.saved;
+  const secretsSaved = !!s && ["ONE_CLIENT_SECRET", "ONE_CONNECT_KEY"].every((n) => s.fields.find((f) => f.name === n)?.saved);
+  const where = s?.storage === "keychain" ? "your macOS Keychain" : "a file on this computer only you can read";
+  const [manual, setManual] = useState(false);
+  const shownFields = FIELDS.filter((f) => manual || idSaved ? true : f.name !== "ONE_CLIENT_ID");
 
   return (
     <div className="flex h-full flex-col bg-background">
       <header className="flex h-12 shrink-0 items-center gap-2 px-5">
         <Logo size={18} />
         <span className="text-13 font-semibold tracking-tight">Search</span>
-        <span className="text-13 text-muted-foreground">/ Set up Sign in with One</span>
+        <span className="text-13 text-muted-foreground">/ Turn on sign-in</span>
       </header>
       <main className="flex min-h-0 flex-1 justify-center overflow-y-auto px-5 py-8">
-        <div className="slide-up flex w-full max-w-[920px] flex-col gap-6">
+        <div className="slide-up flex w-full max-w-[720px] flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Link to="/start" className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3" /> Back</Link>
-            <h1 className="text-xl font-semibold tracking-tight">Set up Sign in with One</h1>
-            <p className="max-w-[620px] text-13 text-muted-foreground">
-              Search signs people in with your Connect app. Paste its credentials here once. They go to your macOS Keychain, never to a file in this repo, and this page never shows them again.
+            <h1 className="text-xl font-semibold tracking-tight">Turn on sign-in for your Search</h1>
+            <p className="max-w-[620px] text-13 text-muted-foreground" data-testid="setup-lead">
+              People sign in to this Search with One and pick the tools it may read. Your AI agent can do most of this: ask it to run <code className="rounded bg-muted px-1 font-mono text-xs">pnpm connect</code>. You approve once in One and paste two values. They go to {s ? where : "this computer"}, never to a file in this project, and this page never shows them again.
             </p>
           </div>
 
-          {q.isError && <LoadError what="Connect setup" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} className="rounded-lg border border-border bg-card" />}
+          {q.isError && <LoadError what="Sign-in setup" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} className="rounded-lg border border-border bg-card" />}
           {!s && !q.isError && <Skeleton className="h-72 w-full rounded-lg" />}
           {s && !s.available && (
-            <p className="rounded-lg border border-border bg-card p-4 text-13 text-muted-foreground" data-testid="setup-unavailable">Connect setup runs on this computer only. A hosted Search reads its Connect app from the host's secrets.</p>
+            <p className="rounded-lg border border-border bg-card p-4 text-13 text-muted-foreground" data-testid="setup-unavailable">This page works on the computer that runs Search. A hosted Search reads its sign-in settings from the host.</p>
           )}
           {s?.available && (
             <>
-              <Status s={s} onOpen={() => nav("/start")} />
-              <CreateCard s={s} busy={creating} onCreate={() => void create()} />
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-                <Steps redirectUri={s.redirectUri} />
-                <form className="flex flex-col self-start rounded-lg border border-border bg-card" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (typed.length && !invalid) void save(); }}>
-                  {FIELDS.map((f) => {
+              {(s.configured || s.source === "env") && <Status s={s} onOpen={() => nav("/start")} />}
+              <ol className="flex flex-col gap-3" aria-label="Steps" data-testid="setup-steps">
+                <Track n={1} done={idSaved} active={!idSaved} title="Make your Connect app" sub="One makes it from this project's settings. You approve it in your browser.">
+                  {!idSaved && !manual && <CreateCard s={s} busy={creating} onCreate={() => void create()} />}
+                </Track>
+                <Track n={2} done={secretsSaved} active={idSaved && !secretsSaved} title="Paste the client secret and the Connect key" sub="One shows both once, on the page where you approved. Copy them from there." />
+                <Track n={3} done={false} active={s.configured} title="Sign in" sub="Pick the tools Search may read. It starts reading at once." />
+              </ol>
+              {(idSaved || manual || s.configured) && (
+                <form className="flex flex-col self-stretch rounded-lg border border-border bg-card" autoComplete="off" data-testid="setup-form" onSubmit={(e) => { e.preventDefault(); if (typed.length && !invalid) void save(); }}>
+                  {shownFields.map((f) => {
                     const st = s.fields.find((x) => x.name === f.name) ?? { name: f.name, saved: false, where: null, updatedAt: null, last4: null };
                     const open = !st.saved || editing.has(f.name);
                     return (
@@ -142,19 +154,38 @@ export function ConnectSetup() {
                     );
                   })}
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
-                    <span className="flex items-center gap-1.5 text-11 text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-11 text-muted-foreground" data-testid="setup-storage">
                       <Lock className="size-3" />
                       {s.storage === "keychain" ? "Saved to your macOS Keychain" : "Saved to a file only you can read"}
                     </span>
                     <Button type="submit" variant="primary" loading={saving} disabled={!typed.length || invalid}>Save</Button>
                   </div>
                 </form>
-              </div>
+              )}
+              <details className="group rounded-lg border border-border bg-card" open={manual} onToggle={(e) => setManual((e.target as HTMLDetailsElement).open)} data-testid="setup-manual">
+                <summary className="flex cursor-pointer list-none select-none items-center gap-2 px-4 py-3 text-13 font-medium [&::-webkit-details-marker]:hidden"><ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-100 group-open:rotate-90" />I already have a Connect app, or I'd rather use the One dashboard</summary>
+                <div className="border-t border-border px-4 py-4"><Steps redirectUri={s.redirectUri} /></div>
+              </details>
             </>
           )}
         </div>
       </main>
     </div>
+  );
+}
+
+function Track({ n, done, active, title, sub, children }: { n: number; done: boolean; active: boolean; title: string; sub: string; children?: React.ReactNode }) {
+  return (
+    <li className={cn("flex gap-3 rounded-lg border px-4 py-3", active ? "border-border-strong bg-card" : "border-border bg-transparent")} data-done={done ? "1" : "0"} data-active={active ? "1" : "0"}>
+      <span className={cn("tnum flex size-6 shrink-0 items-center justify-center rounded-full border text-11 font-semibold", done ? "border-transparent bg-success-text/15 text-success-text" : active ? "border-foreground/40 text-foreground" : "border-border text-muted-foreground")}>
+        {done ? <Check className="size-3.5 stroke-[2.5]" /> : n}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className={cn("text-13 font-semibold", !active && !done && "text-muted-foreground")}>{title}</p>
+        {(active || !done) && <p className="text-xs text-muted-foreground">{sub}</p>}
+        {children}
+      </div>
+    </li>
   );
 }
 
@@ -200,13 +231,12 @@ function CreateCard({ s, busy, onCreate }: { s: ConnectSetupResponse; busy: bool
   const st = s.create.state;
   const hasApp = s.fields.find((f) => f.name === "ONE_CLIENT_ID")?.saved;
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3" data-testid="create-card">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Sparkles className="size-3.5" /></span>
+    <div className="mt-1 flex items-start gap-3" data-testid="create-card">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {st === "waiting" ? (
           <>
-            <p className="flex items-center gap-2 text-13 font-medium"><Spinner /> Waiting for you to approve in One</p>
-            <p className="text-xs text-muted-foreground">Open the link, check how Search will look to people signing in, and approve. This page notices on its own.</p>
+            <p className="flex items-center gap-2 text-13 font-medium"><Spinner /> Waiting for you to approve in One <Elapsed /></p>
+            <p className="text-xs text-muted-foreground">Open the link, check how Search will look to people signing in, and approve. This page ticks the step by itself. The link stays open for 10 minutes; after that, press Create again.</p>
             {s.create.approvalUrl && <ApprovalLink url={s.create.approvalUrl} />}
           </>
         ) : st === "approved" ? (
@@ -217,17 +247,18 @@ function CreateCard({ s, busy, onCreate }: { s: ConnectSetupResponse; busy: bool
         ) : st === "failed" ? (
           <>
             <p className="text-13 font-medium text-destructive-text">Creating the app did not finish.</p>
-            <p className="text-xs text-muted-foreground">{s.create.message ?? "Try again, or make it in the dashboard with the steps below."}</p>
+            <p className="text-xs text-muted-foreground">{s.create.message && !looksRaw(s.create.message) ? s.create.message : "Try again. If it keeps failing, ask your agent to run pnpm connect, or use the One dashboard below."}</p>
+            {s.create.message && looksRaw(s.create.message) && <ErrorDetails technical={s.create.message} />}
           </>
         ) : (
           <>
-            <p className="text-13 font-medium">{hasApp ? "Your Connect app" : "Make the Connect app from code"}</p>
+            {hasApp && <p className="text-13 font-medium">Your Connect app</p>}
             <p className="text-xs text-muted-foreground">
               {hasApp
                 ? s.create.askChanged
                   ? "Update it once. After that it asks for every tool you connect, so adding a source never needs another update."
                   : "It asks for every tool you connect, and you pick what Search may read. Adding a source never changes it."
-                : "Search asks One to make the app from one.connect.ts and you approve it in your browser. People see every tool they have and pick what Search may read."}
+                : "Press Create and approve it on the page One opens. People who sign in see every tool they have and pick what Search may read."}
             </p>
           </>
         )}
@@ -332,4 +363,13 @@ function FieldRow({ spec, status, open, value, error, removing, onChange, onRepl
       <p id={`${id}-hint`} className={cn("text-11", tone)} role={error ? "alert" : undefined}>{message}</p>
     </div>
   );
+}
+
+/** "1:24" since the wait started, so a long approval never looks frozen. */
+function Elapsed() {
+  const [t0] = useState(() => Date.now());
+  const [now, setNow] = useState(t0);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const sec = Math.floor((now - t0) / 1000);
+  return <span className="tnum text-11 font-normal text-muted-foreground">{Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}</span>;
 }

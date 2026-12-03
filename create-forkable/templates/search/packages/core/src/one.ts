@@ -8,9 +8,27 @@ import { BlockedByGrant, HttpError, NotConnected, SampleActionLive, UnresolvedAc
 import { recordLedger, toLedgerRow, type LedgerInsert } from "./ledger.js";
 import { AI_PLATFORMS } from "./platforms.js";
 import { newId } from "./ids.js";
-import { ensurePlan, fromRateLimit, OneQuotaHeld, priorityFor, type Budget } from "./one-budget.js";
+import { ensurePlan, fromRateLimit, OneBudgetDeadline, OneQuotaHeld, priorityFor, type Budget } from "./one-budget.js";
+
+/** A One call that took longer than its time limit: treated like a network error (E-25). */
+export class OneTimeout extends Error {
+  constructor(public ms: number) { super(`One did not answer within ${Math.round(ms / 1000)} s`); }
+}
+
+/** Time limits for one call: a person waits on it (30 s), or background work (90 s). @withone/connect 0.24 takes no AbortSignal, so it is a race. */
+export const ONE_TIMEOUT_MS = { now: 30_000, background: 90_000 } as const;
+
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: NodeJS.Timeout | undefined;
+  const timer = new Promise<never>((_, reject) => { t = setTimeout(() => reject(new OneTimeout(ms)), ms); t.unref?.(); });
+  return Promise.race([p, timer]).finally(() => clearTimeout(t));
+}
 import { countOneCall } from "./one-usage.js";
+import { eq } from "drizzle-orm";
+import type { Db } from "./db/client.js";
+import { oneBudgetState } from "./db/schema.js";
 import { getSettings } from "./settings.js";
+import { checkRead, NotReadAction } from "./read-guard.js";
 
 /** The write Search never has: the Access receipt attempts it and One declines. */
 export const RECEIPT_ACTION = {
@@ -29,8 +47,8 @@ export async function grantedConnections(oneConnect: OneConnectKeyClient | null,
   if (hit && Date.now() - hit.at < GRANT_TTL_MS) return hit.list;
   let list: GrantedConnection[] = [];
   try {
-    if (await oneConnect.isConnected(userId)) {
-      list = (await oneConnect.listConnections(userId)).map((c) => ({ key: c.key, platform: c.platform, name: c.name, title: c.title, image: c.image, access: c.access as GrantAccess }));
+    if (await withTimeout(oneConnect.isConnected(userId), 15_000)) {
+      list = (await withTimeout(oneConnect.listConnections(userId), 15_000)).map((c) => ({ key: c.key, platform: c.platform, name: c.name, title: c.title, image: c.image, access: c.access as GrantAccess }));
     }
   } catch (e) {
     if (e instanceof OneConnectError && e.code === "reconnect_required") throw e;
@@ -80,12 +98,18 @@ async function send(ctx: CallCtx, input: CallInput<unknown, unknown>): Promise<O
   if (ctx.mode === "fixture") {
     if (!ctx.transport) return { ...base, note: "no sample world", error: new Error("fixture mode without a transport") };
     if (input.level === "write") return { ...base, status: 403, blockedByGrant: true, refusal: "grant", data: { error: "not in grant" }, note: "outside the grant" };
+    const refused = await checkRead(ctx, { actionId: input.actionId, platform: input.platform, body: input.body });
+    if (refused) return { ...base, note: "refused by Search: it only reads", error: refused };
     const a = await ctx.transport.answer({ actionId: input.actionId, connectionKey: ctx.connectionKey ?? null, method: input.method, path: input.path, pathParams: input.pathParams, query: input.query, body: input.body, platform: input.platform, fixtureKey: input.fixtureKey, cursor: input.cursor ?? null, partition: input.partition ?? null, delta: input.delta ?? null });
     const ok = a.status >= 200 && a.status < 300 && !a.blockedByGrant;
     return { ...base, status: a.status, ok, data: a.data, blockedByGrant: !!a.blockedByGrant, refusal: a.refusal ?? (a.blockedByGrant ? "grant" : null), retryAfterMs: retryAfterFrom(a.data), note: ok ? null : a.blockedByGrant ? "outside the grant" : `fixture answered ${a.status}` };
   }
   if (input.actionId.startsWith("sample::")) return { ...base, note: "sample action", error: new SampleActionLive(input.actionId) };
   if (!ctx.oneConnect) return { ...base, note: "Connect is not configured", error: new NotConnected(input.platform) };
+  // Search reads only (E-07): a write is never sent on a real account, and every read is checked.
+  if (input.level !== "read") return { ...base, note: "refused by Search: it only reads", error: new NotReadAction(input.actionId, input.platform, "Search never sends a change on a real account.") };
+  const refusedLive = await checkRead(ctx, { actionId: input.actionId, platform: input.platform, body: input.body });
+  if (refusedLive) return { ...base, note: "refused by Search: it only reads", error: refusedLive };
   let key: string | null;
   try { key = await connectionFor(ctx, input.platform); } catch (e) { return { ...base, note: (e as OneConnectError).code ?? "grant lookup failed", error: e }; }
   if (!key) return { ...base, note: "not in the grant", error: new NotConnected(input.platform) };
@@ -102,22 +126,27 @@ async function send(ctx: CallCtx, input: CallInput<unknown, unknown>): Promise<O
       const st = await getSettings(ctx.db, ctx.userId);
       return { plan: st.onePlan ?? "auto", rpm: st.oneRpm ?? null };
     });
-    await budget.acquire(priorityFor(ctx.actor));
+    if (!budget.restored) await restoreBudget(ctx.db, ctx.userId, budget);
+    await budget.acquire(ctx.priority ?? priorityFor(ctx.actor), { maxWaitMs: ctx.maxWaitMs });
   } catch (e) {
+    if (e instanceof OneBudgetDeadline) {
+      return { ...base, status: 429, refusal: "rate_limit", data: { error: "One asked Search to slow down. Try again in a moment." }, retryAfterMs: Math.max(0, e.until.getTime() - Date.now()), note: "held by Search: One asked it to slow down and this call could not wait", error: e };
+    }
     if (e instanceof OneQuotaHeld) {
       return { ...base, status: 402, refusal: "plan_limit", data: { error: "This month's One requests are used up. Search checks again later." }, retryAfterMs: Math.max(0, e.until.getTime() - Date.now()), note: "held by Search: the One plan's monthly requests are used up" };
     }
     throw e;
   }
   try {
-    const res = await ctx.oneConnect.runAction(ctx.userId, {
+    const res = await withTimeout(ctx.oneConnect.runAction(ctx.userId, {
       connectionKey: key!, actionId: input.actionId,
       ...(lookUp ? { pathParams: input.pathParams } : { method: input.method, path: fillPath(input.path, input.pathParams) }),
       body, query: input.query, headers: input.headers,
-    });
+    }), ctx.timeoutMs ?? ONE_TIMEOUT_MS[ctx.priority ?? priorityFor(ctx.actor)]);
     const seen = fromRateLimit(res.rateLimit);
     const retryAfterMs = seen?.retryAfterMs ?? retryAfterFrom(res.data) ?? (res.refusal === "rate_limit" ? seen?.resetMs ?? null : null);
     budget.observe({ status: res.status, limit: seen?.limit ?? null, remaining: seen?.remaining ?? null, resetMs: seen?.resetMs ?? null, retryAfterMs, refusal: res.refusal, unlimited: seen?.unlimited ?? false });
+    saveBudget(ctx.db, ctx.userId, budget);
     countOneCall(ctx.db, ctx.userId, res.refusal === "rate_limit" || res.refusal === "plan_limit");
     return {
       ...base, status: res.status, ok: res.ok, data: res.data, blockedByGrant: res.blockedByGrant, refusal: res.refusal,
@@ -126,6 +155,7 @@ async function send(ctx: CallCtx, input: CallInput<unknown, unknown>): Promise<O
     };
   } catch (e) {
     countOneCall(ctx.db, ctx.userId, false);
+    if (e instanceof OneTimeout) return { ...base, status: 0, note: e.message, error: e };
     if (e instanceof OneConnectError) return { ...base, status: e.status ?? 0, note: e.code, error: e };
     return { ...base, note: String((e as Error).message ?? e).slice(0, 300), error: e };
   }
@@ -179,3 +209,21 @@ export const one = {
   grantedConnections,
   forgetGrant,
 };
+
+// ---------- the budget's memory across restarts (E-44) ----------
+
+async function restoreBudget(db: Db, userId: string, budget: Budget): Promise<void> {
+  budget.restored = true;
+  try {
+    const [row] = await db.select().from(oneBudgetState).where(eq(oneBudgetState.userId, userId));
+    if (row) budget.restore({ learnedRpm: row.learnedRpm, learnedAt: row.learnedAt, quotaUntil: row.quotaUntil });
+  } catch { /* an older database without the table: the budget learns again */ }
+}
+
+function saveBudget(db: Db, userId: string, budget: Budget): void {
+  const st = budget.persisted();
+  if (st.sig === budget.savedSig) return;
+  budget.savedSig = st.sig;
+  const values = { learnedRpm: st.learnedRpm, learnedAt: st.learnedAt, quotaUntil: st.quotaUntil, updatedAt: new Date() };
+  void db.insert(oneBudgetState).values({ userId, ...values }).onConflictDoUpdate({ target: oneBudgetState.userId, set: values }).catch(() => { budget.savedSig = ""; });
+}

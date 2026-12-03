@@ -63,6 +63,12 @@ function zonedYmd(at: Date, tz: string): { y: number; m: number; d: number } {
   return { y: g("year"), m: g("month"), d: g("day") };
 }
 
+/** Whole days `now` is past `anchor`, counted on the sample's calendar (its zone). 0 the same day. */
+export function sampleDaysBehind(anchor: Date, now: Date, tz = SAMPLE_TZ): number {
+  const a = zonedYmd(anchor, tz), b = zonedYmd(now, tz);
+  return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86_400_000);
+}
+
 /** Wall-clock time in `tz` -> UTC Date. */
 export function zonedToUtc(y: number, m: number, d: number, hh: number, mm: number, ss: number, tz: string): Date {
   const guess = new Date(Date.UTC(y, m - 1, d, hh, mm, ss));

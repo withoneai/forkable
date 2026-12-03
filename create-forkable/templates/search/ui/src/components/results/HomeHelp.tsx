@@ -9,6 +9,7 @@ import { toast } from "@/lib/toast";
 import { fmtNum, platformName } from "@/lib/utils";
 import { SourceLogo } from "@/components/SourceLogo";
 import { useEntityOptions } from "./entityOptions";
+import { explainSourceError } from "@/lib/errors";
 
 /**
  * Example sentences the search box understands, made from the person's own
@@ -62,15 +63,15 @@ const firstStopped = (s: ApiSource) => STOPPED.has(s.health.status) && !s.health
 export function stoppedReason(s: ApiSource): { why: string; todo: string } {
   const tool = platformName(s.platform);
   switch (s.health.status) {
-    case "auth_needed": return { why: `${tool} asked for a new sign-in.`, todo: `Reconnect ${tool} in One, then update it here.` };
-    case "grant_blocked": return { why: `Search is not allowed to read ${tool}.`, todo: `Allow ${tool} in One, then update it here.` };
+    case "auth_needed": return { why: `${tool} asked for a new sign-in.`, todo: `Reconnect ${tool} in One. Search tries again by itself, or open it and press Try again.` };
+    case "grant_blocked": return { why: `Search is not allowed to read ${tool}.`, todo: `Allow ${tool} in One. Search tries again by itself, or open it and press Try again.` };
     case "rate_limited": {
       const at = s.health.retryAt ? new Date(s.health.retryAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
       return { why: `${tool} asked Search to slow down.`, todo: at ? `It tries again on its own at ${at}.` : "It tries again on its own soon." };
     }
     default: {
-      const msg = s.health.lastError?.message?.trim();
-      return { why: msg ? `${tool} could not be read: ${msg.replace(/[.\s]+$/, "")}.` : `${tool} could not be read.`, todo: "Open it to see what happened and try again." };
+      const p = explainSourceError(s.health.lastError, tool);
+      return { why: p.title, todo: p.detail || "Open it to see what happened and try again." };
     }
   }
 }

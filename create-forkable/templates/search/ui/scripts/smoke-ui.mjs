@@ -15,6 +15,9 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { watchRealHome } from "../../packages/core/src/real-home-guard.mjs";
+// fails the run loudly if it touched the real ~/.search; sets SEARCH_SMOKE=1 for every child
+watchRealHome("smoke-ui.mjs");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiDir = resolve(here, "..");
@@ -176,8 +179,9 @@ await step("Access lists the grant", async () => {
   await page.goto(`${base}/access`);
   await page.getByText(/Search can read/).first().waitFor();
   await page.getByTestId("actions").waitFor();
-  const granted = await page.getByTestId("actions").getByText("Allowed", { exact: true }).count();
+  const granted = await page.getByTestId("actions").locator("li").count();
   expect(granted >= 5, `expected granted read actions, got ${granted}`);
+  expect(!(await page.getByTestId("actions").getByText("Allowed", { exact: true }).count()), "a green Allowed on every row again (audit B-39)");
   await page.getByTestId("write-row").first().click();
   await page.getByTestId("receipt").getByText(/Search asked to delete a Gmail message/).waitFor();
 });

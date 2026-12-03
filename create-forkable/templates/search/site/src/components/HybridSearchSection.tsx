@@ -26,8 +26,8 @@ export function HybridSearchSection() {
   return (
     <section id="search" className="relative scroll-mt-24 px-6 pb-24 pt-12 sm:pb-36">
       <SectionHead index="02" label="Hybrid search" title="Keyword and meaning, one ranking">
-        Embeddings are made through One, on your grant, not a shared key. Nothing is indexed anywhere
-        outside the Postgres you point it at.
+        Embeddings are made through One, on your grant, not a shared key. The index lives only in the
+        Postgres you point it at.
       </SectionHead>
       <div ref={ref} className={`t-stagger mx-auto mt-12 grid max-w-6xl grid-cols-1 gap-3 sm:grid-cols-3 ${shown ? "is-shown" : ""}`}>
         {CARDS.map((c, i) => (

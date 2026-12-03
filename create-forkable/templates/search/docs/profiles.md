@@ -128,6 +128,47 @@ and number literals and `now - 30d`.
 `facets` keys must belong to the kind (`docs/CONTRACT.md` section 4.3) or
 start with `x_`.
 
+## Times
+
+Every result carries named times (audit D, LAUNCH-CONTRACT `when` and `times`). A profile maps them in `fields`:
+
+| Field | Meaning | Example |
+|---|---|---|
+| `occurredAt` (required) | when it happened: sent, received, starts, created | `detail.messages[-1].internalDate` (a thread's last message) |
+| `updatedAt` | when it last changed at the source | `item.updated_at` |
+| `createdAt` | when it was created at the source, if not `occurredAt` | `detail.messages[0].internalDate` (a thread's first message) |
+| `endAt` | when a span ends (an event, a call); defaults to the `end` facet | `item.end.dateTime` |
+| `dueAt` | a plan's due or close date; defaults to the `due` or `closeDate` facet | `item.dueDate` |
+| `timeZone` | the IANA (or Windows) zone the source wrote the time in; defaults to the `timeZone` facet | `item.start.timeZone` |
+| `dateKind` | what `occurredAt` means: `sent`, `received`, `starts`, `created`, `edited`, `happened` | `"sent"` |
+
+A date with no time of day (an all-day event's `start.date`, a `dueDate` of `2026-12-22`) is kept as a calendar date and compared as one in the reader's zone, so it never moves a day for someone west or east of UTC. Never map a sync time as `occurredAt`: when a record has no date at all, Search keeps the day it first saw it and says so.
+
+### A record's own history
+
+When the source keeps a record's history, a profile names it under `history`, and the change log
+(`GET /api/v1/changes`, `/items/:id/history`) has a past from before Search existed. Each entry is
+dated by the source and written once, even when a later sync sees the same move.
+
+```json
+"history": [
+  { "each": "detail.propertiesWithHistory.dealstage[]", "field": "stage", "at": { "path": "timestamp", "decode": "datetime" }, "value": "value" },
+  { "each": "item.history.nodes[]", "field": "state", "at": { "path": "createdAt", "decode": "datetime" }, "from": "fromState.name", "to": "toState.name" }
+]
+```
+
+`value` reads a series: one entry per value the field held, like HubSpot's `propertiesWithHistory`.
+`from` and `to` read change events, like Linear's issue history. `field` is a tracked field
+(`TRACKED` in `packages/core/src/time/changes.ts`).
+
+`{ "latest": [expr, ...] }` takes the newest of several dates. Attio has no record-level "last changed",
+so its packs use the newest `active_from` of the record's values as `updatedAt`.
+
+**Verified on fixtures only, never on a real grant (2026-12-03):** HubSpot deals (Read a Deal with
+`propertiesWithHistory`), Linear issues (`history` in the issues query), and the Attio `updatedAt`. The
+fixtures follow the documented response shapes. Google Drive has no built-in pack: a Drive source made in
+the app dates a file by `modifiedTime`, then `createdTime`, through the New source rules.
+
 ## Links
 
 `fields.url` is a template that must render an absolute https URL. It
@@ -179,6 +220,38 @@ it. People merge across tools by email; a ref with only an
 `externalId` (`"slack:user:U01..."`) resolves through a `directory`
 profile such as `slack.users`.
 
+## Identity (one thing, many records)
+
+Search shows one row for one real thing kept in several places: the same record through two
+connections of a tool, one invite in two calendars, one email in two inboxes, a meeting and the
+notes taken in it, the same deal in two CRMs. Most of it needs nothing from a profile:
+
+- Every record has the key `copy:<platform>:<id>`, so two connections of one tool always fold.
+- Built-in platforms carry their own keys (`packages/core/src/consolidate/keys.ts`,
+  `BUILTIN_IDENTITY`): Google and Outlook Calendar the invite id plus the instance start, Gmail
+  and Outlook Mail the email's Message-ID.
+- Meetings (an event and a `meeting_note` within 10 minutes with the same title or people) and
+  deals (same title naming a known company, amounts within 5%) are matched by kind.
+
+A profile for any other tool can declare its own keys in shared namespaces, so its records join
+what is already there:
+
+```json
+"identity": {
+  "keys": [
+    { "ns": "url", "paths": ["item.permalink"], "lower": true },
+    { "ns": "ical", "paths": ["item.iCalUID"], "withStart": true }
+  ]
+}
+```
+
+`ns` is one of `ical` (a calendar invite id; `withStart` adds the record's start so a series
+does not fold into one), `msgid` (an email Message-ID), `url` (a link that names the record) and
+`issue` (an issue key like `ACME-311`). Every value a path finds is a key. Two records with a
+shared key become one thing unless they come from the same source, a person said they are not
+the same, or the key is shared by more than 12 records (then it is not an identity). Declaring
+`identity` changes the profile's map hash, so saving it re-reads stored records once (no calls).
+
 ## Hashes
 
 Each saved version carries four hashes (canonical JSON, sha256, first 16
@@ -227,8 +300,12 @@ There is no import screen in the app yet.
    CLI, writes the pack, fixtures shaped from the documented responses and
    `expect.json`, and regenerates the manifest.
 2. `pnpm --filter @search/core test:profiles` and `pnpm start` pass.
-3. Open a pull request with the pack, its fixtures, the manifest diff and
-   a row in the table below. Say which actions it uses and which fields
+3. Open a pull request at https://github.com/withoneai/forkable (the
+   template lives in `create-forkable/templates/search`;
+   https://github.com/withoneai/forkable-search is a generated copy) with
+   the pack, its fixtures, the manifest diff and a row in the table below.
+   Not sure yet? Open an issue at
+   https://github.com/withoneai/forkable/issues first. Say which actions it uses and which fields
    the docs left undescribed.
 
 A new pack ships `verified: "fixture"`. It becomes `real` after someone

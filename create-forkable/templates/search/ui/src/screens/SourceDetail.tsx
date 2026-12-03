@@ -5,10 +5,10 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Download, MoreHorizontal, RefreshCw, RotateCcw } from "lucide-react";
-import type { ApiItemError, ApiRun, ApiSource, SourceStatus } from "@/contract/api-types";
+import type { ApiItemError, ApiRun, ApiSource, SourceError, SourceStatus } from "@/contract/api-types";
 import { api } from "@/lib/api";
 import { useKeys } from "@/lib/keys";
-import { keys, useErrors, usePatchSource, useProfiles, useRuns, useSource, useSources, useSyncSource } from "@/lib/queries";
+import { keys, useMe, useErrors, usePatchSource, useProfiles, useRuns, useSource, useSources, useSyncSource } from "@/lib/queries";
 import { toast } from "@/lib/toast";
 import { cn, fmtAgo, fmtClock, fmtNum, KIND_LABEL, platformName } from "@/lib/utils";
 import { SourceLogo } from "@/components/SourceLogo";
@@ -22,9 +22,12 @@ import { Kbd } from "@/components/ui/Kbd";
 import { Menu } from "@/components/ui/Menu";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { LoadError } from "@/components/ui/EmptyState";
+import { ErrorDetails, LoadError } from "@/components/ui/EmptyState";
+import { SourceProblem } from "@/components/SourceProblem";
+import { useConnectMore } from "@/lib/connectMore";
 import { Tabs } from "@/components/ui/Tabs";
 import { COPY } from "@/lib/copy";
+import { errorToast, explainSourceError } from "@/lib/errors";
 
 type Tab = "overview" | "fields" | "runs" | "errors";
 const DIMMED: SourceStatus[] = ["auth_needed", "grant_blocked"];
@@ -42,6 +45,8 @@ export function SourceDetail() {
   const errors = useErrors(id);
   const sync = useSyncSource();
   const patch = usePatchSource();
+  const me = useMe();
+  const connect = useConnectMore();
   const [menu, setMenu] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -50,7 +55,7 @@ export function SourceDetail() {
     if (!s) return;
     sync.mutate({ id: s.id }, {
       onSuccess: () => toast({ title: `Updating ${sourceLabel(s)}` }),
-      onError: (e) => toast({ title: "Did not start", detail: e.message, tone: "destructive" }),
+      onError: (e) => errorToast("Did not start", e),
     });
   };
   useKeys({
@@ -68,11 +73,11 @@ export function SourceDetail() {
   const errCount = errors.data?.length ?? 0;
   const remove = async () => {
     try { await api.deleteSource(s.id); await qc.invalidateQueries({ queryKey: keys.sources }); toast({ title: `Removed ${sourceLabel(s)}` }); nav("/settings/integrations"); }
-    catch (e) { toast({ title: "Could not remove it", detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast("Could not remove it", e); }
   };
   const updateProfile = async () => {
-    try { await api.updateSourceProfile(s.id); await qc.invalidateQueries({ queryKey: keys.source(s.id) }); toast({ title: "Now on the newest setup" }); }
-    catch (e) { toast({ title: "Did not update", detail: (e as Error).message, tone: "destructive" }); }
+    try { await api.updateSourceProfile(s.id, s.profile.update ? { builtin: true } : {}); await qc.invalidateQueries({ queryKey: keys.source(s.id) }); toast({ title: "Now on the newest setup" }); }
+    catch (e) { errorToast("Did not update", e); }
   };
 
   return (
@@ -91,9 +96,9 @@ export function SourceDetail() {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {s.profile.updateAvailable && <Button size="sm" variant="ghost" onClick={() => void updateProfile()}>Newer setup available</Button>}
-            <Button icon={<RefreshCw className={cn(status === "syncing" && "animate-spin")} />} onClick={doSync} disabled={status === "syncing" || dim} loading={sync.isPending} trailing={<Kbd>R</Kbd>} data-testid="sync-now">
-              {status === "syncing" ? COPY.updating : COPY.updateNow}
+            {s.profile.updateAvailable && !s.profile.update && <Button size="sm" variant="ghost" onClick={() => void updateProfile()}>Newer setup available</Button>}
+            <Button icon={<RefreshCw className={cn(status === "syncing" && "animate-spin")} />} onClick={doSync} disabled={status === "syncing"} loading={sync.isPending} trailing={<Kbd>R</Kbd>} data-testid="sync-now">
+              {status === "syncing" ? COPY.updating : dim ? "Try again" : COPY.updateNow}
             </Button>
             <Menu open={menu} onClose={() => setMenu(false)} align="end"
               items={[
@@ -101,19 +106,30 @@ export function SourceDetail() {
                 { key: "full", label: COPY.updateFromStart, onSelect: () => sync.mutate({ id: s.id, full: true }) },
                 { key: "edit", label: COPY.editSource, onSelect: () => setTab("fields") },
                 { key: "export", label: COPY.exportSource, onSelect: () => window.open(api.exportProfileUrl(s.profile.id), "_blank") },
-                { key: "reconnect", label: "Sign in again", onSelect: () => nav("/start"), disabled: !dim },
+                { key: "reconnect", label: "Sign in again", onSelect: () => connect.start(), disabled: !dim || !!me.data?.user?.isSample },
                 { key: "remove", label: "Remove", tone: "destructive", onSelect: () => setConfirmRemove(true) },
               ]}
               anchor={<Button aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}><MoreHorizontal className="size-4" /></Button>}
             />
           </div>
         </header>
+        {s.profile.update && (
+          <section className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3" data-testid="update-available">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-13 font-medium">Update available</p>
+              <Button size="sm" onClick={() => void updateProfile()} data-testid="take-update">Use the new setup</Button>
+            </div>
+            <ul className="flex flex-col gap-1 text-13 text-muted-foreground">
+              {s.profile.update.changes.map((c) => <li key={c}>{c}</li>)}
+            </ul>
+            <p className="text-11 text-muted-foreground">
+              {s.profile.update.edited ? "You changed how this source reads, so Search kept yours. The new setup replaces your changes for this source." : "It reads everything again from the tool, so Search waits for you."}
+            </p>
+          </section>
+        )}
 
         {status === "awaiting_grant" && (
-          <div role="status" className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-13">
-            <span className="min-w-0 flex-1">Saved. Search is waiting for access to {platformName(s.platform)}. Add it to {COPY.askListName}, then sign in again. Reading starts on its own.</span>
-            <Button size="sm" variant="primary" onClick={() => nav("/setup/connect")}>Add {platformName(s.platform)}</Button>
-          </div>
+          <SourceProblem error={null} status={status} name={platformName(s.platform)} sample={me.data?.user?.isSample} />
         )}
 
         {s.refetchPending && status !== "awaiting_grant" && (
@@ -128,14 +144,15 @@ export function SourceDetail() {
           </div>
         )}
 
-        {s.health.lastError && isProblem(status) && (
-          <div role="alert" className={cn("flex items-center gap-3 rounded-lg border px-3 py-2.5 text-13",
-            status === "auth_needed" || status === "grant_blocked" ? "border-destructive-text/30 bg-destructive-text/[0.06]" : "border-warning-text/30 bg-warning-text/[0.07]")}>
-            <AlertTriangle className={cn("size-4 shrink-0", status === "auth_needed" || status === "grant_blocked" ? "text-destructive-text" : "text-warning-text")} />
-            <span className="min-w-0 flex-1">{s.health.lastError.message}</span>
-            {status === "auth_needed" ? <Button size="sm" variant="primary" onClick={() => nav("/start")}>Sign in again</Button>
-              : status === "grant_blocked" || s.health.lastError.code === "blocked_by_grant" ? <Button size="sm" onClick={() => window.open("https://app.withone.ai", "_blank", "noopener")}>{COPY.manageInOne}</Button>
-              : <Button size="sm" onClick={doSync}>Try again now</Button>}
+        {isProblem(status) && (
+          <SourceProblem error={s.health.lastError} status={status} name={platformName(s.platform)} onRetry={doSync} nextAt={s.health.nextRunAt} sample={me.data?.user?.isSample} />
+        )}
+
+        {errCount > 0 && tab !== "errors" && (
+          <div role="status" data-testid="unreadable-note" className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-13">
+            <AlertTriangle className="size-4 shrink-0 text-warning-text" />
+            <span className="min-w-0 flex-1">{fmtNum(errCount)} {errCount === 1 ? "item" : "items"} could not be read. Search skipped {errCount === 1 ? "it" : "them"} and kept going.</span>
+            <Button size="sm" onClick={() => setTab("errors")}>See why</Button>
           </div>
         )}
 
@@ -315,7 +332,7 @@ function Fields({ s }: { s: ApiSource }) {
       await qc.invalidateQueries({ queryKey: keys.profiles });
       toast({ title: r.effect === "remap" ? `Rereading ${fmtNum(r.affectedItems)} items` : r.effect === "refetch" ? "Reading everything again" : "Saved", detail: r.effect === "remap" ? "From what Search already has. Nothing new is fetched." : undefined });
       setConfirm(false);
-    } catch (e) { toast({ title: "Not saved", detail: (e as Error).message, tone: "destructive" }); }
+    } catch (e) { errorToast("Not saved", e); }
     finally { setBusy(false); }
   };
   return (
@@ -366,13 +383,13 @@ function Runs({ runs, loading, onRetry }: { runs: ApiRun[] | undefined; loading:
       {runs.map((r) => {
         const bad = r.outcome !== "ok" && r.outcome !== "running";
         return (
-          <div key={r.runId} role="listitem" title={r.error?.message}
+          <div key={r.runId} role="listitem" title={r.error ? explainSourceError(r.error, "this tool").title : undefined}
             className={cn("relative flex h-9 items-center gap-3 border-b border-border pl-4 pr-2 text-xs last:border-b-0 hover:bg-card-hover")}>
             <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", r.outcome === "ok" ? "bg-success-text" : r.outcome === "running" ? "bg-accent pulse-dot" : r.outcome === "rate_limited" || r.outcome === "partial" ? "bg-warning-text" : "bg-destructive-text")} />
             <span className="tnum w-[64px] shrink-0 font-mono text-11 text-muted-foreground">{fmtClock(r.startedAt)}</span>
             <span className="w-[84px] shrink-0 truncate">{TRIGGER[r.trigger] ?? r.trigger}</span>
             <span className={cn("min-w-0 flex-1 truncate", bad ? "text-warning-text" : "text-muted-foreground")}>
-              {r.outcome === "running" ? `Updating, ${fmtNum(r.fetched)} read` : bad ? r.error?.message ?? r.outcome : `+${fmtNum(r.upserted)} new, ${fmtNum(r.unchanged)} unchanged, ${fmtNum(r.tombstoned)} removed, 0 failed`}
+              {r.outcome === "running" ? `Updating, ${fmtNum(r.fetched)} read` : bad ? (r.error ? explainSourceError(r.error, "this tool").title : OUTCOME[r.outcome] ?? "Did not finish") : `+${fmtNum(r.upserted)} new, ${fmtNum(r.unchanged)} unchanged, ${fmtNum(r.tombstoned)} removed, 0 failed`}
             </span>
             <span className="tnum w-[60px] shrink-0 text-right text-11 text-muted-foreground">{r.calls} {r.calls === 1 ? "call" : "calls"}</span>
             <span className="tnum w-[56px] shrink-0 text-right text-11 text-muted-foreground">{dur(r)}</span>
@@ -386,6 +403,7 @@ function Runs({ runs, loading, onRetry }: { runs: ApiRun[] | undefined; loading:
   );
 }
 
+const OUTCOME: Record<string, string> = { failed: "Did not finish", partial: "Read part of it", rate_limited: "Slowed down, trying again", auth_needed: "Needs sign-in", grant_blocked: "No access", cancelled: "Stopped" };
 const BUCKET: Record<string, string> = { blocked_by_grant: "No access", rate_limited: "Slowed down", reconnect_required: "Sign-in", unauthorized: "Sign-in", invalid_profile: "Setup", upstream_error: "The tool", not_found: "Removed" };
 function Errors({ id, errors, loading }: { id: string; errors: ApiItemError[] | undefined; loading: boolean }) {
   const [bucket, setBucket] = useState<string | null>(null);
@@ -397,7 +415,7 @@ function Errors({ id, errors, loading }: { id: string; errors: ApiItemError[] | 
   const shown = errors.filter((e) => !bucket || (BUCKET[e.code] ?? "Other") === bucket);
   const retry = async (ids?: string[]) => {
     try { const r = await api.retryErrors(id, ids); toast({ title: `Trying ${r.queued} again` }); void qc.invalidateQueries({ queryKey: keys.errors(id) }); }
-    catch (e) { toast({ title: "Could not retry", detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast("Could not retry", e); }
   };
   return (
     <div className="flex flex-col gap-3" data-testid="errors">
@@ -415,8 +433,9 @@ function Errors({ id, errors, loading }: { id: string; errors: ApiItemError[] | 
           <div key={e.externalId} className="flex items-start gap-3 border-b border-border px-3 py-2.5 last:border-b-0">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning-text" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <p className="text-13">{e.message}</p>
-              <p className="truncate font-mono text-11 text-muted-foreground">{e.code} · {e.stage} · {e.externalId} · {e.attempts} {e.attempts === 1 ? "try" : "tries"} · {fmtAgo(e.lastAt)}</p>
+              <p className="text-13">{explainSourceError({ code: e.code as SourceError["code"], message: e.message, at: e.lastAt }, "this item").title}</p>
+              <p className="text-11 text-muted-foreground">{e.attempts} {e.attempts === 1 ? "try" : "tries"} · {fmtAgo(e.lastAt)}</p>
+              <ErrorDetails technical={`${e.message} (${e.code}, ${e.stage}, ${e.externalId})`} />
             </div>
             <Button size="sm" onClick={() => void retry([e.externalId])}>Retry</Button>
           </div>
@@ -443,7 +462,7 @@ function ScheduleSelect({ s }: { s: ApiSource }) {
       await qc.invalidateQueries({ queryKey: keys.source(s.id) });
       await qc.invalidateQueries({ queryKey: keys.sources });
       toast({ title: `Updates ${everyLabel(v)}` });
-    } catch (e) { toast({ title: "Could not change how often it updates", detail: (e as Error).message, tone: "destructive" }); }
+    } catch (e) { errorToast("Could not change how often it updates", e); }
   };
   return <Select label="How often it updates" value={s.scheduleEvery} options={options} onChange={(v) => void change(v)} className="h-7 w-[150px] text-xs" />;
 }

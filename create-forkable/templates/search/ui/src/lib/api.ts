@@ -5,8 +5,7 @@ import type {
   CreateDraftInput, DraftPreview, DraftStep, DryRunResult, EntityChip, EntityDetail, GrantedConnection, ImportPreview, ItemDetail,
   LedgerRow, MeResponse, OAuthClientRow, ProfileDraft, ProfileHashes, RerankResponse, SaveDraftInput, SaveDraftResult, SearchProfile,
   SearchProfilePack, SearchResponse, SettingsData, OnePlanStatus, SourcesResponse, SuggestResponse, ValidationReport, CatalogPlatform, DraftEdits,
-  ItemKind, ResultRow, AgentActionResult, AgentId, AgentsResponse,
-} from "@/contract/api-types";
+  ItemKind, ResultRow, TimelineResponse, AgentActionResult, AgentId, AgentsResponse, AgentPrompt, AgentRow, ReviewDecision, ReviewResponse } from "@/contract/api-types";
 import { clearSearchCache } from "./searchCache";
 
 export const API_BASE = "/api/v1";
@@ -93,18 +92,28 @@ export const api = {
   disconnect: () => { clearSearchCache(); return request<void>("POST", "/connect/disconnect"); },
 
   // plain sentences are read on the server (D48); the browser's zone says what "yesterday" is
-  search: (p: { q: string; sort?: string; scope?: ItemKind | "all"; limit?: number; offset?: number; fresh?: boolean }, signal?: AbortSignal) =>
-    request<SearchResponse>("GET", `/search${qs({ q: p.q, sort: p.sort ?? "best", scope: p.scope ?? "all", limit: p.limit ?? 30, offset: p.offset, fresh: p.fresh ? 1 : undefined, tz: browserZone() })}`, undefined, signal),
+  // Best match is the default and is not sent, so words like "latest" can set the order (the server
+  // keeps an explicit sort over the words); since / until are dates ("2026-11-30") the server reads in this zone; until is the last day included
+  search: (p: { q: string; sort?: string; scope?: ItemKind | "all"; limit?: number; offset?: number; fresh?: boolean; since?: string; until?: string; time?: "happened" | "edited" | "due"; recent?: false }, signal?: AbortSignal) =>
+    request<SearchResponse>("GET", `/search${qs({ q: p.q, sort: p.sort && p.sort !== "best" ? p.sort : undefined, scope: p.scope ?? "all", limit: p.limit ?? 30, offset: p.offset, fresh: p.fresh ? 1 : undefined, since: p.since, until: p.until, time: p.time, tz: browserZone(), recent: p.recent === false ? 0 : undefined })}`, undefined, signal),
   rerank: (queryId: string, fresh?: boolean) => request<RerankResponse>("POST", "/search/rerank", fresh ? { queryId, fresh } : { queryId }),
   count: (q: string) => request<{ count: number }>("GET", `/search/count${qs({ q, tz: browserZone() })}`),
   suggest: (prefix: string, signal?: AbortSignal) => request<SuggestResponse>("GET", `/suggest${qs({ prefix })}`, undefined, signal),
-  item: (id: string) => request<ItemDetail>("GET", `/items/${id}`),
-  recentItems: (limit = 8) => request<ResultRow[]>("GET", `/recent-items${qs({ limit })}`),
+  item: (id: string) => request<ItemDetail>("GET", `/items/${id}${qs({ tz: browserZone() })}`),
+  recentItems: (limit = 8) => request<ResultRow[]>("GET", `/recent-items${qs({ limit, tz: browserZone() })}`),
   itemRaw: (id: string) => request<{ item: unknown; detail: unknown; children: unknown }>("GET", `/items/${id}/raw`),
   entities: (q: string, type?: "person" | "company") => request<EntityChip[]>("GET", `/entities${qs({ q, type, limit: q ? 10 : 200 })}`),
-  entity: (id: string) => request<EntityDetail>("GET", `/entities/${id}`),
+  entity: (id: string) => request<EntityDetail>("GET", `/entities/${id}${qs({ tz: browserZone() })}`),
+  /** A person's, company's, search's or thread's items split at now: Coming up (soonest first) and Earlier (newest first). */
+  timeline: (p: { entityId?: string; itemId?: string; q?: string; limit?: number; upcoming?: number }) =>
+    request<TimelineResponse>("GET", `/timeline${qs({ entity: p.entityId, item: p.itemId, q: p.q, limit: p.limit, upcoming: p.upcoming, tz: browserZone() })}`),
   mergeEntity: (id: string, otherId: string) => request<EntityDetail>("POST", `/entities/${id}/merge`, { otherId }),
-  unmergeEntity: (id: string) => request<EntityDetail>("POST", `/entities/${id}/unmerge`),
+  unmergeEntity: (id: string, o: { undo?: boolean } = {}) => request<EntityDetail>("POST", `/entities/${id}/unmerge${o.undo ? "?undo=1" : ""}`),
+  keepMerged: (id: string) => request<void>("POST", `/entities/${id}/keep-merged`),
+  review: () => request<ReviewResponse>("GET", "/review?limit=50"),
+  decideReview: (id: string, decision: ReviewDecision) => request<void>("POST", `/review/${id}`, { decision }),
+  decideGroup: (id: string, decision: ReviewDecision) => request<{ batchId: string; done: number }>("POST", `/review/groups/${id}`, { decision }),
+  undoBatch: (id: string) => request<{ undone: number }>("POST", `/review/batches/${id}/undo`),
   decideMatch: (matchId: string, decision: "merge" | "reject") => request<void>("POST", `/entity-matches/${matchId}`, { decision }),
 
   chats: () => request<{ id: string; title: string; updatedAt: string }[]>("GET", "/chats"),
@@ -113,13 +122,13 @@ export const api = {
   // the answer reads the question the way the list did (D48): the same zone, sentences read
   answer: (body: AnswerRequest) => request<AnswerResponse>("POST", "/answer", { tz: browserZone(), ...body }),
 
-  sources: () => request<SourcesResponse>("GET", "/sources"),
-  sampleSources: () => request<SourcesResponse>("POST", "/sources/sample"),
+  sources: () => request<SourcesResponse>("GET", `/sources${qs({ tz: browserZone() })}`),
+  sampleSources: () => request<SourcesResponse>("POST", `/sources/sample${qs({ tz: browserZone() })}`),
   createSource: (body: { platform: string; connectionKey: string; profileId: string }) => request<ApiSource>("POST", "/sources", body),
   source: (id: string) => request<ApiSource>("GET", `/sources/${id}`),
   patchSource: (id: string, body: { paused?: boolean; scheduleEvery?: string; settings?: Record<string, unknown> }) => request<ApiSource>("PATCH", `/sources/${id}`, body),
   syncSource: (id: string, full = false) => request<{ runId: string }>("POST", `/sources/${id}/sync`, { full }),
-  updateSourceProfile: (id: string) => request<ApiSource>("POST", `/sources/${id}/update-profile`, {}),
+  updateSourceProfile: (id: string, o: { builtin?: boolean } = {}) => request<ApiSource>("POST", `/sources/${id}/update-profile`, o),
   deleteSource: (id: string, keepItems = false) => request<void>("DELETE", `/sources/${id}`, { keepItems }),
   runs: (id: string, limit = 50) => request<ApiRun[]>("GET", `/sources/${id}/runs${qs({ limit })}`),
   errors: (id: string, stage?: string) => request<ApiItemError[]>("GET", `/sources/${id}/errors${qs({ stage })}`),
@@ -132,6 +141,10 @@ export const api = {
     request<{ profile: ApiProfile; report: ValidationReport; effect: "none" | "remap" | "refetch" | "reindex"; affectedItems: number }>("PUT", `/profiles/${id}`, { json, note }),
   forkProfile: (id: string) => request<ApiProfile>("POST", `/profiles/${id}/fork`),
   exportProfileUrl: (id: string) => `${API_BASE}/profiles/${id}/export`,
+  /** Everything Search keeps, as a .jsonl.gz download (E-16). */
+  exportDataUrl: () => `${API_BASE}/data/export`,
+  dataUsage: () => request<{ folder: number | null; database: number; tables: { table: string; bytes: number; rows: number }[]; sampleKeptOut?: boolean }>("GET", "/data/usage"),
+  deleteEverything: (confirm: string) => { clearSearchCache(); return request<{ deleted: number }>("POST", "/data/delete", { confirm }); },
   exportProfile: (id: string) => request<SearchProfilePack>("GET", `/profiles/${id}/export`),
   importProfile: (body: { pack: unknown } | { url: string }) => request<ImportPreview>("POST", "/profiles/import", body),
   acceptImport: (importId: string) => request<ApiProfile[]>("POST", `/profiles/import/${importId}/accept`),
@@ -182,6 +195,8 @@ export const api = {
   agents: () => request<AgentsResponse>("GET", "/agents"),
   connectAgent: (id: AgentId) => request<AgentActionResult>("POST", `/agents/${id}/connect`),
   removeAgent: (id: AgentId) => request<AgentActionResult>("DELETE", `/agents/${id}`),
+  checkAgent: (id: AgentId) => request<{ check: { at: string; seen: boolean; detail: string; configPath: string }; agent: AgentRow }>("POST", `/agents/${id}/check`),
+  agentPrompt: () => request<AgentPrompt>("GET", "/agents/prompt"),
 };
 
 export type Api = typeof api;

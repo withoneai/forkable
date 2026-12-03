@@ -1,8 +1,9 @@
 // Chunker (SPEC 7.1 "chunk"): header + text, sha256 per chunk. Bump CHUNKER_VERSION
 // (ENGINE_VERSIONS.chunker) when output changes.
 
-import type { NormalizedItem, NormalizeEnv, RawRecord, SearchProfile } from "../contract.js";
-import { evalString } from "../expr/field.js";
+import type { Chunking, NormalizedItem, NormalizeEnv, RawRecord, SearchProfile } from "../contract.js";
+import { evalExpr, evalString } from "../expr/field.js";
+import { toIso } from "../expr/time.js";
 import { resolvePath } from "../expr/path.js";
 import { renderTemplate, CTX_ROOTS } from "../expr/template.js";
 import { sha256 } from "../profile/hash.js";
@@ -92,4 +93,33 @@ export function chunkItem(item: NormalizedItem, profile: SearchProfile, raw: Raw
     const text = t.text ? `${t.header}\n${t.text}` : t.header;
     return { ord, text, textHash: sha256(text), tokens: estimateTokens(text) };
   });
+}
+
+/**
+ * A thread's messages in order, each with its sender and time when the profile names them
+ * (`chunk.unitAt`, `chunk.unitFrom`): what a reader or an agent sees as "who wrote what, when"
+ * (audit D-12). Read from the stored record, never from the chunks, so it never changes them.
+ */
+export function messageUnits(item: NormalizedItem, profile: SearchProfile, raw: RawRecord, env: NormalizeEnv): { at: string | null; from: string | null; text: string }[] {
+  const spec = profile.chunk;
+  if (!spec || spec.strategy !== "message" || !spec.unit) return [];
+  const doc = { title: item.title, container: item.container, status: item.status, labels: item.labels, occurredAt: item.occurredAt, facets: item.facets, externalId: item.externalId };
+  const base = templateCtx(raw, env, { doc });
+  const rootedEval = (e: NonNullable<Chunking["unitBody"]>, unit: unknown) => {
+    const first = typeof e === "string" ? e : "path" in e ? e.path : null;
+    const t0 = first ? tokenizePath(first)[0] : undefined;
+    const rooted = t0?.type === "field" && ROOTS.has(t0.name);
+    return { ctx: { ...base, unit }, root: rooted ? undefined : unit };
+  };
+  const out: { at: string | null; from: string | null; text: string }[] = [];
+  for (const unit of resolvePath(base, spec.unit)) {
+    let text: string | null = null;
+    if (spec.unitBody !== undefined) { const r = rootedEval(spec.unitBody, unit); text = evalString(spec.unitBody, r.ctx, r.root); }
+    else text = typeof unit === "string" ? unit : null;
+    if (!text || !text.trim()) continue;
+    const at = spec.unitAt !== undefined ? (() => { const r = rootedEval(spec.unitAt!, unit); return toIso(evalExpr(spec.unitAt!, r.ctx, r.root)); })() : null;
+    const from = spec.unitFrom !== undefined ? (() => { const r = rootedEval(spec.unitFrom!, unit); return evalString(spec.unitFrom!, r.ctx, r.root); })() : null;
+    out.push({ at, from: from ?? null, text: text.trim() });
+  }
+  return out;
 }

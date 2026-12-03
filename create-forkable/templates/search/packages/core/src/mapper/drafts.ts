@@ -9,6 +9,10 @@
 // checks that need real records wait for the first run, and the saved sources wait
 // as "awaiting_grant" until a sign-in grants the platform (ensureSources).
 
+import { profileWriteIssues } from "../read-guard.js";
+import { proposeIdentity } from "../consolidate/propose-identity.js";
+import { timeOf } from "../time/when.js";
+import { zoneOr } from "../query/dates.js";
 import { and, eq } from "drizzle-orm";
 import type {
   CatalogAction, CatalogModel, CatalogPlatform, CreateDraftInput, DraftEdits, DraftPreview, DraftStep, DryRunResult, GrantedConnection, InferenceHints,
@@ -181,7 +185,14 @@ async function proposeFor(ctx: EngineCtx, userId: string, input: DraftInput, pla
   const settings = await ctx.settingsFor(userId);
   const fixtureKeys = [...(ctx.world?.proposals.keys() ?? [])].filter((k) => k.startsWith(`${platform}.`));
   const p = await propose(callCtx(ctx, userId, mode, input.connection), { platform: input.platformInfo, candidates: cands, model: settings.proposalModel, userId, hint, fixtureKeys, log: ctx.log });
-  return { ...p, output: fitToModels(p.output, input, platform) };
+  const out = fitToModels(p.output, input, platform);
+  // identity from the sample records: what other tools also hold, so its records join what is there (C-16)
+  for (const m of out.models) {
+    if (m.profile.identity) continue;
+    const id = proposeIdentity(input.samples[m.profile.list.actionId]?.sample ?? []);
+    if (id) m.profile = { ...m.profile, identity: id };
+  }
+  return { ...p, output: out };
 }
 
 /** One profile per picked model, named and keyed by it, with the path values the model fills; all picked, so all recommended. */
@@ -364,6 +375,7 @@ function previewRow(p: SearchProfile, n: NormalizedItem, i: number): ResultRow {
     id: `preview_${n.externalId}`, kind: n.kind, platform: p.platform, sourceId: "draft", sourceName: platformName(p.platform), logoUrl: logoUrl(p.platform),
     title: n.title, titleHighlights: [], context: n.status ?? n.container, snippet: n.snippet, snippetHighlights: [], occurredAt: n.occurredAt, updatedAt: n.updatedAt, url: n.url,
     people, facets: n.facets as ItemFacets, lane: null, importance: null, groupCount: 1, score: 0, ranks: { kw: null, vec: null, title: null, rerank: null },
+    ...timeOf({ kind: n.kind, occurred_at: n.occurredAt, updated_at: n.updatedAt, status: n.status, facets: n.facets }, { tz: zoneOr(null), now: Date.now() }), position: null, stale: false,
   };
 }
 
@@ -410,6 +422,8 @@ export async function validateDraft(ctx: EngineCtx, userId: string, id: string):
     else if (!a.permitted) add("actions", "error", `${a.title} is not in your grant`);
     else if (mode === "connect" && a.actionId.startsWith("sample::")) add("actions", "error", "Sample actions run only in the sample");
     else add("actions", "ok", `${a.title} is read only and in the grant`);
+    // every other request it makes (account, hydrate, children, partitions) must read too (E-07)
+    for (const w of await profileWriteIssues({ db: ctx.db, oneConnect: ctx.oneConnect, userId, mode }, p)) if (w.where !== "list") add("actions", "error", w.message);
     // a fresh one-page dry run
     let dry = input.samples[p.list.actionId];
     if (a && a.permitted && input.connection) dry = (await runDry(ctx, userId, r.platform, a, input.connection, mode)).result;

@@ -7,7 +7,8 @@ import { DECODER_VERSION } from "../decode/index.js";
 
 // normalize 2 (D45): dates fall back to the record's own keys, never the fetch time; nothing past two years out;
 // `is.allEmails`. A bump re-maps every source once from stored payloads on its next run (no API calls).
-export const ENGINE_VERSIONS: EngineVersions = { decoder: DECODER_VERSION, chunker: 1, normalize: 2 };
+// normalize 3 (audit D, migration 0006): named times; every source re-maps once from its stored records, no API calls
+export const ENGINE_VERSIONS: EngineVersions = { decoder: DECODER_VERSION, chunker: 1, normalize: 3 };
 
 export function canonicalJson(v: unknown): string {
   if (v === undefined) return "null";
@@ -28,9 +29,23 @@ export function sha256(s: string): string {
   return createHash("sha256").update(s).digest("hex");
 }
 
+/**
+ * What changes the calls to the tool: what is listed, paged, hydrated and kept, and which records count as
+ * deleted. Leaves out cadence: how often a full pass re-reads to find deleted records (`fullPassEvery`,
+ * `reconcile`, `reconcileWindow`) and the schedule. Two versions with the same call hash ask the tool the
+ * same things, so a built-in upgrade between them needs no new read (profile/upgrade.ts, merge rehearsal 3:
+ * Gmail's delete check going from 14 to 7 days held 1,931 thread dates back). `fetchHash` keeps its old
+ * formula so stored sources are not all re-read.
+ */
+export function callHash(p: SearchProfile): string {
+  const d = p.deletes ? { when: p.deletes.when } : undefined;
+  return sha16(canonicalJson({ list: p.list, partitions: p.partitions, incremental: p.incremental, hydrate: p.hydrate, keep: p.keep, deletes: d, account: p.account }));
+}
+
 export function hashProfile(p: SearchProfile, versions: EngineVersions = ENGINE_VERSIONS, embeddingModel = ""): ProfileHashes {
   const fetchHash = sha16(canonicalJson({ list: p.list, partitions: p.partitions, incremental: p.incremental, hydrate: p.hydrate, keep: p.keep, deletes: p.deletes, account: p.account }));
-  const mapHash = sha16(canonicalJson({ kind: p.kind, fields: p.fields, entities: p.entities, chunk: p.chunk, decoder: versions.decoder, normalize: versions.normalize, chunker: versions.chunker }));
+  // identity joins the map only when a profile declares one, so existing profiles keep their hash (no re-map)
+  const mapHash = sha16(canonicalJson({ kind: p.kind, fields: p.fields, entities: p.entities, chunk: p.chunk, decoder: versions.decoder, normalize: versions.normalize, chunker: versions.chunker, ...(p.identity ? { identity: p.identity } : {}) }));
   const indexHash = sha16(canonicalJson({ classify: p.classify, embedding: embeddingModel, chunker: versions.chunker }));
   const profileHash = sha16(fetchHash + mapHash + indexHash);
   return { fetchHash, mapHash, indexHash, profileHash };
@@ -49,6 +64,7 @@ export function profileActionIds(p: SearchProfile): string[] {
   ids.push(p.list.actionId);
   if (p.hydrate) { ids.push(p.hydrate.request.actionId); for (const c of p.hydrate.children ?? []) ids.push(c.request.actionId); }
   if (p.incremental.strategy === "delta" && p.incremental.bootstrap) ids.push(p.incremental.bootstrap.actionId);
+  for (const c of p.codes ?? []) if (c.request?.actionId) ids.push(c.request.actionId);
   return [...new Set(ids)];
 }
 

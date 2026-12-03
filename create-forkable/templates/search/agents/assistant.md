@@ -15,14 +15,19 @@ with a keypress.
 results, `search ask "<question>"` in the CLI, `POST /api/v1/chat` on the
 REST API and the `ask` tool on the MCP server.
 
-**Model.** Claude Sonnet through One on the user's grant (Anthropic
-messages action, `packages/core/src/chat/run.ts`), with search, fetch and
-entity lookups as its only tools. In the sample it replays recorded
-answers from `fixtures/sample/chat.json`; without an Anthropic grant it
-falls back to an extractive answer built from the top results.
+**Model.** The engine picked in Settings, Assistant. On the person's own
+computer the default is the local Claude Code or Codex
+(`packages/core/src/local-agent.ts`), tool-less: it gets the question and
+the numbered results and answers in one go. Through One it is Claude on
+the user's grant (Anthropic messages action, `packages/core/src/chat/run.ts`),
+with search, propose_query and answer as its only tools; that is also the
+fallback when the local engine fails, and the only engine on a hosted copy.
+In the sample it replays recorded answers from `fixtures/sample/chat.json`,
+and a question with no replay goes to the local engine. With no engine it
+says the assistant is not set up; it never passes off snippets as an answer.
 
 **Actions it may call** (see `connect.manifest.json`):
-- Anthropic messages, for the answer.
+- Anthropic messages, for the answer when the engine is Claude through One.
 - Nothing on the user's tools. It reads Search's own index, never the
   platforms directly.
 

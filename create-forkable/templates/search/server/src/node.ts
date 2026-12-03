@@ -4,6 +4,8 @@
 // (SEARCH_UI_URL set) every non-API path 302s to Vite; otherwise ui/dist is
 // served with an SPA fallback.
 
+import { logToFile, scrub, serverLog } from "./log.js";
+import { hashStoredSessions } from "./session.js";
 import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
 import { join, relative, resolve } from "node:path";
@@ -11,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
-  bootDatabase, fixtureTransport, getSettings, loadBuiltinPacks, loadSampleWorld, maskDatabaseUrl, upsertBuiltins,
+  analyzeStale, remapSource, sourcesBehind, bootDatabase, ensurePrivateDir, fixtureTransport, getSettings, loadBuiltinPacks, loadSampleWorld, maskDatabaseUrl, upsertBuiltins,
   type EngineCtx, type FixtureTransport, type SampleWorld,
 } from "@search/core";
 import { createApp } from "./app.js";
@@ -23,6 +25,7 @@ import { ConnectStore } from "./connect-store.js";
 import type { Deps } from "./deps.js";
 import { createHub } from "./events.js";
 import { createScheduler } from "./scheduler.js";
+import { keepSampleCurrent, readSampleAnchor } from "./sample.js";
 import { askHash } from "./routes/setup.js";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
@@ -49,32 +52,54 @@ const PLACEHOLDER = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 export interface StartOptions { env?: Partial<ServerEnv>; log?: (line: string) => void; startScheduler?: boolean; serveUi?: boolean }
 
 export async function startServer(options: StartOptions = {}): Promise<StartedServer> {
-  const log = options.log ?? ((line: string) => console.log(line));
+  const log = options.log ?? serverLog;
   const env = loadEnv(options.env);
+  // the process logger also keeps <home>/logs/server.log, 5 MB x 3, 0600 (E-41); SEARCH_LOG_FILE=0 turns it off
+  if (!options.log && process.env.SEARCH_LOG_FILE !== "0") log(`[search] log file: ${logToFile(env.HOME)}`);
   const host = "127.0.0.1";
   if (!(await portFree(env.PORT, host))) {
     throw Object.assign(new Error(`port ${env.PORT} is in use. Search pins it because the One Connect redirect http://localhost:${env.PORT}/api/one/callback is registered once. Stop the other process.`), { code: "EADDRINUSE" });
   }
 
   const database = await bootDatabase({ home: env.HOME, pgPort: env.PG_PORT, databaseUrl: env.DATABASE_URL ?? null, forceKeyword: env.FORCE_KEYWORD, log: (l) => log(`[search] ${l}`) });
+  // planner statistics missing or behind (an unclean stop loses them): analyze in the background (perf item 4)
+  void analyzeStale(database.db, (l) => log(`[search] ${l}`));
   const packs = loadBuiltinPacks(join(env.ROOT, "profiles"));
   const up = await upsertBuiltins(database.db, packs);
+  // E-55: sessions an older Search stored in the clear are hashed (they keep working)
+  const hashed = await hashStoredSessions(database.db);
+  if (hashed) log(`[search] ${hashed} browser session${hashed === 1 ? "" : "s"} now stored as a hash`);
   if (up.created || up.updated) log(`[search] built-in profiles: ${up.created} new, ${up.updated} updated`);
+  if (up.moved.length) log(`[search] ${up.moved.length} source${up.moved.length === 1 ? "" : "s"} moved to the newer built-in setup; re-reading from stored records, no calls to the tools`);
 
   const store = new ConnectStore(env.HOME, env.SECRETS);
   const hub = createHub();
+  // The sample's dates are written relative to one moment, its anchor. The anchor is the moment
+  // the sample was first indexed, kept beside the data, so a restart days later reads the same
+  // world the index holds. Before this, every start re-resolved the dates to "now": sources that
+  // re-read everything moved a day while delta sources kept the old dates, and a meeting fell
+  // apart from its notes (scripts/aged).
+  const anchorFile = resolve(env.HOME, "sample-anchor.json");
+  const sampleAnchor = await readSampleAnchor(database.db, anchorFile);
+  let anchor: Date = sampleAnchor ?? new Date();
   let sample: { world: SampleWorld; transport: FixtureTransport } | null = null;
   const loadSample = () => {
     if (!sample) {
-      const world = loadSampleWorld(join(env.ROOT, "fixtures", "sample"));
+      const world = loadSampleWorld(join(env.ROOT, "fixtures", "sample"), anchor);
       sample = { world, transport: fixtureTransport(world) };
     }
     return sample;
   };
+  /** A fresh sample index starts a new anchor (now), and the world is read again from it. */
+  const anchorSample = (at: Date) => {
+    anchor = at; sample = null;
+    ensurePrivateDir(env.HOME);
+    writeFileSync(anchorFile, `${JSON.stringify({ at: at.toISOString() })}\n`, { mode: 0o600 });
+  };
   const deps = {
     db: database.db, env, capability: database.capability, oneConnect: null, hub, connectSetup: null, version: VERSION,
     dbInfo: { kind: database.kind, url: maskDatabaseUrl(database.url), dataDir: database.dataDir, port: database.port, version: database.serverVersion },
-    sample: loadSample, log,
+    sample: loadSample, anchorSample, sampleAnchor: () => anchor, log,
   } as unknown as Deps;
   const ctx: EngineCtx = {
     db: database.db,
@@ -95,7 +120,7 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
   const creator = new ConnectCreator({
     root: env.ROOT, log,
     onApproved: async () => {
-      mkdirSync(env.HOME, { recursive: true });
+      ensurePrivateDir(env.HOME);
       writeFileSync(resolve(env.HOME, "connect-ask.json"), `${JSON.stringify({ hash: askHash(env), at: new Date().toISOString() })}\n`, { mode: 0o600 });
       await deps.connectSetup!.reload();
     },
@@ -119,10 +144,16 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
       const u = new URL(c.req.url);
       return c.redirect(`${env.UI_URL}${u.pathname}${u.search}`, 302);
     });
-  } else if (options.serveUi !== false && existsSync(resolve(env.ROOT, "ui", "dist", "index.html"))) {
+  } else if (options.serveUi !== false) {
+    // checked on every request (E-49): `pnpm build` while Search runs, then a reload, shows the app
     const dist = resolve(env.ROOT, "ui", "dist");
+    const index = resolve(dist, "index.html");
     app.use("/*", serveStatic({ root: relative(process.cwd(), dist) || "." }));
-    app.get("*", (c) => (isApi(c.req.path) ? c.json({ error: { code: "not_found", message: "No such route." } }, 404) : c.html(readFileSync(resolve(dist, "index.html"), "utf8"))));
+    app.get("*", (c) => {
+      if (isApi(c.req.path)) return c.json({ error: { code: "not_found", message: "No such route." } }, 404);
+      if (!existsSync(index)) return c.html(PLACEHOLDER);
+      return c.html(readFileSync(index, "utf8"));
+    });
   } else {
     app.get("/", (c) => c.html(PLACEHOLDER));
   }
@@ -130,7 +161,29 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
   const server: ServerType = await new Promise((ok) => {
     const s = serve({ fetch: app.fetch, port: env.PORT, hostname: host }, () => ok(s));
   });
+  // every source whose stored reading is behind its setup re-maps now from what Search stored, no calls to
+  // the tools: the ones just moved to a newer built-in (profile/upgrade.ts) and any a stopped start left
+  // half done. The scheduler leaves them alone until that is done; the next start picks up what is left.
+  const behind = options.startScheduler !== false ? [...new Set([...up.moved, ...(await sourcesBehind(database.db))])] : [];
+  if (behind.length) log(`[search] ${behind.length} source${behind.length === 1 ? "" : "s"} to re-read from stored records`);
+  if (options.startScheduler !== false && behind.length) {
+    const release = deps.scheduler.hold(behind);
+    void (async () => {
+      try {
+        for (const id of behind) {
+          const r = await remapSource(ctx, id).catch((e) => { log(`[search] re-reading ${id} with the newer setup failed: ${e instanceof Error ? e.message : String(e)}`); return null; });
+          if (r) log(`[search] ${id}: ${r.remapped} records re-read with the newer built-in setup`);
+        }
+      } finally { release(); }
+    })();
+  }
   if (options.startScheduler !== false) deps.scheduler.start();
+  // the Acme sample stays on today's calendar while Search runs for days (sample.ts); checked at
+  // start and every 10 minutes, a no-op until the sample's day has passed
+  const keepCurrent = () => { void keepSampleCurrent(deps).catch((e) => log(`[search] could not move the Acme sample to today: ${e instanceof Error ? e.message : String(e)}`)); };
+  const sampleTimer = options.startScheduler !== false ? setInterval(keepCurrent, 10 * 60_000) : null;
+  sampleTimer?.unref();
+  if (sampleTimer) keepCurrent();
 
   const url = `http://localhost:${env.PORT}`;
   // Where this Search answers, for the CLI on the same SEARCH_HOME (`search install` and friends).
@@ -147,6 +200,7 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
       if (stopping) return;
       stopping = true;
       try { if (JSON.parse(readFileSync(runtimeFile, "utf8")).pid === process.pid) rmSync(runtimeFile, { force: true }); } catch { /* gone */ }
+      if (sampleTimer) clearInterval(sampleTimer);
       deps.scheduler.stop();
       deps.connectSetup?.creator.stop();
       stopPendingLogins();
@@ -160,17 +214,43 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
   };
 }
 
+/**
+ * E-50: one stray rejected promise must not end Search (Node's default), and a thrown error
+ * nobody caught stops Postgres cleanly before the process exits, so no orphan is left behind.
+ */
+export function installCrashGuard(o: { log: (line: string) => void; stop: () => Promise<void> | undefined; exit?: (code: number) => void; timeoutMs?: number }): () => void {
+  const exit = o.exit ?? ((code: number) => process.exit(code));
+  let dying = false;
+  const onRejection = (reason: unknown) => {
+    o.log(scrub(`[search] a background task failed and was skipped: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`));
+  };
+  const onException = (err: unknown) => {
+    o.log(scrub(`[search] stopping after an unexpected error: ${err instanceof Error ? err.stack ?? err.message : String(err)}`));
+    if (dying) return;
+    dying = true;
+    const stopping = Promise.resolve(o.stop()).catch(() => {});
+    void Promise.race([stopping, new Promise((r) => setTimeout(r, o.timeoutMs ?? 20000))]).then(() => exit(1));
+  };
+  process.on("unhandledRejection", onRejection);
+  process.on("uncaughtException", onException);
+  return () => { process.off("unhandledRejection", onRejection); process.off("uncaughtException", onException); };
+}
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  startServer().then((started) => {
+  let started: StartedServer | null = null;
+  installCrashGuard({ log: (l) => { serverLog(l); serverLog.flush(); }, stop: () => started?.stop() });
+  startServer().then((s) => {
+    started = s;
     const shutdown = (signal: string) => {
-      console.log(`[search] ${signal}, shutting down`);
-      started.stop().then(() => process.exit(0), () => process.exit(1));
+      serverLog(`[search] ${signal}, shutting down`);
+      serverLog.flush();
+      s.stop().then(() => process.exit(0), () => process.exit(1));
     };
     process.once("SIGINT", () => shutdown("SIGINT"));
     process.once("SIGTERM", () => shutdown("SIGTERM"));
   }).catch((err) => {
-    console.error(`[search] failed to start: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`${new Date().toISOString()} ${scrub(`[search] failed to start: ${err instanceof Error ? err.message : String(err)}`)}`);
     process.exit(1);
   });
 }

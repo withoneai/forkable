@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
+import { packGitignores } from "../bin/gitignore.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(here, "..");
@@ -26,7 +27,7 @@ const packageRoot = join(here, "..");
 const SKIP = new Set(["node_modules", "package-lock.json", ".git", "dist", "tsconfig.tsbuildinfo", ".env", ".DS_Store"]);
 // Relative-path prefixes to drop even though their basename isn't generic:
 // developer-only evidence (QA screenshots), not part of what a fork needs.
-const SKIP_PATHS = ["docs/qa", "site/docs/qa"];
+const SKIP_PATHS = ["docs/qa", "site/docs/qa", "scripts/release", "packages/core/scripts/audit", "packages/core/scripts/rehearse-merge"];
 
 const TEMPLATES = [
   { id: "forkable-starter", src: join(here, "..", "..", "starter") },
@@ -118,6 +119,8 @@ for (const { id, src: repo, ref: defaultRef } of selected) {
       return !SKIP_PATHS.some((p) => rel === p || rel.startsWith(`${p}/`));
     },
   });
+  // npm drops `.gitignore` from the tarball, so it ships as `gitignore` (bin/gitignore.mjs).
+  packGitignores(dest);
   if (scratch) rmSync(scratch, { recursive: true, force: true });
   console.log(`sync-template: copied ${label} -> ${dest}`);
 }

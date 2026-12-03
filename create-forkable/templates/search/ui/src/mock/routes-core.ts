@@ -3,10 +3,10 @@
 import type { ApiRun, ItemKind, MeResponse, SettingsData, SourcesResponse } from "@/contract/api-types";
 import { logoUrl, platformName } from "@/lib/utils";
 import { emit, fail, json, noContent, route, sleep } from "./http";
-import { entityDetail, itemDetail, lastQueries, search, suggest, toRow } from "./search";
+import { entityDetail, itemDetail, lastQueries, mockTimeline, search, suggest, toRow } from "./search";
 import { apiSource, persist, persisted, recent, saved, settings, sources, type MockSourceState } from "./state";
 import { ENTITIES, ITEMS, ME } from "./world";
-import { entityChip } from "./search";
+import { entityChip, mockEnvelope } from "./search";
 
 const needUser = () => { if (!persisted.signedIn) fail(401, "not_signed_in", "Sign in or open the sample first."); };
 
@@ -29,7 +29,14 @@ route("GET", "/search", async ({ url }) => {
   await sleep(40 + Math.random() * 60);
   const q = url.searchParams.get("q") ?? "";
   return search(q, (url.searchParams.get("scope") ?? "all") as ItemKind | "all", url.searchParams.get("sort") ?? "best", Number(url.searchParams.get("limit") ?? 30),
-    { understand: !/^(0|false|off|no)$/i.test(url.searchParams.get("understand") ?? ""), tz: url.searchParams.get("tz") ?? undefined });
+    { understand: !/^(0|false|off|no)$/i.test(url.searchParams.get("understand") ?? ""), tz: url.searchParams.get("tz") ?? undefined,
+      since: url.searchParams.get("since") ?? undefined, until: url.searchParams.get("until") ?? undefined });
+});
+route("GET", "/timeline", ({ url }) => {
+  needUser();
+  const p = (k: string) => url.searchParams.get(k) ?? undefined;
+  if (!p("entity") && !p("item") && !p("q")) fail(400, "bad_request", "Name what the timeline is for: entity, item or q.");
+  return mockTimeline({ entityId: p("entity"), itemId: p("item"), q: p("q"), tz: p("tz"), limit: p("limit") ? Number(p("limit")) : undefined, upcoming: p("upcoming") ? Number(p("upcoming")) : undefined });
 });
 route("POST", "/search/rerank", async ({ body }) => {
   const { queryId } = body as { queryId: string };
@@ -66,6 +73,9 @@ route("GET", "/entities/:id", ({ params }) => {
   return entityDetail(e!);
 });
 route("POST", "/entities/:id/merge", ({ params }) => entityDetail(ENTITIES.find((x) => x.id === params.id)!));
+// the review queue: the mock has nothing waiting (the real sample has Ravi)
+route("GET", "/review", () => ({ total: 0, items: [] }));
+route("POST", "/review/:id", () => undefined);
 route("POST", "/entities/:id/unmerge", ({ params }) => entityDetail(ENTITIES.find((x) => x.id === params.id)!));
 route("POST", "/entity-matches/:id", () => noContent());
 
@@ -137,6 +147,7 @@ export function sourcesResponse(): SourcesResponse {
     sources: list,
     available: [{ platform: "google-drive", name: "Google Drive", logoUrl: logoUrl("google-drive"), connectionKey: "sample:google-drive", connectionLabel: "dana@acme.com", builtinProfiles: [] }],
     notInApp: ["jira", "github", "salesforce", "asana"].map((p) => ({ platform: p, name: platformName(p), logoUrl: logoUrl(p) })),
+    ...mockEnvelope(),
     banner: slack ? { level: "warn", text: `Slack asked Search to slow down. Trying again at ${new Date(slack.health.retryAt!).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`, sourceId: slack.id, action: "retry" } : null,
   };
 }

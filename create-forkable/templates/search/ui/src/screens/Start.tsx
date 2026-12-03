@@ -8,11 +8,13 @@ import { useOneConnect } from "@withone/connect/react";
 import { ArrowRight, Building2, CalendarDays, Search as SearchIcon, Sparkles, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { keys, useMe } from "@/lib/queries";
-import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
+import { cn, usePrefersReducedMotion } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 import { SourceLogo } from "@/components/SourceLogo";
 import { Spinner } from "@/components/ui/Button";
+import { ServerDown } from "@/components/ServerDown";
+import { signInMessage, takeSignInReturn } from "@/lib/signin";
+import { errorToast } from "@/lib/errors";
 
 const BUILT_IN = ["gmail", "hubspot", "slack", "notion", "linear", "google-calendar"];
 
@@ -25,10 +27,15 @@ export function Start() {
   const configured = me.data?.connect.configured ?? false;
   const signedIn = me.data?.signedIn ?? false;
 
+  // What came back from One, said once in plain words above the button (B-01).
+  const [ret] = useState(() => takeSignInReturn());
+  const [connectErr, setConnectErr] = useState<string | null>(null);
+  const note = ret && me.data ? signInMessage(ret, signedIn) : connectErr ? { title: "Sign in did not finish.", detail: "Nothing was shared. Try again when you're ready." } : null;
   useEffect(() => {
     if (connect.status === "connected") void qc.invalidateQueries({ queryKey: keys.me }).then(() => nav("/"));
-    if (connect.status === "error" && connect.error) toast({ title: "Sign in did not finish", detail: connect.error.message, tone: "destructive" });
+    if (connect.status === "error") setConnectErr(connect.error?.message ?? "failed"); // copy-ok: kept for the Details only
   }, [connect.status, connect.error, qc, nav]);
+  if (me.isError) return <ServerDown />;
 
   const openSample = async () => {
     setSampleBusy(true);
@@ -38,7 +45,7 @@ export function Start() {
       await qc.invalidateQueries({ queryKey: keys.sources });
       nav("/");
     } catch (e) {
-      toast({ title: "Could not open the sample", detail: (e as Error).message, tone: "destructive" });
+      errorToast("Could not open the sample", e);
     } finally {
       setSampleBusy(false);
     }
@@ -51,10 +58,16 @@ export function Start() {
         <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center gap-8 py-10">
           <div className="slide-up flex flex-col gap-3">
             <h1 className="text-3xl font-semibold tracking-[-0.02em] text-balance">One search box for everything you connect.</h1>
-            <p className="text-15 text-muted-foreground text-pretty">Mail, calendars, contacts and deals, docs, issues and chat, in one place you own. An assistant on the right reads the results, cites every claim and suggests a better search.</p>
+            <p className="text-15 text-muted-foreground text-pretty">Mail, calendars, contacts and deals, docs, issues and chat, in one place you own. Ask a question and the answer links to where every part of it came from.</p>
           </div>
 
           <div className="flex flex-col gap-3">
+            {note && (
+              <div role="alert" data-testid="signin-note" className="flex flex-col gap-0.5 rounded-lg border border-warning-text/30 bg-warning-text/[0.07] px-3 py-2.5 text-13">
+                <span className="font-medium">{note.title}</span>
+                <span className="text-muted-foreground">{note.detail}</span>
+              </div>
+            )}
             {signedIn && (
               <button type="button" onClick={() => nav("/")} data-testid="open-search"
                 className="group flex h-11 items-center gap-2.5 rounded-lg bg-primary px-4 text-primary-foreground transition-colors duration-100 hover:bg-primary-hover active:bg-primary-pressed">
@@ -80,7 +93,7 @@ export function Start() {
             )}
             {!configured && (
               <p className="text-13 text-muted-foreground" data-testid="signin-not-ready">
-                Signing in with your own accounts is not ready on this computer yet. Try the sample in the meantime.
+                Sign in turns on once this copy of Search is set up. Your AI agent can do most of it in a few minutes. Look around the sample in the meantime.
               </p>
             )}
             {configured && <div className="flex items-center gap-3 text-11 text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>}
@@ -98,7 +111,7 @@ export function Start() {
             </button>
             {!configured ? (
               <p className="pt-2 text-11 text-muted-foreground">
-                Setting this up for someone? <Link to="/setup/connect" className="font-medium text-foreground underline underline-offset-2" data-testid="setup-link">Start here</Link>
+                Using your own accounts? <Link to="/setup/connect" className="font-medium text-foreground underline underline-offset-2" data-testid="setup-link">Turn on sign-in</Link>
               </p>
             ) : (
               <p className="text-11 text-muted-foreground">No account needed for the sample. Acme Inc's tools, already indexed.</p>
@@ -107,7 +120,7 @@ export function Start() {
 
           <ol className="flex flex-col gap-2.5 border-t border-border pt-6 text-xs">
             {[
-              ["Sign in with One", "Pick the tools Search may read. Read only, always."],
+              ["Sign in with One", "Pick the tools Search may read. Search only reads, whatever you allow."],
               ["Let it read", "Each source fills in on its own and stays up to date."],
               ["Search, or ask", "Type it the way you would say it, or ask a question."],
             ].map(([t, d], i) => (
@@ -144,7 +157,8 @@ const ROWS: Row[] = [
 
 function useCycle(n: number, ms: number) {
   const [i, setI] = useState(0);
-  useEffect(() => { const t = setInterval(() => setI((x) => (x + 1) % n), ms); return () => clearInterval(t); }, [n, ms]);
+  const still = usePrefersReducedMotion();
+  useEffect(() => { if (still) return; const t = setInterval(() => setI((x) => (x + 1) % n), ms); return () => clearInterval(t); }, [n, ms, still]);
   return i;
 }
 
@@ -178,7 +192,7 @@ function ProductWindow() {
           </div>
           <div className="flex flex-col py-1">
             {ROWS.map((r, i) => (
-              <div key={r.title} className={cn("relative flex h-9 items-center gap-2.5 px-3 text-xs transition-colors duration-300", i === selRow && "bg-muted")}>
+              <div key={r.title} data-demo-row={i === selRow ? "on" : undefined} className={cn("relative flex h-9 items-center gap-2.5 px-3 text-xs transition-colors duration-300", i === selRow && "bg-muted")}>
                 {i === selRow && <span className="absolute inset-y-1 left-0 w-[2px] rounded-full bg-accent" />}
                 <SourceLogo platform={r.platform} size={16} />
                 <span className="w-14 shrink-0 text-11 text-muted-foreground">{r.type}</span>

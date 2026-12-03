@@ -186,7 +186,7 @@ describe("query grammar", () => {
       source: "source:hubspot,attio", account: "account:dana@acme.dev", type: "type:deal", is: "is:needs-you", from: "from:priya", to: "to:me", with: "with:globex.com",
       about: 'about:"Priya Shah"', before: "before:2026-10-01", after: "after:30d", on: "on:2026-10-28", updated: "updated:>7d",
       during: "during:this-week", has: "has:attachment", status: "status:open", stage: 'stage:"contract sent"', lane: "lane:vip",
-      label: "label:INBOX", container: "container:#deals", amount: "amount:>=50000", id: "id:ACME-311",
+      label: "label:INBOX", container: "container:#deals", amount: "amount:>=50000", id: "id:ACME-311", sort: "sort:newest",
     };
     assert.deepEqual(Object.keys(samples).sort(), [...OPERATOR_KEYS].sort());
     for (const [k, q] of Object.entries(samples)) {

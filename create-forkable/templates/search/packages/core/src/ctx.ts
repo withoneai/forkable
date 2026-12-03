@@ -34,5 +34,11 @@ export interface CallCtx {
   transport: FixtureTransport | null;
   connectionKey?: string;
   rollup?: LedgerRollup;
+  /** Overrides the priority the actor implies (a search's query embed is the embedder, but a person waits on it). */
+  priority?: "now" | "background";
+  /** A call a person waits on: the most it may wait for its turn in the One budget (E-11). */
+  maxWaitMs?: number;
+  /** The most the call itself may take before it counts as a network error (E-25). Default by actor. */
+  timeoutMs?: number;
   emit?: (ev: ServerEvent) => void;
 }

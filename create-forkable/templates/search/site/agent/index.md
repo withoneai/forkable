@@ -18,8 +18,8 @@ Copying an app that reads Gmail or HubSpot used to mean an OAuth app per tool, t
 refresh, a login and a consent screen to build. You make one Connect app, and every source Search
 indexes runs on each user's own grant.
 
-- **Eleven sources built in.** HubSpot, Attio, Gmail, Outlook Mail, Google Calendar, Outlook Calendar,
-  Notion, Linear, Slack, Teams and Granola.
+- **Twelve sources built in.** HubSpot, Attio, Gmail, Outlook Mail, Google Calendar, Outlook Calendar,
+  Notion, Linear, Slack, Teams, Granola and Intercom.
 - **Add any other tool in One.** Settings picks a platform, proposes a mapping profile, you confirm
   it, and indexing starts.
 - **Profiles are files.** Built-in ones ship in the repo; yours export, import, or go back as a PR.
@@ -32,11 +32,13 @@ made through One, on your grant. Run it on an embedded local Postgres, or point 
 connection string, Supabase included.
 
 A HubSpot contact, an Attio person, a Gmail thread and a Granola note about the same person merge into
-one entity, matched by email, domain and a Jev check.
+one entity, matched by email, domain and a Jev check. The same meeting in two calendars, or a meeting
+and its notes, is one row that lists each source. Every row says what its time is (sent, starts, due,
+closes) in your own time zone, and you can ask what changed since a time.
 
 ## The AI on the right
 
-It reasons only over the rows your search actually returned, and every answer cites which of those
+It is told to answer only from the rows your search returned, and every answer cites which of those
 rows it used. Each numbered claim opens the row it came from. It can also propose a tighter query;
 apply it, or keep the question in the chat.
 
@@ -45,24 +47,24 @@ apply it, or keep the question in the chat.
 - **Web app.** The search box and the AI panel.
 - **CLI.** `search "<query>"` from a terminal, scriptable and pipeable.
 - **API.** A REST API behind OAuth, `GET /api/v1/search?q=...`.
-- **MCP.** An MCP server with OAuth, Sign in with One behind it. `search mcp-config` prints the
-  setup for Claude Code, Codex or Claude Desktop.
+- **MCP.** An MCP server with OAuth, Sign in with One behind it. Settings, Agents connects Claude Code,
+  Codex, Cursor or Claude Desktop in one click; `search mcp-config` prints the setup by hand.
 
 ## Questions people ask
 
-**What does Search actually index?** Whatever you connect: the eleven built-in profiles, plus any other
+**What does Search actually index?** Whatever you connect: the twelve built-in profiles, plus any other
 tool in One added from Settings.
 
-**Does it read my data, or just index it?** It stores a hybrid-searchable copy of what each profile is
-told to index, scoped to your own Connect grant. Nothing is sent anywhere outside the Postgres you
-point it at.
+**Does it read my data, or just index it?** It keeps a searchable copy of what each source is told to read, scoped to your own Connect grant, and that index lives only in the Postgres you point it at. To rank by meaning, sort by priority and answer questions, Search sends text through One to the embedding model and Jev, and sends your question and the results it uses to the AI you pick (Claude Code or Codex on your computer, or Claude through One). The full list is in docs/privacy.md in the repo.
+
+**What does it run on?** macOS and Linux (x64 and arm64), with Node 22.23.4 or later. Postgres and pgvector come with it. Windows is untested.
 
 **Can I use Supabase instead of a local database?** Yes. Same schema either way.
 
 **What if a tool I use isn't in the list?** Add it from Settings; no code required.
 
-**How does the AI panel avoid making things up?** It only reasons over the rows your search returned,
-and cites them.
+**How does the AI panel avoid making things up?** It is told to answer only from the rows your search
+returned, and cites them.
 
 ## Fork the whole thing
 

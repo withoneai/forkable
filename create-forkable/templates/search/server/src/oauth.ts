@@ -27,6 +27,7 @@ import { dbSchema, type Db } from "@search/core";
 import type { AppEnv, Deps, UserRow } from "./deps.js";
 import { consentPage, messagePage } from "./oauth-pages.js";
 import { bootstrapSample, SAMPLE_USER } from "./sample.js";
+import { API_LIMIT, takeCall, tooMany } from "./rate-limit.js";
 import { bindSid, isSecure, signedInUser } from "./session.js";
 
 const { oauthClients, oauthPending, oauthCodes, oauthTokens, users } = dbSchema;
@@ -35,6 +36,8 @@ export const SCOPES = ["search:read", "search:ask", "sources:write", "account:re
 export type Scope = (typeof SCOPES)[number];
 /** CONTRACT 6.3: MCP clients get read + ask unless they ask for more; the CLI asks for all four. */
 export const MCP_DEFAULT_SCOPES: Scope[] = ["search:read", "search:ask"];
+/** Scopes that never change anything (E-06). */
+export const READ_SCOPES: Scope[] = ["search:read", "search:ask", "account:read"];
 export const PENDING_COOKIE = "search_oauth_pending";
 
 const PENDING_TTL = 10 * 60_000;
@@ -44,6 +47,8 @@ const ACCESS_TTL = Number(process.env.SEARCH_OAUTH_ACCESS_TTL_S || 3600) * 1000;
 const REFRESH_TTL = 30 * 24 * 60 * 60_000;
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+/** The sign-in a code starts, named by the code itself, so a second use of the code can end it (E-51). */
+const codeFamily = (code: string) => `fam_c${sha256(`family:${code}`).slice(0, 24)}`;
 const localId = (prefix: string) => `${prefix}_${randomBytes(12).toString("hex")}`;
 const token = (prefix: string) => `${prefix}${randomBytes(32).toString("base64url")}`;
 function sameHash(a: string, b: string): boolean {
@@ -130,6 +135,49 @@ function rememberRotation(oldHash: string, entry: { clientId: string; successor:
   recentRotations.set(oldHash, { ...entry, at: now });
 }
 
+/** At most this many self-registered apps that never got a token (E-36). */
+export const MAX_UNUSED_CLIENTS = Number(process.env.SEARCH_MAX_UNUSED_CLIENTS ?? 200);
+/** A self-registered app that never got a token is removed after this long. */
+export const UNUSED_CLIENT_TTL_MS = 24 * 60 * 60_000;
+/** /register calls a minute, for the whole server. */
+export const REGISTER_LIMIT = { perMinute: Number(process.env.SEARCH_REGISTER_PER_MINUTE ?? 10), burst: Number(process.env.SEARCH_REGISTER_PER_MINUTE ?? 10) };
+
+/** Removes self-registered apps that never got a token within a day (agent clients, agc_, are the server's own). */
+export async function pruneClients(db: Db): Promise<number> {
+  const cutoff = new Date(Date.now() - UNUSED_CLIENT_TTL_MS);
+  const r = await db.execute(sql`delete from oauth_clients c where left(c.client_id, 4) <> 'agc_' and c.last_used_at is null and c.created_at < ${cutoff}
+    and not exists (select 1 from oauth_tokens t where t.client_id = c.client_id)
+    and not exists (select 1 from oauth_codes k where k.client_id = c.client_id)
+    and not exists (select 1 from oauth_pending p where p.client_id = c.client_id and p.expires_at > now())`);
+  return r.rowCount ?? 0;
+}
+
+async function insertClient(db: Db, full: OAuthClientInformationFull, o: { dcr: boolean; metadata?: Record<string, unknown> }): Promise<OAuthClientInformationFull> {
+  if (!full.client_id) throw new ServerError("No client id");
+  const uris = (full.redirect_uris ?? []).map(String);
+  if (!uris.length) throw new InvalidClientMetadataError("redirect_uris is required.");
+  const bad = uris.find((u) => !redirectAllowed(u));
+  if (bad) throw new InvalidClientMetadataError(`redirect_uri ${bad} is not allowed: use https, a loopback http address, or an app scheme.`);
+  const method = full.token_endpoint_auth_method ?? "client_secret_post";
+  if (!["none", "client_secret_post", "client_secret_basic"].includes(method)) throw new InvalidClientMetadataError(`token_endpoint_auth_method ${method} is not supported.`);
+  const grants = full.grant_types?.length ? full.grant_types : ["authorization_code", "refresh_token"];
+  if (grants.some((g) => g !== "authorization_code" && g !== "refresh_token")) throw new InvalidClientMetadataError("Only authorization_code and refresh_token grants are supported.");
+  const asked = (full.scope ?? "").split(/\s+/).filter(Boolean);
+  const unknown = asked.find((s) => !(SCOPES as readonly string[]).includes(s));
+  if (unknown) throw new InvalidClientMetadataError(`Unknown scope ${unknown}.`);
+  // E-06: an app that names no scope may read and ask; changing sources must be asked for by name
+  const scope = (asked.length ? asked : [...READ_SCOPES]).join(" ");
+  const name = String(full.client_name ?? "").trim().slice(0, 80) || "Unnamed client";
+  const { client_secret, client_secret_expires_at: _e, client_id, client_id_issued_at: _i, client_name: _n, redirect_uris: _r, token_endpoint_auth_method: _m, grant_types: _g, scope: _s, ...rest } = full;
+  await db.insert(oauthClients).values({
+    clientId: client_id, clientSecretHash: method === "none" || !client_secret ? null : sha256(client_secret),
+    clientName: name, redirectUris: uris, tokenEndpointAuthMethod: method, grantTypes: grants, scope,
+    metadata: { ...(o.dcr ? { response_types: (rest as Record<string, unknown>).response_types } : rest), ...(o.metadata ?? {}), ...(o.dcr ? { dcr: true } : {}) } as Record<string, unknown>,
+  });
+  // The secret goes back once, in this response, and is never stored in the clear.
+  return { ...full, client_name: name, redirect_uris: uris, token_endpoint_auth_method: method, grant_types: grants, scope, ...(method === "none" ? { client_secret: undefined, client_secret_expires_at: undefined } : {}) } as OAuthClientInformationFull;
+}
+
 export class PgOAuthProvider implements OAuthServerProvider {
   constructor(private deps: Deps) {}
   get db(): Db { return this.deps.db; }
@@ -141,29 +189,16 @@ export class PgOAuthProvider implements OAuthServerProvider {
         const [r] = await db.select().from(oauthClients).where(eq(oauthClients.clientId, clientId)).limit(1);
         return r ? clientInfo(r) : undefined;
       },
+      /** RFC 7591 registration from /register: limited (E-36) and stripped of metadata a client could use to pose as something else (E-52). */
       async registerClient(info: Omit<OAuthClientInformationFull, "client_id" | "client_id_issued_at">): Promise<OAuthClientInformationFull> {
-        const full = info as OAuthClientInformationFull;
-        if (!full.client_id) throw new ServerError("No client id");
-        const uris = (full.redirect_uris ?? []).map(String);
-        if (!uris.length) throw new InvalidClientMetadataError("redirect_uris is required.");
-        const bad = uris.find((u) => !redirectAllowed(u));
-        if (bad) throw new InvalidClientMetadataError(`redirect_uri ${bad} is not allowed: use https, a loopback http address, or an app scheme.`);
-        const method = full.token_endpoint_auth_method ?? "client_secret_post";
-        if (!["none", "client_secret_post", "client_secret_basic"].includes(method)) throw new InvalidClientMetadataError(`token_endpoint_auth_method ${method} is not supported.`);
-        const grants = full.grant_types?.length ? full.grant_types : ["authorization_code", "refresh_token"];
-        if (grants.some((g) => g !== "authorization_code" && g !== "refresh_token")) throw new InvalidClientMetadataError("Only authorization_code and refresh_token grants are supported.");
-        const asked = (full.scope ?? "").split(/\s+/).filter(Boolean);
-        const unknown = asked.find((s) => !(SCOPES as readonly string[]).includes(s));
-        if (unknown) throw new InvalidClientMetadataError(`Unknown scope ${unknown}.`);
-        const scope = (asked.length ? asked : [...SCOPES]).join(" ");
-        const name = String(full.client_name ?? "").trim().slice(0, 80) || "Unnamed client";
-        const { client_secret, client_secret_expires_at: _e, client_id, client_id_issued_at: _i, client_name: _n, redirect_uris: _r, token_endpoint_auth_method: _m, grant_types: _g, scope: _s, ...rest } = full;
-        await db.insert(oauthClients).values({
-          clientId: client_id, clientSecretHash: method === "none" || !client_secret ? null : sha256(client_secret),
-          clientName: name, redirectUris: uris, tokenEndpointAuthMethod: method, grantTypes: grants, scope, metadata: rest as Record<string, unknown>,
-        });
-        // The secret goes back once, in this response, and is never stored in the clear.
-        return { ...full, client_name: name, redirect_uris: uris, token_endpoint_auth_method: method, grant_types: grants, scope, ...(method === "none" ? { client_secret: undefined, client_secret_expires_at: undefined } : {}) } as OAuthClientInformationFull;
+        await pruneClients(db);
+        const [{ n } = { n: 0 }] = (await db.execute(sql`select count(*)::int as n from oauth_clients c where left(c.client_id, 4) <> 'agc_' and c.last_used_at is null and not exists (select 1 from oauth_tokens t where t.client_id = c.client_id)`)).rows as { n: number }[];
+        if (n >= MAX_UNUSED_CLIENTS) throw new InvalidClientMetadataError(`Too many apps are registered and not used yet (${n}). Wait a day, or remove apps in Settings, Agents.`);
+        // keep only what the flow reads; software_id, logo_uri, tos_uri and the rest are never stored
+        const { response_types, client_uri: _c, software_id: _s, software_version: _v, logo_uri: _l, tos_uri: _t, policy_uri: _p, contacts: _ct, jwks_uri: _j, jwks: _jk, ...known } = info as OAuthClientInformationFull & Record<string, unknown>;
+        void _c; void _s; void _v; void _l; void _t; void _p; void _ct; void _j; void _jk;
+        const pick = { client_id: known.client_id, client_secret: known.client_secret, client_secret_expires_at: known.client_secret_expires_at, client_id_issued_at: known.client_id_issued_at, client_name: known.client_name, redirect_uris: known.redirect_uris, token_endpoint_auth_method: known.token_endpoint_auth_method, grant_types: known.grant_types, scope: known.scope, ...(response_types ? { response_types } : {}) };
+        return insertClient(db, pick as OAuthClientInformationFull, { dcr: true });
       },
     };
   }
@@ -173,8 +208,9 @@ export class PgOAuthProvider implements OAuthServerProvider {
     const c = res as Context<AppEnv>;
     const kind = resourceKind(this.deps, params.resource?.href);
     if (!kind) throw new InvalidTargetError("Unknown resource for this server.");
-    const allowed = (client.scope ?? SCOPES.join(" ")).split(" ");
-    let scopes = params.scopes?.length ? params.scopes : kind === "mcp" ? MCP_DEFAULT_SCOPES : [...SCOPES];
+    const allowed = (client.scope ?? READ_SCOPES.join(" ")).split(" ");
+    // E-06: an app that asks for nothing gets reading; changing sources must be asked for by name
+    let scopes = params.scopes?.length ? params.scopes : kind === "mcp" ? MCP_DEFAULT_SCOPES : [...READ_SCOPES];
     scopes = scopes.filter((s) => (SCOPES as readonly string[]).includes(s));
     if (!params.scopes?.length) scopes = scopes.filter((s) => allowed.includes(s));
     if (!scopes.length) throw new InvalidScopeError("No scope this server knows.");
@@ -197,12 +233,17 @@ export class PgOAuthProvider implements OAuthServerProvider {
     // single use: the update wins once
     const [r] = await this.db.update(oauthCodes).set({ usedAt: new Date() })
       .where(and(eq(oauthCodes.codeHash, sha256(code)), isNull(oauthCodes.usedAt), sql`${oauthCodes.expiresAt} > now()`)).returning();
-    if (!r) throw new InvalidGrantError("Unknown, used or expired code.");
+    if (!r) {
+      // E-51: a code used twice means someone else may hold it; end what the first use issued
+      const [used] = await this.db.select({ usedAt: oauthCodes.usedAt }).from(oauthCodes).where(eq(oauthCodes.codeHash, sha256(code))).limit(1);
+      if (used?.usedAt) await this.db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.familyId, codeFamily(code)), isNull(oauthTokens.revokedAt)));
+      throw new InvalidGrantError(used?.usedAt ? "This code was already used; every token it gave is revoked. Sign in again." : "Unknown, used or expired code.");
+    }
     if (r.clientId !== client.client_id) throw new InvalidGrantError("The code was issued to another client.");
     if (redirectUri !== undefined && redirectUri !== r.redirectUri) throw new InvalidGrantError("redirect_uri does not match the authorization request.");
     if (resource && r.resource && resource.href !== r.resource) throw new InvalidTargetError("resource does not match the authorization request.");
     await this.touchClient(client.client_id);
-    return this.issue(client.client_id, r.userId, r.scopes, r.resource, localId("fam"));
+    return this.issue(client.client_id, r.userId, r.scopes, r.resource, codeFamily(code));
   }
 
   async exchangeRefreshToken(client: OAuthClientInformationFull, refreshToken: string, scopes?: string[], resource?: URL): Promise<OAuthTokens> {
@@ -248,9 +289,9 @@ export class PgOAuthProvider implements OAuthServerProvider {
   async verifyAccessToken(accessToken: string): Promise<AuthInfo> {
     const hash = sha256(accessToken);
     const [r] = await this.db.select().from(oauthTokens).where(and(eq(oauthTokens.tokenHash, hash), eq(oauthTokens.kind, "access"))).limit(1);
-    if (!r || !sameHash(r.tokenHash, hash)) throw new TokenProblem("unauthorized", "Unknown access token.");
+    if (!r || !sameHash(r.tokenHash, hash)) throw new TokenProblem("unauthorized", "Unknown access token. Sign in again: `pnpm run search login` in the Search folder, or run OAuth again.");
     if (r.revokedAt) throw new TokenProblem("unauthorized", "This token was revoked. Sign in again.");
-    if (r.expiresAt.getTime() <= Date.now()) throw new TokenProblem("token_expired", "The access token expired. Refresh it.");
+    if (r.expiresAt.getTime() <= Date.now()) throw new TokenProblem("token_expired", "The access token expired. Use the refresh token at /token, or sign in again with `pnpm run search login`.");
     if (!r.lastUsedAt || Date.now() - r.lastUsedAt.getTime() > 60_000) {
       await this.db.update(oauthTokens).set({ lastUsedAt: new Date() }).where(eq(oauthTokens.tokenHash, hash));
       await this.touchClient(r.clientId);
@@ -326,12 +367,20 @@ export async function denyPending(deps: Deps, c: Context, p: PendingRow, error =
   return c.redirect(clientRedirect(p, { error, error_description: description }), 302);
 }
 
+/** Names an app could borrow to look like something the person trusts (E-05, E-52). */
+const KNOWN_APPS = /\b(claude|anthropic|codex|openai|chatgpt|cursor|copilot|github|gemini|google|windsurf|vs ?code|visual studio|zed|one|withone|search for)\b/i;
+export const claimsKnownApp = (name: string) => KNOWN_APPS.test(name);
+
 async function renderConsent(deps: Deps, c: Context<AppEnv>, pendingId: string): Promise<string> {
   const [p] = await deps.db.select().from(oauthPending).where(eq(oauthPending.id, pendingId));
   const [cl] = await deps.db.select().from(oauthClients).where(eq(oauthClients.clientId, p!.clientId));
   const user = await signedInUser(c);
+  const redirect = new URL(p!.redirectUri);
+  const redirectKind = redirect.protocol === "http:" || (redirect.protocol === "https:" && ["localhost", "127.0.0.1", "[::1]"].includes(redirect.hostname)) ? "loopback" : redirect.protocol === "https:" ? "website" : "app";
+  const selfNamed = !!cl && !cl.clientId.startsWith("agc_");
   return consentPage({
-    pendingId, clientName: cl?.clientName ?? "An app", redirectHost: new URL(p!.redirectUri).host, scopes: p!.scopes,
+    pendingId, clientName: cl?.clientName ?? "An app", redirectHost: redirectKind === "app" ? `${redirect.protocol}//` : redirect.host, redirectKind,
+    unverified: selfNamed && claimsKnownApp(cl!.clientName), scopes: p!.scopes,
     user: user ? { name: user.name ?? user.email ?? "your account", isSample: user.isSample } : null,
     oneConfigured: !!deps.oneConnect,
   });
@@ -418,8 +467,14 @@ export function mountOAuth(app: Hono<AppEnv>, deps: Deps): PgOAuthProvider {
   app.get("/.well-known/oauth-protected-resource/mcp", (c) => c.json(resourceMetadata(baseFor(deps, c), "/mcp")));
   app.get("/.well-known/oauth-protected-resource/api/v1", (c) => c.json(resourceMetadata(baseFor(deps, c), "/api/v1")));
 
-  for (const p of ["/register", "/token", "/revoke"]) app.use(p, cors);
-  app.post("/register", noStore, clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0 }) as never);
+  // E-05: no CORS on /register, /token and /revoke. Agents, the CLI and scripts are not
+  // browsers; a web page must not be able to register an app and read the answer.
+  const registerLimit: MiddlewareHandler = async (c, next) => {
+    const wait = takeCall("register", REGISTER_LIMIT);
+    if (wait) { c.header("Retry-After", String(wait)); return c.json({ error: "temporarily_unavailable", error_description: `Too many apps registered in the last minute. Wait ${wait} s, then try again.` }, 429); }
+    return next();
+  };
+  app.post("/register", noStore, registerLimit, clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0 }) as never);
   app.post("/token", noStore, authenticateClient(provider), tokenHandler(provider) as never);
   app.post("/revoke", noStore, authenticateClient(provider), async (c) => {
     const body = (c.req.header("content-type") ?? "").includes("application/json") ? await c.req.json() : await c.req.parseBody();
@@ -499,6 +554,12 @@ export function apiBearer(deps: Deps, provider: PgOAuthProvider): MiddlewareHand
       c.header("WWW-Authenticate", wwwAuthenticate(deps, c, "/api/v1", e));
       return c.json({ error: { code: e.code, message: e.message } }, 401);
     }
+    // a bearer's calls a minute (robustness): 429 with Retry-After and what to do
+    const wait = takeCall(`api:${c.get("clientId")}`, API_LIMIT);
+    if (wait) {
+      c.header("Retry-After", String(wait));
+      return c.json({ error: { code: "rate_limited", message: tooMany(wait, API_LIMIT) } }, 429);
+    }
     return next();
   };
 }
@@ -518,13 +579,14 @@ export async function issueAgentSignIn(deps: Deps, userId: string, o: { agentId:
   const provider = new PgOAuthProvider(deps);
   const software = `withone-search-agent:${o.agentId}`;
   const rows = await deps.db.select().from(oauthClients).where(eq(oauthClients.clientName, o.clientName));
-  let clientId = rows.find((r) => (r.metadata as Record<string, unknown>)?.software_id === software)?.clientId;
+  // agc_ ids are minted here only, so a self-registered app can never pose as an agent's client (E-52)
+  let clientId = rows.find((r) => r.clientId.startsWith("agc_") && (r.metadata as Record<string, unknown>)?.software_id === software)?.clientId;
   if (!clientId) {
     clientId = localId("agc");
-    await provider.clientsStore.registerClient({
+    await insertClient(deps.db, {
       client_id: clientId, client_name: o.clientName, redirect_uris: ["http://127.0.0.1/callback"], token_endpoint_auth_method: "none",
-      grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: "search:read search:ask", software_id: software,
-    } as unknown as OAuthClientInformationFull);
+      grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: "search:read search:ask",
+    } as unknown as OAuthClientInformationFull, { dcr: false, metadata: { software_id: software } });
   }
   // one live sign-in per agent: a new Connect replaces the old one
   await deps.db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.userId, userId), eq(oauthTokens.clientId, clientId), isNull(oauthTokens.revokedAt)));

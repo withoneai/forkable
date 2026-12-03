@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { connect as netConnect, type Socket } from "node:net";
+import { searchHome } from "@search/core/home";
 import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -19,7 +20,8 @@ export class CliError extends Error {
 
 export interface TokenFile { server: string; clientId: string; accessToken: string; refreshToken: string; expiresAt: string; scopes: string[] }
 
-export const home = () => resolve(process.env.SEARCH_HOME || resolve(homedir(), ".search"));
+/** SEARCH_HOME (set by --home too), else ~/.search; a test never gets the real one (core home.ts). */
+export const home = () => searchHome();
 let tokenName: string | null = null;
 /**
  * Use an agent's own sign-in instead of the CLI's (`search mcp --as claude-desktop`):
@@ -435,10 +437,15 @@ export async function recoverRefresh(): Promise<TokenFile | null> {
 export interface ApiResult<T> { status: number; data: T; res: Response }
 
 /** A bearer request to /api/v1 on the signed-in server. Refreshes once on 401 or when the access token is about to expire. */
+/** The server --server named on this run (A-21): a sign-in for another server is an error, never a silent switch. */
+let explicitServer: string | null = null;
+export function setExplicitServer(s: string | null): void { explicitServer = s; }
+
 export async function api<T = any>(method: string, path: string, body?: unknown, opts: { server?: string } = {}): Promise<T> {
   await recoverRefresh().catch(() => null);
   let t = readToken();
   if (!t) throw new CliError("Not signed in. Run `pnpm run search login` in the Search folder first.", EXIT.notSignedIn);
+  opts = { server: opts.server ?? explicitServer ?? undefined };
   if (opts.server && opts.server !== t.server) throw new CliError(`Signed in to ${t.server}, not ${opts.server}. Run \`pnpm run search login --server ${opts.server}\`.`, EXIT.notSignedIn);
   if (nearExpiry(t)) t = await refresh(t);
   const send = (tok: TokenFile) => reach(`${tok.server}/api/v1${path}`, {

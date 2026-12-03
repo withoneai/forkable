@@ -204,9 +204,13 @@ the capability check passes (§4.13); drizzle-kit never generates them.
 | `profile_drafts` | `id` pk, `user_id`, `platform`, `step` (`platform`\|`models`\|`fields`\|`identity`\|`review`), `input` jsonb (chosen actions, samples), `proposal` jsonb `ProposalOutput`, `edits` jsonb, `validation` jsonb `ValidationReport`, `model` (LLM id or `rules`), `status` (`open`\|`saved`\|`discarded`), `created_at`, `updated_at` |
 
 Built-ins are upserted from `profiles/*/pack.json` at boot; a changed
-`profile_hash` makes a new version and marks sources on the old one
-"Update available" (they move only when the user accepts, or automatically
-when `SEARCH_AUTO_UPDATE_BUILTINS=1`).
+`profile_hash` makes a new version (`packages/core/src/profile/upgrade.ts`,
+merge rehearsal 2). A source on the built-in itself, and a person's copy still
+equal to a shipped version, move to the new version on their own when it reads
+the tool the same way (same fetch hash), and re-map at once from stored records
+with no calls to the tool. A new version that reads the tool again, or a copy
+the person edited, stays as it is and shows one "Update available" card with
+what changes in plain words; "Use the new setup" takes it. No flag.
 
 ### 4.3 Sources, cursors, runs
 
@@ -250,7 +254,7 @@ defines `search_unaccent` as identity.
 | Table | Columns |
 |---|---|
 | `chunk_embeddings` | `chunk_id` pk fk cascade, `user_id`, `model` (`openai:text-embedding-3-small@1536`), `embedding` vector(1536), `created_at`. HNSW (`embedding` vector_cosine_ops) with `m = 16, ef_construction = 64`; btree (`user_id`,`model`). |
-| `embedding_cache` | `text_hash`, `model`, `embedding` vector(1536), `created_at`; pk (`text_hash`,`model`) |
+| `embedding_cache` | Retired (E-21): it kept a second copy of every vector. Each vector is stored once, on its chunk; the embed worker copies a vector one of the person's own chunks already has for the same `text_hash` and model, so the same text is still never paid for twice. `retireEmbeddingCache` (boot) moves cached vectors to waiting chunks, then drops the table. |
 | `pending_embeddings` | `chunk_id` pk, `user_id`, `model`, `attempts`, `next_at` (plain table, lives in the main schema so the queue works before the capability flips) |
 
 ### 4.8 Chat
@@ -1491,6 +1495,36 @@ branch. No push, no deploy, no publish without the owner's approval.
 
 ---
 
+## 20b. Time (decided 2026-12-03, audit D; wins over older sections on dates)
+
+1. **Every row names its time.** `when` is one time with its kind (sent, received, starts, due,
+   closes, created, edited, happened), written in the reader's zone with its offset and a short
+   human form. `times` lists every other time Search knows. A record with no date of its own says
+   "date unknown, first seen ...".
+2. **Primary time per kind.** Threads: the last message (the first is `created`). Events: start.
+   Meeting notes: when held. Tasks and deals: when made, with `due`/`closes` shown first while open.
+   Docs and contacts: last edit, else made.
+3. **Dates stay dates.** All-day events and due or close dates are calendar dates (`local_date`),
+   compared as dates in the reader's zone. An all-day end is the day after the last day.
+4. **Zone.** Request `tz`, else the person's saved zone (set by the browser), else the server's.
+5. **Order.** newest means newest that already happened, with what is ahead after it; `upcoming`
+   lists only what is ahead. Recency in best-first ranking weighs by kind and by distance either way.
+6. **Freshness and honesty.** Every list response carries `asOf`, `tz`, `freshness` per tool and
+   account, and `freshnessLine`. A tool is behind after three of its own intervals (at least an hour),
+   and its rows are `stale`.
+7. **Filters.** Ranges are closed ("this week" ends Sunday night); parts of a day are hours; an
+   anchor ("before the renewal") is measured from a thing and echoed, and never guessed when it could
+   be two things.
+8. **History.** Changes to tracked fields go to an append-only change log from the first sync on,
+   with the source's own history where the platform keeps one. `changes` polls it with a cursor;
+   `history` and `asOf` answer what was true when.
+9. **Relations.** Thread position on every row; a meeting's story (prep, the meeting with its notes,
+   follow-ups); copies of one thing never show twice on a timeline (consolidation).
+10. **Never** turn a sync time into when something happened, never overwrite a changed value
+    without a trace, never answer from a stale tool without saying so.
+
+Details and field names: `docs/CONTRACT.md` section 21 and `docs/time.md`.
+
 ## 21. Phase 1 build notes (core, 2026-10-29)
 
 Where the Phase 1 core differs from or adds to this spec. CONTRACT.md section 13 has the interface side.
@@ -1524,3 +1558,44 @@ Where the Phase 1 core differs from or adds to this spec. CONTRACT.md section 13
 | Activity actor | `runChatTurn` and `answerOnce` take who asked: MCP `ask` logs as `mcp`, a bearer REST chat or answer as `api`, each with the OAuth client id. |
 | Rows | Senders and attendees show the linked person's name when the provider gave an address or a Slack id; chat rows read "Sender: message"; HubSpot default stage ids show as labels; numeric and UUID owners are hidden. |
 | QA | `scripts/shoot.mjs` signs in to the sample on a real server and writes `docs/qa/phase4/` (37 screens, light and dark, 1024/1280/1536). |
+
+
+## 23. One thing, many records (consolidation, 2026-12-03, audit C)
+
+Search shows one row for one real-world thing kept in several places. Items stay exactly as
+synced; a layer above them groups items into **things**, and every grouping has a reason a
+person can read and undo. Precision first: a wrong merge is worse than a missed one, and the
+gate (`fixtures/sample/consolidation-pairs.json`, `test/consolidate-gate.test.ts`) fails on any
+wrong merge.
+
+**What folds automatically (exact keys, never two items of one source, a veto always wins):**
+the same record through two connections of a tool (`copy`); one calendar invite instance in two
+calendars (`ical`, the invite id plus the instance start); one email in two inboxes
+(`message_id`); the same doc or issue in two tools (its link or issue key); a key a profile
+declares (`identity`). Rules: an event and the notes taken in it (a note within 10 minutes with
+the same title or most of the same people, judged from the note's side, no guess when two events
+fit); the same deal in two CRMs (the title names a known company, amounts within 5%).
+
+**What groups a list without making one thing:** a recurring meeting's instances (one row,
+"Repeats, N times"), a chat channel's threads of one day ("N threads that day"). Links and issue
+keys in messages, mail and notes are mentions: the record they name says where it is mentioned.
+
+**People.** Email and tool ids merge records of one person; shared inboxes (role and rotating
+addresses) are never people. Name matches merge only at Jev 0.92 or more with a strong signal
+(same company; a personal address beside a work one; a person who moved: same full name, two
+companies, no overlap, someone in common) and no veto (both on one email or meeting; both busy in
+the same month at two companies). Everything else from 0.5 up waits in Review. Separate restores
+through chains and remembers "not the same" by address; Undo right after a Merge asks again.
+Same-name companies with two web addresses always wait in Review.
+
+**Time (with audit D's change log).** A folded row's shared fields take the value whose last
+change is newest by event time (the source's edit time, else the record's), never the sync order;
+the other values stay as conflicts with tool, account and date. A person's company history comes
+from what they sent and their CRM record's changes; the current company is the newest.
+
+**Review.** One queue ranked by impact times doubt, keys M N S U, groups answered at once with a
+preview and one Undo for the whole batch. Agents read it (`review_matches`), only a person decides.
+
+**At the merge.** Migration 0005 is additive; the backfill runs in batches after each run and in
+the scheduler, no tool calls. Rehearsed on a copy of a real index (82k items): migrations 0.1 s,
+re-map of 24 sources 473 s, backfill 40 s, no errors, no network attempts (CONTRACT 22).

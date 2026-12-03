@@ -230,7 +230,9 @@
       },
       "deletes": {
         "when": "item.subtype == 'message_deleted' || item.subtype == 'tombstone'",
-        "reconcile": "never"
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d",
+        "reconcileWindow": "30d"
       },
       "keep": "item.subtype != 'channel_join' && item.subtype != 'channel_leave' && item.subtype != 'channel_topic'",
       "fields": {

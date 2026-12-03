@@ -85,7 +85,7 @@ export function PlatformStep({ picked, onPick, onSubmit, creating, stages }: {
                       {r.inGrant && (r.accounts ?? 1) > 1 ? `${r.accounts} accounts` : r.inGrant && r.connectionLabel && r.connectionLabel !== r.name ? r.connectionLabel : r.category}
                     </span>
                     <span className="ml-auto flex shrink-0 items-center gap-2">
-                      {r.builtin && <span className="text-11 text-muted-foreground">Built in</span>}
+                      
                       {!r.inGrant && (
                         <span className={cn("flex items-center gap-1 text-11 text-muted-foreground transition-opacity duration-75", active ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
                           <Plus className="size-3" />Add

@@ -11,7 +11,7 @@ import { ENGINE_CHOICES, engineStatus, redetectLocalEngine } from "@search/core/
 import { connectConfigured } from "../config.js";
 import type { AppEnv } from "../deps.js";
 import { badRequest } from "../errors.js";
-import { currentUser, requireUser, signedInUser } from "../session.js";
+import { currentUser, requireUser, sidKey, signedInUser } from "../session.js";
 import { accessResponse } from "../views.js";
 import { endAgentSignInsOf } from "../agent-signins.js";
 import { cookieOnly, int, need, readJson } from "./lib.js";
@@ -42,7 +42,7 @@ accountRoutes.post("/signout", async (c) => {
   const u = await currentUser(c);
   // agents connected by this person stop with the sign-out, not in 30 days
   if (u) await endAgentSignInsOf(c.get("deps").db, u.id);
-  await c.get("deps").db.delete(sessions).where(eq(sessions.sid, c.get("sid")));
+  await c.get("deps").db.delete(sessions).where(eq(sessions.sid, sidKey(c.get("sid"))));
   return c.body(null, 204);
 });
 
@@ -56,7 +56,7 @@ accountRoutes.post("/connect/disconnect", async (c) => {
     await deps.oneConnect.disconnect(u.id).catch(() => {});
     forgetGrant(u.id);
   }
-  await deps.db.delete(sessions).where(eq(sessions.sid, c.get("sid")));
+  await deps.db.delete(sessions).where(eq(sessions.sid, sidKey(c.get("sid"))));
   return c.body(null, 204);
 });
 

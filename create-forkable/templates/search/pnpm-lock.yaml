@@ -4,13 +4,18 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  hono: ^4.13.16
+  '@hono/node-server': ^2.1.6
+  cross-spawn@7: ^7.1.0
+
 importers:
 
   .:
     devDependencies:
       '@withone/connect':
-        specifier: ^0.24.0
-        version: 0.24.0(react@19.3.1)
+        specifier: ^1.1.0
+        version: 1.1.0(react@19.3.1)
       concurrently:
         specifier: ^9.1.0
         version: 9.2.5
@@ -61,8 +66,8 @@ importers:
         specifier: workspace:*
         version: link:../pgvector
       '@withone/connect':
-        specifier: ^0.24.0
-        version: 0.24.0(react@19.3.1)
+        specifier: ^1.1.0
+        version: 1.1.0(react@19.3.1)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -105,10 +110,10 @@ importers:
     dependencies:
       '@hono/mcp':
         specifier: ^0.3.5
-        version: 0.3.5(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(hono-rate-limiter@0.5.4(hono@4.13.14))(hono@4.13.14)(zod@4.6.7)
+        version: 0.3.5(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(hono-rate-limiter@0.5.4(hono@4.13.23))(hono@4.13.23)(zod@4.6.7)
       '@hono/node-server':
-        specifier: ^2.1.0
-        version: 2.1.5(hono@4.13.14)
+        specifier: ^2.1.6
+        version: 2.1.11(hono@4.13.23)
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -116,8 +121,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/core
       '@withone/connect':
-        specifier: ^0.24.0
-        version: 0.24.0(react@19.3.1)
+        specifier: ^1.1.0
+        version: 1.1.0(react@19.3.1)
       dotenv:
         specifier: ^16.5.0
         version: 16.6.1
@@ -125,8 +130,8 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       hono:
-        specifier: ^4.13.0
-        version: 4.13.14
+        specifier: ^4.13.16
+        version: 4.13.23
       pg:
         specifier: ^8.16.0
         version: 8.23.1
@@ -162,8 +167,8 @@ importers:
         specifier: ^5.80.0
         version: 5.105.0(@types/react@19.3.0)(react@19.3.1)
       '@withone/connect':
-        specifier: ^0.24.0
-        version: 0.24.0(react@19.3.1)
+        specifier: ^1.1.0
+        version: 1.1.0(react@19.3.1)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -832,15 +837,15 @@ packages:
     resolution: {integrity: sha512-CquYSjbl9BuprbMMjvgO2owK7kdEA9wh2CJqAjn1Zk2QAM24y2OBSv5gz5O8jHCp39ae4dgIxOSonEVR+2PpJQ==}
     peerDependencies:
       '@modelcontextprotocol/sdk': ^1.29.0
-      hono: '*'
+      hono: ^4.13.16
       hono-rate-limiter: ^0.5.4
       zod: ^3.25.0 || ^4.0.0
 
-  '@hono/node-server@2.1.5':
-    resolution: {integrity: sha512-MgP/I06GdvsilDspMk/qmRzpk8LOUStP6jFAbSRi40W09DhoyUn+Mj7eyKICPqeYKybOjVFLVIAQzvu1bfIa7Q==}
+  '@hono/node-server@2.1.11':
+    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
     engines: {node: '>=20'}
     peerDependencies:
-      hono: ^4 || ^5.0.0-0
+      hono: ^4.13.16
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1142,9 +1147,9 @@ packages:
     peerDependencies:
       vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0
 
-  '@withone/connect@0.24.0':
-    resolution: {integrity: sha512-wjjTokufDY0drj+E27dNeC/vSwT87uG2Lxb/KFYsF6xx8mcZzEEhQrXoteAJwV4GuOoA4QwoeQ7qfwkBuhbY+A==}
-    engines: {node: '>=18'}
+  '@withone/connect@1.1.0':
+    resolution: {integrity: sha512-G4P1uPlsshkniAOrGbJpPbw+2X5Ux+7ca6Cu1/PobUyUnDqzahweoQ7T9BuUnGPNi34ZBl2U8489aAuU4if3fg==}
+    engines: {node: '>=22'}
     peerDependencies:
       react: '>=17'
       vue: '>=3'
@@ -1282,8 +1287,8 @@ packages:
     resolution: {integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==}
     engines: {node: '>= 0.10'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   csstype@3.2.3:
@@ -1591,14 +1596,14 @@ packages:
   hono-rate-limiter@0.5.4:
     resolution: {integrity: sha512-P3/cscAmz1hA+MuM+Hn9gP/EyO2zWv2aXIFkVYuLZkPzrPa4oaWdVCS94vyDlsNBgeMnE/Hr2+LznIKQxrF0ng==}
     peerDependencies:
-      hono: ^4.10.8
+      hono: ^4.13.16
       unstorage: ^1.17.3
     peerDependenciesMeta:
       unstorage:
         optional: true
 
-  hono@4.13.14:
-    resolution: {integrity: sha512-yhRLQ21U6qa9Hsu2N7Qcbh8tE+WKEcoErjIo56LeSGiGXGp9sA7UpE86Ui9uexb61KakiGwuHMn2QdV7w6i6kQ==}
+  hono@4.13.23:
+    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
   http-errors@2.0.1:
@@ -2590,17 +2595,17 @@ snapshots:
     dependencies:
       '@hapi/hoek': 11.0.7
 
-  '@hono/mcp@0.3.5(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(hono-rate-limiter@0.5.4(hono@4.13.14))(hono@4.13.14)(zod@4.6.7)':
+  '@hono/mcp@0.3.5(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(hono-rate-limiter@0.5.4(hono@4.13.23))(hono@4.13.23)(zod@4.6.7)':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2(zod@4.6.7)
-      hono: 4.13.14
-      hono-rate-limiter: 0.5.4(hono@4.13.14)
+      hono: 4.13.23
+      hono-rate-limiter: 0.5.4(hono@4.13.23)
       pkce-challenge: 5.0.1
       zod: 4.6.7
 
-  '@hono/node-server@2.1.5(hono@4.13.14)':
+  '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -2623,17 +2628,17 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.5(hono@4.13.14)
+      '@hono/node-server': 2.1.11(hono@4.13.23)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0
       express-rate-limit: 8.7.1(express@5.3.0)
-      hono: 4.13.14
+      hono: 4.13.23
       jose: 6.2.14
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -2855,7 +2860,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@withone/connect@0.24.0(react@19.3.1)':
+  '@withone/connect@1.1.0(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
@@ -2992,7 +2997,7 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -3290,11 +3295,11 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono-rate-limiter@0.5.4(hono@4.13.14):
+  hono-rate-limiter@0.5.4(hono@4.13.23):
     dependencies:
-      hono: 4.13.14
+      hono: 4.13.23
 
-  hono@4.13.14: {}
+  hono@4.13.23: {}
 
   http-errors@2.0.1:
     dependencies:

@@ -3,11 +3,13 @@ import { COPY, PRIORITY } from "@/lib/copy";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowUpRight, ChevronDown, ChevronRight, Copy, MapPin, Paperclip, Search as SearchIcon, Sparkles, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, Copy, MapPin, Paperclip, Search as SearchIcon, Sparkles, Video, X } from "lucide-react";
 import type { ItemDetail, ResultRow } from "@/contract/api-types";
 import { useEntity, useItem } from "@/lib/queries";
 import { Matches } from "@/components/entity/Matches";
-import { cn, fmtDateTime, fmtMoney, fmtRange, fmtRelative, KIND_LABEL, LANE_LABEL, MOD, displayName, nameForAddress, ownerName, stageLabel } from "@/lib/utils";
+import { TimeCell } from "@/components/results/TimeCell";
+import { whenTitle, whenWord } from "@/lib/when";
+import { cn, fmtDateTime, fmtMoney, fmtRange, fmtRelative, KIND_LABEL, LANE_LABEL, MOD, displayName, nameForAddress, ownerName, stageLabel, useTouch, platformName } from "@/lib/utils";
 import { SourceLogo } from "@/components/SourceLogo";
 import { AccountChip } from "@/components/AccountChip";
 import { useAccounts } from "@/lib/accounts";
@@ -18,6 +20,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { StateIcon } from "@/components/results/ResultRow";
+import { MemberList } from "@/components/results/Members";
 
 /** Wraps every case-insensitive occurrence of the query words, and the cited quote, in <mark>. */
 function Marked({ text, words, quote }: { text: string; words: string[]; quote?: string | null }) {
@@ -36,10 +39,14 @@ function Marked({ text, words, quote }: { text: string; words: string[]; quote?:
   );
 }
 
-export function PreviewPane({ row: given, words, quote, onClose, onNext, onAsk, takeover }: {
+export function PreviewPane({ row: given, words, quote, onClose, onNext, onAsk, takeover, sheet }: {
   row: ResultRow; words: string[]; quote: string | null; onClose: () => void; onNext: () => void; onAsk: () => void; takeover?: boolean;
+  /** Under 768px: a full-screen sheet over the list, Back returns to it, no keyboard hints (B-20a). */
+  sheet?: boolean;
 }) {
-  const q = useItem(given.id);
+  const touch = useTouch();
+  // a folded row (one thing, several records) opens the record it shows
+  const q = useItem(given.best ?? given.id);
   // A selected or cited item outside the current list arrives as a bare { id } (the list
   // refreshes under it while a source syncs): the header reads the item's own row once it loads.
   const row: ResultRow = q.data?.row ?? given;
@@ -62,9 +69,16 @@ export function PreviewPane({ row: given, words, quote, onClose, onNext, onAsk, 
   };
 
   return (
-    <section aria-label="Preview" data-testid="preview" className={cn("flex min-h-0 flex-col bg-card", takeover ? "absolute inset-0 z-20" : "h-full")}>
+    <section aria-label="Preview" data-testid="preview" data-sheet={sheet ? "1" : undefined} role={sheet ? "dialog" : undefined} aria-modal={sheet ? true : undefined}
+      className={cn("flex min-h-0 flex-col bg-card", sheet ? "slide-up fixed inset-0 z-40 w-full overflow-x-hidden" : takeover ? "absolute inset-0 z-20" : "h-full")}>
       {/* the header reads whole at any width: below 480px "Found in" and the tool name on Open step back */}
-      <header className="@container flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+      <header className={cn("@container flex shrink-0 items-center gap-2 border-b border-border", sheet ? "h-12 pl-1 pr-2" : "h-10 px-3")}>
+        {sheet && (
+          <button type="button" onClick={onClose} aria-label="Back to results" data-testid="sheet-back" autoFocus
+            className="flex size-9 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-card-hover [&>svg]:size-5 [&>svg]:stroke-[1.75]">
+            <ArrowLeft />
+          </button>
+        )}
         {known ? <SourceLogo platform={row.platform} size={16} /> : <Skeleton className="size-4 shrink-0 rounded-sm" />}
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground" title={known ? `Found in ${row.sourceName}` : undefined}>{known ? <><span className="hidden shrink-0 @[480px]:inline">Found in</span><span className="min-w-0 truncate text-foreground">{row.sourceName.split(" · ")[0]}</span>{acctLabel ? <AccountChip short={acct?.short ?? acctLabel} mark={acct?.mark} label={acctLabel} /> : <span className="shrink-0">· {KIND_LABEL[row.kind]}</span>}</> : "Loading"}</span>
         {row.url && (
@@ -72,8 +86,8 @@ export function PreviewPane({ row: given, words, quote, onClose, onNext, onAsk, 
             Open<span className="hidden @[480px]:inline"> in {row.sourceName.split(" · ")[0]}</span><ArrowUpRight className="size-3.5" />
           </a>
         )}
-        <IconButton label={copied ? "Copied" : "Copy link"} hint="Y" size="sm" onClick={copy} disabled={!row.url}><Copy /></IconButton>
-        <IconButton label="Close preview" hint="Esc" size="sm" onClick={onClose}><X /></IconButton>
+        {!sheet && <IconButton label={copied ? "Copied" : "Copy link"} hint="Y" size="sm" onClick={copy} disabled={!row.url}><Copy /></IconButton>}
+        {!sheet && <IconButton label="Close preview" hint="Esc" size="sm" onClick={onClose}><X /></IconButton>}
       </header>
       <div ref={body} className="min-h-0 flex-1 overflow-y-auto">
         {q.isError ? (
@@ -84,11 +98,18 @@ export function PreviewPane({ row: given, words, quote, onClose, onNext, onAsk, 
           <Body d={q.data} words={words} quote={quote} />
         )}
       </div>
-      <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-border bg-faint px-3 text-11 text-muted-foreground">
+      {/* keyboard hints are for keyboards: a phone or a narrow sheet gets one Ask button instead */}
+      {sheet || touch ? (
+        <footer className="flex h-11 shrink-0 items-center border-t border-border bg-faint px-2">
+          <button type="button" onClick={onAsk} className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-13 text-muted-foreground hover:bg-card-hover hover:text-foreground"><Sparkles className="size-3.5" />Ask about this</button>
+        </footer>
+      ) : (
+      <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-border bg-faint px-3 text-11 text-muted-foreground" data-testid="preview-keys">
         <button type="button" onClick={onAsk} className="inline-flex items-center gap-1.5 hover:text-foreground"><Sparkles className="size-3" />Ask about this<Kbd className="ml-0.5">{MOD}⇧J</Kbd></button>
         <span className="ml-auto inline-flex items-center gap-1.5">Open <Kbd>O</Kbd></span>
         <button type="button" onClick={onNext} className="inline-flex items-center gap-1.5 hover:text-foreground">Next <Kbd>J</Kbd></button>
       </footer>
+      )}
     </section>
   );
 }
@@ -100,13 +121,13 @@ function Classification({ d }: { d: ItemDetail }) {
   const auto = c.by === "jev" || c.by === "fixture";
   const by = auto ? COPY.markedAuto : c.by === "rules" ? "by rules" : "";
   const level = c.importance == null ? null : c.importance >= 0.75 ? "important" : c.importance >= 0.5 ? "useful" : c.importance >= 0.25 ? "routine" : "noise";
+  // one quiet chip, the rest in its tooltip: two ratings and "marked automatically" in a row read as warnings (design critic 15)
+  const why = [level && `Rated ${level}`, by && (auto ? `${by}. ${COPY.judgeSorted}` : by)].filter(Boolean).join(". ");
   return (
-    <p className="text-11 text-muted-foreground" data-testid="classification">
-      {c.lane && <>{PRIORITY} <span className="font-medium text-foreground">{LANE_LABEL[c.lane]}</span></>}
-      {level && <>{c.lane ? " · " : ""}{level}</>}
-      {by && <> · {auto
-        ? <Tooltip label={COPY.judgeSorted}><span tabIndex={0} className="underline decoration-dotted underline-offset-2">{by}</span></Tooltip>
-        : by}</>}
+    <p className="flex items-center gap-1.5 text-11 text-muted-foreground" data-testid="classification">
+      <Tooltip label={why || PRIORITY}>
+        <span tabIndex={0} className="inline-flex h-5 items-center rounded-sm bg-muted px-1.5 font-medium text-foreground">{c.lane ? LANE_LABEL[c.lane] : level}</span>
+      </Tooltip>
     </p>
   );
 }
@@ -142,10 +163,54 @@ function People({ d }: { d: ItemDetail }) {
   );
 }
 
+/** "In Attio and HubSpot", "In 2 of your Gmail accounts": where her own tools keep it, named, never a bare count. */
+function keptWhere(row: ResultRow): string {
+  const all = [...new Set((row.members ?? []).map((m) => m.platform))];
+  if (all.length === 1) {
+    const ps = all;
+    const accts = new Set(row.members!.map((m) => m.account ?? "")).size;
+    return accts > 1 ? `In ${accts} of your ${platformName(ps[0]!)} accounts` : `${row.members!.length} times in ${platformName(ps[0]!)}`;
+  }
+  // the app she is looking at is not "also"
+  const others = all.filter((p) => p !== row.platform);
+  const names = (others.length ? others : all).map(platformName);
+  return names.length === 1 ? `Also in ${names[0]}` : `Also in ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+/** One thing kept in several places (consolidation): every record behind it and why. */
+function KeptIn({ row }: { row: ResultRow }) {
+  const n = row.members?.length ?? 0;
+  if (n < 2) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid="kept-in">
+      <p className="label-caps">{keptWhere(row)}</p>
+      <MemberList row={{ ...row, best: row.id }} />
+    </div>
+  );
+}
+
+/** The messages, mails and notes that link to or name this record (a Drive link in Slack, ACME-311 in a mail). */
+function MentionedIn({ row }: { row: ResultRow }) {
+  const m = row.mentionedIn;
+  if (!m?.count) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid="mentioned-in">
+      <p className="label-caps">Mentioned in {m.count} {m.count === 1 ? "place" : "places"}</p>
+      {m.items.map((x) => (
+        <Link key={x.id} to={`/item/${x.id}`} className="flex h-8 items-center gap-2 rounded-md px-1.5 text-xs transition-colors hover:bg-card-hover">
+          <SourceLogo platform={x.platform} size={14} />
+          <span className="min-w-0 flex-1 truncate">{x.title}</span>
+          <span className="tnum text-11 text-muted-foreground">{fmtRelative(x.occurredAt)}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 function Related({ rows: all }: { rows: ResultRow[] }) {
   // the same person or company from two CRMs is one related entry
   const seen = new Set<string>();
-  const rows = all.filter((r) => { if (r.kind !== "person" && r.kind !== "company") return true; const k = `${r.kind}|${r.title.toLowerCase()}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  // one line per real person or company: the same thing twice folds, two people who share a name stay two (B-31)
+  const rows = all.filter((r) => { if (r.kind !== "person" && r.kind !== "company") return true; const k = r.thingId && r.thingId !== r.id ? r.thingId : `${r.kind}|${r.title.toLowerCase()}|${(r.context ?? "").toLowerCase()}`; if (seen.has(k)) return false; seen.add(k); return true; });
   if (!rows.length) return null;
   return (
     <div className="flex flex-col gap-1">
@@ -155,7 +220,7 @@ function Related({ rows: all }: { rows: ResultRow[] }) {
           <SourceLogo platform={r.platform} size={14} />
           <span className="w-14 shrink-0 text-11 text-muted-foreground">{KIND_LABEL[r.kind]}</span>
           <span className="min-w-0 flex-1 truncate">{r.kind === "message" && r.snippet ? <><span className="text-muted-foreground">{r.title} · </span>{r.snippet}</> : r.title}</span>
-          <span className="tnum text-11 text-muted-foreground">{fmtRelative(r.occurredAt)}</span>
+          <TimeCell row={r} className="text-11 text-muted-foreground" />
         </Link>
       ))}
     </div>
@@ -219,12 +284,12 @@ function Body({ d, words, quote }: { d: ItemDetail; words: string[]; quote: stri
       <Classification d={d} />
     </div>
   );
-  const wrap = (children: ReactNode) => <div className="fade-in flex flex-col gap-4 p-4">{children}<Related rows={d.related} /></div>;
+  const wrap = (children: ReactNode) => <div className="fade-in flex flex-col gap-4 p-4">{children}<KeptIn row={d.row} /><MentionedIn row={d.row} /><Related rows={d.related} /></div>;
 
   switch (f.kind) {
     case "email_thread":
       return wrap(<>
-        {head(<>{f.messageCount} {f.messageCount === 1 ? "message" : "messages"} · {fmtDateTime(r.occurredAt)}{f.hasAttachment && <span className="ml-1.5 inline-flex items-center gap-1"><Paperclip className="size-3" />attachment</span>}</>)}
+        {head(<>{f.messageCount} {f.messageCount === 1 ? "message" : "messages"} · <WhenLong row={r} />{f.hasAttachment && <span className="ml-1.5 inline-flex items-center gap-1"><Paperclip className="size-3" />attachment</span>}</>)}
         <People d={d} />
         {d.parts.length ? <Messages d={d} words={words} quote={quote} /> : <Sections d={d} words={words} quote={quote} />}
       </>);
@@ -270,7 +335,7 @@ function Body({ d, words, quote }: { d: ItemDetail; words: string[]; quote: stri
     }
     case "deal":
       return wrap(<>
-        {head(<>{f.companyName} · updated {fmtRelative(r.updatedAt ?? r.occurredAt)}</>)}
+        {head(<>{f.companyName && <>{f.companyName} · </>}<TimeCell row={r} /></>)}
         <div className="flex items-baseline gap-3"><span className="tnum text-xl font-semibold tracking-tight">{fmtMoney(f.amount, f.currency)}</span>{f.stage && <Badge>{stageLabel(f.stage)}</Badge>}</div>
         <Props items={d.properties.filter((p) => p.label !== "Amount" && p.label !== "Stage" && !(p.label === "Owner" && !ownerName(String(p.value ?? ""))))} />
         <People d={d} />
@@ -285,7 +350,7 @@ function Body({ d, words, quote }: { d: ItemDetail; words: string[]; quote: stri
       </>);
     case "message":
       return wrap(<>
-        {head(<>{f.channel ? (f.channel.startsWith("#") || r.platform !== "slack" ? f.channel : `#${f.channel}`) : r.title} · {fmtDateTime(r.occurredAt)}{f.replyCount ? ` · ${f.replyCount} replies` : ""}</>)}
+        {head(<>{f.channel ? (f.channel.startsWith("#") || r.platform !== "slack" ? f.channel : `#${f.channel}`) : r.title} · <WhenLong row={r} />{f.replyCount ? ` · ${f.replyCount} replies` : ""}</>)}
         {d.parts.some((p) => p.kind === "message") ? <Messages d={d} words={words} quote={quote} /> : (
           <div className="flex gap-2.5">
             <Avatar name={r.people.find((p) => p.role === "author" || p.role === "from")?.name ?? "?"} size="md" />
@@ -311,7 +376,7 @@ function Body({ d, words, quote }: { d: ItemDetail; words: string[]; quote: stri
       </>);
     default:
       return wrap(<>
-        {head(<>{fmtDateTime(r.occurredAt)}</>)}
+        {head(<WhenLong row={r} />)}
         <Props items={d.properties} />
         <Sections d={d} words={words} quote={quote} />
       </>);
@@ -337,4 +402,15 @@ function PersonMatches({ id }: { id: string }) {
 /** A CRM deal's body repeats its fields ("Stage contractsent. 84000 USD. Closes 2026-11-14"); keep the notes. */
 function dealNotes(body: string): string {
   return body.split(/(?<=\.)\s+/).filter((x) => !/^(Stage|Closes|Pipeline|Owner)\b|^\d[\d.,]*\s+[A-Z]{3}\.?$/.test(x.trim())).join(" ").replace(/\.\.+/g, ".").trim();
+}
+
+/** "sent Thu, Dec 3, 2:53 AM" (or just the date for a date with no time), the server's whole sentence with its zone on hover. */
+function WhenLong({ row }: { row: ResultRow }) {
+  const w = row.when;
+  if (!w?.at) return <>{fmtDateTime(row.occurredAt)}</>;
+  const t = Date.parse(w.at);
+  const text = w.dateOnly
+    ? new Date(`${w.at.slice(0, 10)}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+    : new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.tz });
+  return <span className="tnum" data-testid="when-long" title={whenTitle(w)}>{whenWord(w.kind, t <= Date.now())} {text}</span>;
 }

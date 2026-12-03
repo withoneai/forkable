@@ -1,12 +1,12 @@
 {
   "$comment": "Numbers the keyless demo must print (SPEC 18) that come from the fixtures alone. Chunk and vector counts depend on the chunker and are not pinned here.",
-  "items": 205,
+  "items": 206,
   "bySource": {
     "hubspot": 23,
     "attio": 19,
     "gmail": 27,
     "outlook-mail": 14,
-    "google-calendar": 18,
+    "google-calendar": 19,
     "outlook-calendar": 5,
     "notion": 8,
     "linear": 19,
@@ -47,8 +47,8 @@
     "google-calendar": {
       "events": 20,
       "cancelled": 1,
-      "items": 18,
-      "personalEvents": 4,
+      "items": 19,
+      "personalEvents": 5,
       "farFuture": 1,
       "accounts": 2
     },
@@ -120,13 +120,13 @@
   },
   "matches": {
     "merged": 1,
-    "pending": 1,
+    "pending": 2,
     "rejected": 1
   },
   "lanes": {
-    "fyi": 133,
-    "vip": 38,
-    "low": 26,
+    "fyi": 112,
+    "vip": 30,
+    "low": 25,
     "needs_you": 6,
     "waiting": 6
   },
@@ -148,7 +148,7 @@
         "Globex renewal signature call",
         "Globex legal redline, final"
       ],
-      "note": "after Jev rerank (rerank.json); the deal is first (Attio and HubSpot keep it, one row since 2026-11-12), RRF alone puts the signature call first"
+      "note": "after Jev rerank (rerank.json); the deal is first (Attio and HubSpot keep it, one row since 2026-11-12). Since recency weighs by kind (audit D-22, 2026-12-03) the deal is first before rerank too; rerank reorders the rows after it"
     }
   },
   "ask": {

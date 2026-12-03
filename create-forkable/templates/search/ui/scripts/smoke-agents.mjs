@@ -21,6 +21,9 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { watchRealHome } from "../../packages/core/src/real-home-guard.mjs";
+// fails the run loudly if it touched the real ~/.search; sets SEARCH_SMOKE=1 for every child
+watchRealHome("smoke-agents.mjs");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiDir = resolve(here, "..");
@@ -34,16 +37,17 @@ if (base && /:(5680|52289)(\/|$)/.test(base) && process.env.SEARCH_LIVE_OK !== "
   console.error(`Refusing ${base}: that is the running Search on ~/.search.`);
   process.exit(2);
 }
-// MOCK_URL: a mock UI that is already running (VITE_MOCK=1), instead of starting one on 5781
+// MOCK_URL: a mock UI that is already running (VITE_MOCK=1), instead of starting one on 5781 (MOCK_PORT changes it)
 const mock = !base;
 if (!base && process.env.MOCK_URL) base = process.env.MOCK_URL;
 let child = null;
 async function up(url) { try { return (await fetch(url)).ok; } catch { return false; } }
 if (!base) {
-  base = "http://localhost:5781";
-  child = spawn("npx", ["vite", "--port", "5781", "--strictPort"], { cwd: uiDir, env: { ...process.env, VITE_MOCK: "1", NODE_ENV: "development" }, stdio: "ignore" });
+  const mockPort = process.env.MOCK_PORT || "5781";
+  base = `http://localhost:${mockPort}`;
+  child = spawn("npx", ["vite", "--port", mockPort, "--strictPort"], { cwd: uiDir, env: { ...process.env, VITE_MOCK: "1", NODE_ENV: "development" }, stdio: "ignore" });
   for (let i = 0; i < 60 && !(await up(base)); i++) await new Promise((r) => setTimeout(r, 500));
-  if (!(await up(base))) { console.error("could not start the mock UI on 5781"); child.kill(); process.exit(1); }
+  if (!(await up(base))) { console.error(`could not start the mock UI on ${mockPort}`); child.kill(); process.exit(1); }
 }
 
 const browser = await chromium.launch({ headless: !process.env.SMOKE_HEADED });
@@ -92,8 +96,17 @@ for (const theme of ["light", "dark"]) {
     console.log(`  ok     [${theme}] every agent config path is in a temp folder`);
   }
 
-  await step("the sidebar's Agents link opens the Agents screen", async () => {
-    await page.getByRole("link", { name: "Agents" }).first().click();
+  await step("Agents has one home: the sidebar leads there until an AI app is connected, Settings always does", async () => {
+    const connected = await page.evaluate(async () => (await (await fetch("/api/v1/agents/prompt")).json().catch(() => null))?.reason === "connected").catch(() => false);
+    const side = page.getByRole("navigation").getByRole("link", { name: /AI app/ });
+    if (connected) {
+      if (await side.count()) throw new Error("a sidebar entry for Agents stays after an app is connected");
+      await page.goto(`${base}/settings`);
+      await page.getByRole("link", { name: "Agents", exact: true }).first().click();
+    } else {
+      expect(!(await page.getByRole("navigation").getByRole("link", { name: "Agents", exact: true }).count()), "a second Agents entry in the sidebar");
+      await side.first().click();
+    }
     await page.waitForURL((u) => u.pathname === "/settings/agents", { timeout: 5000 });
     await page.getByTestId("agents-screen").waitFor({ timeout: 5000 });
     await page.getByTestId("agent-cards").waitFor({ timeout: 10_000 });
@@ -202,12 +215,10 @@ for (const theme of ["light", "dark"]) {
   await page.screenshot({ path: `${QA}/agents-${theme}-1440-connected${mock ? "-mock" : ""}.png`, fullPage: true });
 
   if (mock) {
-    await step("Connect on Codex: Added, one step left, then Connected once it signs in", async () => {
+    await step("Connect on Codex: Connected at once, no browser step (it runs the bridge)", async () => {
       await card("codex").getByTestId("agent-connect").click();
-      await page.waitForFunction(() => document.querySelector('[data-testid="agent-codex"]')?.getAttribute("data-state") === "added", null, { timeout: 5000 });
-      expect(/browser tab/.test(await card("codex").getByTestId("agent-next-step").innerText()), "no step");
-      await page.screenshot({ path: `${QA}/agents-${theme}-1440-one-step-left-mock.png`, fullPage: true });
-      await page.waitForFunction(() => document.querySelector('[data-testid="agent-codex"]')?.getAttribute("data-state") === "connected", null, { timeout: 12_000 });
+      await page.waitForFunction(() => document.querySelector('[data-testid="agent-codex"]')?.getAttribute("data-state") === "connected", null, { timeout: 5000 });
+      expect(!(await card("codex").getByTestId("agent-next-step").count()), "a step left on Codex");
       await card("codex").getByTestId("agent-remove").click();
       await card("codex").getByTestId("agent-remove").click();
       await page.waitForFunction(() => document.querySelector('[data-testid="agent-codex"]')?.getAttribute("data-state") === "not_connected", null, { timeout: 5000 });

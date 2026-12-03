@@ -64,6 +64,8 @@ const ALLOW_FILES = {
   "ui/src/screens/ConnectSetup.tsx": "developer screen: the person setting up the Connect app needs the real terms",
   "ui/src/contract/api-types.ts": "types only",
 };
+/** Files that may read an error's raw .message: the error layer itself and the API plumbing that builds errors. */
+const RAW_ERROR_OK = new Set(["ui/src/lib/errors.ts", "ui/src/lib/api.ts", "ui/src/lib/chatStream.ts"]);
 /** Folders that are not screens: the mock server's sample world (emails, docs, meeting titles). */
 const SKIP_DIRS = ["ui/src/mock"];
 
@@ -166,7 +168,32 @@ for (const file of walk(SRC)) {
     }
   };
 
+  // B-03: no raw error text on screen. An error's .message goes through ui/src/lib/errors.ts
+  // (explain, explainSourceError, errorToast) and shows only inside ErrorDetails.
+  const rawError = (n) => {
+    if (RAW_ERROR_OK.has(rel) || !ts.isPropertyAccessExpression(n) || n.name.getText(sf) !== "message") return;
+    const base = n.expression.getText(sf).replace(/[?!]$/, "");
+    if (!/(^|[.(\s])(e|err|error|ev\.error|[a-zA-Z]*Error|lastError)\)?$/.test(base) && !/as Error\)$/.test(base)) return;
+    const fnStop = (a) => ts.isArrowFunction(a) || ts.isFunctionDeclaration(a) || ts.isMethodDeclaration(a);
+    for (let a = n.parent; a && !fnStop(a); a = a.parent) {
+      if (ts.isCallExpression(a) && /^(explain|explainSourceError|looksRaw|test|setNeedsModel)$/.test((a.expression.name ?? a.expression).getText(sf))) return;
+      if (ts.isJsxAttribute(a) && a.name.getText(sf) === "technical") return;
+    }
+    for (let a = n.parent; a && !fnStop(a); a = a.parent) {
+      const shown = ts.isJsxExpression(a)
+        || (ts.isPropertyAssignment(a) && TEXT_KEYS.has(a.name.getText(sf).replace(/^["']|["']$/g, "")))
+        || (ts.isPropertyAssignment(a) && /^(error|text)$/.test(a.name.getText(sf)))
+        || (ts.isCallExpression(a) && /^(toast|setError|setMsg|setNote|notify|alert)$/.test(a.expression.getText(sf)));
+      if (shown) {
+        if (/copy-ok/.test(lines[sf.getLineAndCharacterOfPosition(n.getStart(sf)).line - 1] ?? "")) return;
+        hits.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}  raw error text on screen ("${n.getText(sf)}"): use explain() / errorToast() from lib/errors.ts`);
+        return;
+      }
+    }
+  };
+
   const visit = (n) => {
+    rawError(n);
     if (ts.isJsxText(n)) add(n, n.text, "jsx");
     else if (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) {
       if (n.tagName.getText(sf) === "select") hits.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}  native <select>: use components/ui/Select`);

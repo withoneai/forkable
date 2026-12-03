@@ -11,13 +11,13 @@ export function Toaster() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          role="status"
+          role={t.tone === "destructive" ? "alert" : "status"}
           className={cn(
-            "slide-up pointer-events-auto flex h-9 min-w-[280px] max-w-[520px] items-center gap-3 rounded-lg border border-border bg-card pl-3 pr-1.5 text-13 shadow-float",
+            "slide-up pointer-events-auto flex min-h-9 min-w-[280px] max-w-[min(520px,calc(100vw-2rem))] items-center gap-3 rounded-lg border border-border bg-card py-1.5 pl-3 pr-1.5 text-13 shadow-float",
             t.tone === "destructive" && "text-destructive-text",
           )}
         >
-          <span className="truncate">
+          <span className={cn(t.tone === "destructive" ? "line-clamp-3" : "truncate")}>
             <span className="font-medium">{t.title}</span>
             {t.detail && <span className="text-muted-foreground"> · {t.detail}</span>}
           </span>

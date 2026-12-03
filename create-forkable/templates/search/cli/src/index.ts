@@ -3,14 +3,15 @@
 //
 // Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 server not running.
 
-import { homedir } from "node:os";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { assertHomeAllowed, searchHome } from "@search/core/home";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { login, logout, openBrowser } from "./login.js";
 import { mcpConfig, MCP_CLIENTS, type McpClient } from "./mcp-config.js";
-import { api, CliError, EXIT, fsProblem, home, readToken, serverUrl } from "./remote.js";
+import { api, CliError, EXIT, fsProblem, home, readToken, serverUrl, setExplicitServer } from "./remote.js";
 import { bridge } from "./bridge.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -18,7 +19,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 // ---------- args ----------
 
 interface Args { _: string[]; flags: Record<string, string | boolean> }
-const VALUE_FLAGS = new Set(["limit", "source", "type", "server", "client", "sort", "query", "as", "offset", "max-chars", "home"]);
+const VALUE_FLAGS = new Set(["limit", "source", "type", "server", "client", "sort", "query", "as", "offset", "max-chars", "home", "since", "until", "tz", "time", "entity", "item", "upcoming", "from", "with", "container", "status", "amount", "after", "before", "cursor", "as-of"]);
+/** Flags that take no value. Anything else is a usage error (exit 2), never a word in the query (A-20). */
+const BOOL_FLAGS = new Set(["no-vectors", "json", "exact", "literal", "full", "help", "version", "remove", "sample", "yes", "no-open", "raw", "fail-empty"]);
 function parseArgs(argv: string[]): Args {
   const out: Args = { _: [], flags: {} };
   for (let i = 0; i < argv.length; i++) {
@@ -26,6 +29,7 @@ function parseArgs(argv: string[]): Args {
     if (a === "--") { out._.push(...argv.slice(i + 1)); break; }
     if (a.startsWith("--")) {
       const [k, v] = a.slice(2).split("=", 2) as [string, string | undefined];
+      if (!VALUE_FLAGS.has(k) && !BOOL_FLAGS.has(k)) throw new CliError(`Unknown option --${k}. See search --help.`, EXIT.usage);
       if (v !== undefined) out.flags[k] = v;
       else if (VALUE_FLAGS.has(k)) out.flags[k] = argv[++i] ?? "";
       else out.flags[k] = true;
@@ -36,6 +40,7 @@ function parseArgs(argv: string[]): Args {
 }
 
 // ---------- output ----------
+
 
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const dim = (s: string) => (tty ? `\x1b[2m${s}\x1b[22m` : s);
@@ -48,6 +53,36 @@ const when = (iso: string | null | undefined) => {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 };
 const say = (s = "") => process.stdout.write(`${s}\n`);
+
+// ---------- time (audit D) ----------
+
+const VERB: Record<string, string> = { sent: "sent", received: "received", starts: "starts", due: "due", closes: "closes", created: "created", edited: "edited", happened: "held" };
+/** "sent 12 hours ago", "starts in 5 days", "due in 3 weeks": the kind of time and how far it is. */
+function whenCell(x: any): string {
+  const w = x?.when;
+  if (!w) return when(x?.occurredAt);
+  // a record with no date of its own: "first seen 3 days ago", never "created date unknown"
+  if (w.guessed) return String(w.human).split(", ")[1] ?? "first seen";
+  const rel = String(w.human).split(", ")[0] ?? "";
+  const verb = VERB[w.kind] ?? w.kind;
+  return w.kind === "starts" && !x.upcoming ? `started ${rel}` : `${verb}${verb ? " " : ""}${rel}`;
+}
+/** The rest of `when.human` after the relative words: "Thu 3 Dec 02:30 GMT+3". */
+const whenAbs = (x: any) => (x?.when ? String(x.when.human).split(", ").slice(x.when.guessed ? 2 : 1).join(", ") : "");
+/** The first line of every list: as of when, and any tool that is not current. */
+function asOfLine(r: any): void {
+  if (!r?.freshnessLine) return;
+  const allCurrent = (r.freshness ?? []).every((f: any) => f.state === "current");
+  say(allCurrent ? dim(r.freshnessLine) : r.freshnessLine);
+}
+function timeParams(params: URLSearchParams, a: Args): void {
+  for (const k of ["since", "until", "time", "sort"]) if (typeof a.flags[k] === "string") params.set(k, a.flags[k] as string);
+  const tz = typeof a.flags.tz === "string" ? a.flags.tz : localZone();
+  if (tz) params.set("tz", tz);
+}
+function rowLine(x: any, i: number): string {
+  return `${dim(String(i + 1).padStart(2))}  ${cut(whenCell(x), 22)} ${cut(x.sourceName, 16)} ${cut(x.kind, 8)} ${bold(cut(x.title, 52))} ${dim(whenAbs(x))}${x.stale ? dim(" (may be out of date)") : ""}`;
+}
 const json = (v: unknown) => say(JSON.stringify(v, null, 2));
 
 const HELP = `search, one search box for everything you connect
@@ -58,17 +93,33 @@ Usage
   search                         start the app on http://localhost:52289 and open it
   search start                   same
   search demo                    the keyless Acme demo, in process (no server)
+  search export [file] [--no-vectors]   everything Search keeps, as one .jsonl.gz file
+  search import <file>           load an export into a new, empty SEARCH_HOME
+  search doctor [--json]         check this install and say what to fix
   search login [--server URL]    sign in (OAuth in your browser, Sign in with One)
   search logout | whoami
-  search "<query>" [--json] [--limit N] [--source gmail] [--type deal] [--exact]
+  search "<query>" [--json] [--limit N] [--offset N] [--exact] [--raw] [--fail-empty]
+                 [--sort best|newest|oldest|upcoming] [--since T] [--until T] [--time happened|edited|due] [--tz Zone]
+                 [--source gmail] [--type deal] [--from priya] [--with globex.com] [--container deals]
+                 [--status contractsent] [--amount ">=50000"] [--group conversation]
+                                 T is a date (2026-11-30), a time (ISO) or a word (yesterday, this-week)
                                  plain sentences are read as filters ("emails from priya last week");
-                                 --exact searches the words as typed
+                                 --exact searches the words as typed; --fail-empty exits 1 on no results
+  search timeline "<person, company or words>" [--entity id | --item id] [--limit N] [--upcoming N] [--json]
+                                 coming up, then earlier, newest first; --as-of T: what was known then
+  search changes [--since 1d | --cursor C] [--limit N] [--json]
+                                 new, changed and removed things, oldest first, with the cursor to poll with
+  search story <meetingId|dealId> [--json]   a meeting's prep and follow-ups, or a deal's chain
+  search history <itemId> [--json]   each tracked field now and before (stage, status, due, ...)
+                                 --raw lists every record, not one row per thing
   search ask "<question>" [--json] [--query "<narrow to>"]
+  search review [--json]          records Search is not sure are one person (decide in the app)
   search open <itemId>
   search fetch <itemId> [--json] [--offset N] [--max-chars N]   the full text of one item
   search sources [list | sync <id> | pause <id> | resume <id>] [--json]
   search profiles [list | export <id> [file] | import <file|url> [--yes] | validate <file>]
-  search install [claude-code|codex|cursor|claude-desktop] [--remove] [--server URL] [--json]
+  search install [claude-code|codex|cursor|claude-desktop] [--sample] [--remove] [--server URL] [--json]
+                                 --sample signs the agent in to the Acme sample, no browser
                                  add Search to a coding agent (no agent: list them)
   search mcp [--server URL] [--as <agent>]   stdio MCP bridge to the running Search
   search mcp-config [--client claude-code|codex|cursor|vscode|claude-desktop|json] [--server URL]
@@ -80,18 +131,24 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 server not running.`;
 
 async function demo(): Promise<number> {
   const { bootDatabase, detectCapability, dropSchema, ensureVectorSchema, maskDatabaseUrl, runDemo, runMigrations } = await import("@search/core");
-  const home = process.env.SEARCH_HOME || resolve(homedir(), ".search");
+  // the demo never touches the person's own Search (E-30): its own throwaway folder and Postgres,
+  // never ~/.search and never a Postgres already running on 55441 (SEARCH_DEMO_HOME keeps one to reuse)
+  const external = process.env.SEARCH_DATABASE_URL || null;
+  const tmpHome = !external && !process.env.SEARCH_DEMO_HOME ? mkdtempSync(join(tmpdir(), "search-demo-")) : null;
+  const home = tmpHome ?? process.env.SEARCH_DEMO_HOME ?? resolve(homedir(), ".search");
+  assertHomeAllowed(home);
   const schema = "search_demo";
   const quiet: string[] = [];
   let b;
   try {
     b = await bootDatabase({
-      home, pgPort: Number(process.env.SEARCH_PG_PORT || 55441), databaseUrl: process.env.SEARCH_DATABASE_URL || null,
+      home, pgPort: Number(process.env.SEARCH_DEMO_PG_PORT || 55741), databaseUrl: external,
       forceKeyword: process.env.SEARCH_FORCE_KEYWORD === "1", schema, log: (l) => quiet.push(l),
     });
   } catch (e) {
     console.error(`Database: could not start (${(e as Error).message})`);
     for (const l of quiet) console.error(`  ${l}`);
+    if (tmpHome) rmSync(tmpHome, { recursive: true, force: true });
     return 1;
   }
   let ok = false;
@@ -114,8 +171,99 @@ async function demo(): Promise<number> {
   } finally {
     await dropSchema(b.db, schema).catch(() => {});
     await b.stop();
+    if (tmpHome) rmSync(tmpHome, { recursive: true, force: true });
   }
   return ok ? 0 : 1;
+}
+
+/** Boots the database of SEARCH_HOME in process (reusing the running embedded Postgres if Search is up). */
+async function bootHomeDb(quiet: string[]) {
+  const { bootDatabase } = await import("@search/core");
+  const home = searchHome();
+  const b = await bootDatabase({
+    home, pgPort: Number(process.env.SEARCH_PG_PORT || 55441), databaseUrl: process.env.SEARCH_DATABASE_URL || null,
+    forceKeyword: process.env.SEARCH_FORCE_KEYWORD === "1", log: (l) => quiet.push(l),
+  });
+  return { b, home };
+}
+
+/** `search export [file] [--no-vectors]`: everything Search keeps, as one gzip JSON Lines file (E-16). */
+async function exportCmd(a: Args): Promise<number> {
+  const { exportToFile } = await import("@search/core");
+  const file = resolve(a._[1] ?? `search-export-${new Date().toISOString().slice(0, 10)}.jsonl.gz`);
+  if (existsSync(file) && !a.flags.yes) { console.error(`${file} exists. Pick another name, or add --yes to replace it.`); return EXIT.usage; }
+  const quiet: string[] = [];
+  let boot;
+  try { boot = await bootHomeDb(quiet); } catch (e) { console.error(`Database: could not start.\n${(e as Error).message}`); return 1; }
+  try {
+    const h = await exportToFile(boot.b.db, file, { version: pkgVersion(), vectors: !a.flags["no-vectors"] });
+    const rows = Object.values(h.tables).reduce((n, x) => n + x, 0);
+    if (a.flags.json) json({ file, ...h });
+    else { say(`Exported ${rows.toLocaleString()} rows from ${boot.home} to ${file}`); say(dim("It holds your indexed mail and messages in plain text. Keep it somewhere private.")); }
+    return 0;
+  } catch (e) { console.error(`Export failed: ${(e as Error).message}`); return 1; }
+  finally { await boot.b.stop(); }
+}
+
+/** `search import <file>`: into a new, empty SEARCH_HOME. */
+async function importCmd(a: Args): Promise<number> {
+  const { importData, readExportFile, NotEmpty } = await import("@search/core");
+  const file = a._[1];
+  if (!file) { console.error("Usage: search import <file>  (into an empty folder: set SEARCH_HOME to a new one)"); return EXIT.usage; }
+  if (!existsSync(resolve(file))) { console.error(`No file at ${resolve(file)}.`); return 1; }
+  const quiet: string[] = [];
+  let boot;
+  try { boot = await bootHomeDb(quiet); } catch (e) { console.error(`Database: could not start.\n${(e as Error).message}`); return 1; }
+  try {
+    const r = await importData(boot.b.db, readExportFile(resolve(file)), { log: (l) => quiet.push(l) });
+    const rows = Object.values(r.imported).reduce((n, x) => n + x, 0);
+    if (a.flags.json) json(r);
+    else say(`Imported ${rows.toLocaleString()} rows into ${boot.home}${r.skipped.length ? ` (skipped tables this version does not have: ${r.skipped.join(", ")})` : ""}. Start Search to use it.`);
+    return 0;
+  } catch (e) {
+    console.error(e instanceof NotEmpty ? e.message : `Import failed: ${(e as Error).message}. Nothing was imported.`);
+    return 1;
+  } finally { await boot.b.stop(); }
+}
+
+/** `search doctor [--json]`: what is wrong with this install and what to do (E-29). Exit 1 when a check fails. */
+async function doctorCmd(a: Args): Promise<number> {
+  const core = await import("@search/core");
+  const home = searchHome();
+  const checks: import("@search/core").DoctorCheck[] = [core.nodeCheck(), ...core.homeChecks(home)];
+  let url: string | null = null;
+  try { url = serverUrl(typeof a.flags.server === "string" ? a.flags.server : undefined); } catch { url = null; }
+  let server: any = null;
+  if (url) {
+    try {
+      const res = await fetch(`${url}/api/health?deep=1`, { signal: AbortSignal.timeout(8_000), headers: { host: `localhost:${new URL(url).port}` } });
+      server = await res.json().catch(() => null);
+    } catch { server = null; }
+  }
+  if (server?.checks) {
+    const seen = new Set(checks.map((c) => c.id));
+    for (const c of server.checks as import("@search/core").DoctorCheck[]) {
+      const i = checks.findIndex((x) => x.id === c.id);
+      if (i >= 0) checks[i] = c; else if (!seen.has(c.id)) checks.push(c);
+    }
+  } else {
+    checks.push(core.embeddedPostgresCheck(home));
+    checks.push({ id: "server", label: "Search", status: "info", detail: `Not running${url ? ` at ${url}` : ""}, so the database, sources and sign-in were not checked.`, fix: "Start it with pnpm dev (or search start), then run search doctor again." });
+  }
+  const r = core.doctorReport(checks);
+  if (a.flags.json) { json({ ...r, home, server: url }); return r.ok ? 0 : 1; }
+  const mark = { ok: "ok  ", warn: "warn", fail: "FAIL", info: "    " } as const;
+  say(bold(`Search doctor, ${home}`));
+  for (const c of r.checks) {
+    say(`${mark[c.status]}  ${c.label}: ${c.detail}`);
+    if (c.fix && c.status !== "ok") say(dim(`        ${c.fix}`));
+  }
+  say(r.ok ? "\nNothing is broken." : "\nSomething needs fixing: see the FAIL lines above.");
+  return r.ok ? 0 : 1;
+}
+
+function pkgVersion(): string {
+  try { return String((JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")) as { version?: string }).version ?? "0.0.0"); } catch { return "0.0.0"; }
 }
 
 /** `search` / `search start`: the server on 52289 (serving ui/dist when built), then the browser. */
@@ -168,30 +316,66 @@ async function validateFile(file: string): Promise<number> {
 
 async function query(q: string, a: Args): Promise<number> {
   const parts = [q];
-  if (typeof a.flags.source === "string") parts.push(`source:${a.flags.source}`);
-  if (typeof a.flags.type === "string") parts.push(`type:${a.flags.type}`);
+  const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
+  // every filter the MCP search takes is a flag too (A-17): each one becomes its operator
+  for (const [flag, op] of [["source", "source"], ["type", "type"], ["from", "from"], ["with", "with"], ["container", "container"], ["status", "status"], ["amount", "amount"], ["after", "after"], ["before", "before"]] as const) {
+    const v = a.flags[flag];
+    if (typeof v === "string" && v) parts.push(`${op}:${quote(op === "after" || op === "before" ? v.replace(/\s+/g, "-") : v)}`);
+  }
   const limit = Math.max(1, Math.min(200, Number(a.flags.limit ?? 20) || 20));
-  const params = new URLSearchParams({ q: parts.join(" "), limit: String(limit) });
-  if (typeof a.flags.sort === "string") params.set("sort", a.flags.sort);
+  const params = new URLSearchParams({ q: parts.join(" ").trim(), limit: String(limit) });
+  if (typeof a.flags.offset === "string") params.set("offset", a.flags.offset);
+  timeParams(params, a);
   // A person typing reads naturally: plain phrases become filters, in this computer's time zone.
   // Bearer callers get understanding only when they ask; a person typing asks, unless --exact.
   const exact = !!(a.flags.exact || a.flags.literal);
   params.set("understand", exact ? "0" : "1");
-  const tz = localZone();
-  if (tz) params.set("tz", tz);
+  // one row per real thing; --raw lists every record (each with its thingId)
+  if (a.flags.raw) params.set("consolidate", "0");
+  if (a.flags.group === "conversation") params.set("group", "conversation");
   const r = await api("GET", `/search?${params}`);
   if (a.flags.json) { json(r); return 0; }
+  asOfLine(r);
+  if (r.timeFilter) say(dim(`Time: ${r.timeFilter.phrase ?? ""} read as ${r.timeFilter.since ? `from ${r.timeFilter.since}` : ""}${r.timeFilter.since && r.timeFilter.until ? " " : ""}${r.timeFilter.until ? `until ${r.timeFilter.until}` : ""} (${r.tz})`));
+  if (r.timeAnchor) say(r.timeAnchor.state === "resolved" ? dim(r.timeAnchor.note) : `${r.timeAnchor.note}${r.timeAnchor.choices?.length ? ` Add one of: ${r.timeAnchor.choices.map((c: any) => `${c.filter} (${c.title})`).join(", ")}` : ""}`);
+  if (r.sort && r.sort !== "best") say(dim(`Order: ${r.sort === "newest" ? "newest first" : r.sort === "oldest" ? "oldest first" : "coming up, soonest first"}`));
   if (r.understood?.length) say(dim(`Understood: ${r.understood.map((u: any) => u.label).join(", ")}. Searched as: ${r.searchedAs}  (--exact to search the words as typed)`));
   for (const sg of r.suggestions ?? []) say(dim(`"${sg.phrase}" could mean ${sg.choices.map((c: any) => `${c.label} (${c.filter})`).join(" or ")}. Add the one you mean to the search.`));
   for (const e of r.parsed?.errors ?? []) say(dim(`note: ${e.message}`));
-  if (!r.results.length) { say(`No results for ${parts.join(" ")}.`); return 0; }
+  // --fail-empty: no results exit 1, so a script can tell (A-22)
+  const nextStep = (sg: any) => sg ? say(`${sg.text}${sg.query ? dim(`  search "${sg.query}"`) : ""}`) : undefined;
+  if (!r.results.length) { say(`No results for ${parts.join(" ").trim()}.`); nextStep(r.suggestion); return a.flags["fail-empty"] ? EXIT.error : 0; }
   r.results.forEach((x: any, i: number) => {
-    say(`${dim(String(i + 1).padStart(2))}  ${cut(x.sourceName, 16)} ${cut(x.kind, 8)} ${bold(cut(x.title, 56))} ${dim(when(x.occurredAt).padEnd(12))}${x.url ? dim(x.url) : ""}`);
+    say(`${rowLine(x, i)} ${dim(x.id)}`);
+    if ((x.members?.length ?? 0) > 1) say(dim(`    also in ${alsoInLine(x)}`));
+    else if (x.mergedBecause) say(dim(`    part of ${x.thingId}: ${x.mergedBecause.detail}`));
   });
-  say(dim(`${r.total} match${r.total === 1 ? "" : "es"}, ${r.mode}${r.mode === "keyword" ? " (no pgvector)" : ""}, ${r.ms} ms. Item ids: --json.`));
+  const next = Number(params.get("offset") ?? 0) + r.results.length;
+  say(dim(`${r.total} match${r.total === 1 ? "" : "es"}, ${r.mode}${r.mode === "keyword" ? " (no pgvector)" : ""}, ${r.ms} ms. Open one: search fetch <id>.${next < r.total ? ` More: --offset ${next}.` : ""}`));
   if (r.embedder && !r.embedder.semantic && (r.embedder.reason === "not_in_grant" || r.embedder.reason === "error")) say(`Search by meaning is off: ${r.embedder.message ?? r.embedder.reason}. Results match your words.`);
   if (r.fallback === "or") say(dim("No item had every word, so these match any of them."));
-  if (r.didYouMean) say(dim(`Did you mean ${r.didYouMean.name}?`));
+  // what to try next (A-24); a person's close name is part of it
+  if (r.suggestion) nextStep(r.suggestion);
+  else if (r.didYouMean) say(dim(`Did you mean ${r.didYouMean.name}?`));
+  return 0;
+}
+
+/** "Granola, Google Calendar · dana@acme.dev (same calendar invite)": the other records behind a folded row. */
+function alsoInLine(x: any): string {
+  return (x.members as any[]).filter((m) => m.id !== x.best).map((m) => `${m.sourceName}${m.mergedBecause ? ` (${String(m.mergedBecause.detail).toLowerCase()})` : ""}`).join(", ");
+}
+
+/** The review queue, read only: a person decides in the app (G R), never the CLI or an agent. */
+async function review(a: Args): Promise<number> {
+  const r = await api("GET", "/review?limit=50");
+  if (a.flags.json) { json(r); return 0; }
+  if (!r.total) { say("Nothing to check. Search asks here when it is not sure two records are one person."); return 0; }
+  for (const [i, x] of (r.items as any[]).entries()) {
+    say(`${dim(String(i + 1).padStart(2))}  ${bold(x.kind === "merge_check" ? "Merged automatically, please check" : `Maybe the same ${x.a.type === "company" ? "company" : "person"}`)}  ${dim(x.reason)}`);
+    say(`    ${x.a.name} ${dim(x.a.emails.join(", "))}`);
+    say(`    ${x.b.name} ${dim(x.b.emails.join(", "))}`);
+  }
+  say(dim(`${r.total} waiting. Decide in the app: Review (G R).`));
   return 0;
 }
 
@@ -210,12 +394,16 @@ async function ask(question: string, a: Args): Promise<number> {
 async function sources(a: Args): Promise<number> {
   const [, sub = "list", id] = a._;
   if (sub === "list") {
-    const r = await api("GET", "/sources");
+    const tzq = typeof a.flags.tz === "string" ? a.flags.tz : localZone();
+    const r = await api("GET", `/sources${tzq ? `?tz=${encodeURIComponent(tzq)}` : ""}`);
     if (a.flags.json) { json(r); return 0; }
     if (!r.sources.length) { say("No sources yet. Open Search and connect a tool."); return 0; }
+    asOfLine(r);
+    const state = new Map<string, string>();
+    for (const f of r.freshness ?? []) for (const id of f.sourceIds ?? []) state.set(id, f.state === "current" ? "current" : `${f.state.replace(/_/g, " ")}${f.note ? `: ${f.note}` : ""}`);
     for (const s of r.sources) {
       const h = s.health;
-      say(`${cut(`${s.name} ${s.profile.title}`, 34)} ${cut(h.status, 13)} ${String(h.itemCount).padStart(6)} items  ${dim(`last sync ${when(h.lastSuccessAt) || "never"}  ${s.id}`)}`);
+      say(`${cut(`${s.name} ${s.profile.title}`, 34)} ${cut(h.status, 13)} ${String(h.itemCount).padStart(6)} items  ${cut(state.get(s.id) ?? "", 40)} ${dim(s.id)}`);
     }
     if (r.banner) say(`\n${r.banner.text}`);
     else if (r.semantic && !r.semantic.semantic && r.semantic.reason !== "sample" && r.semantic.message) say(`\nSearch by meaning is off: ${r.semantic.message}. Results match your words.`);
@@ -278,6 +466,76 @@ async function whoami(a: Args): Promise<number> {
   return 0;
 }
 
+/** `search changes --since 1d`: what is new, changed or removed, oldest first, and the cursor to poll with (audit D). */
+async function changesCmd(a: Args): Promise<number> {
+  const params = new URLSearchParams();
+  const tz = typeof a.flags.tz === "string" ? a.flags.tz : localZone();
+  if (tz) params.set("tz", tz);
+  if (typeof a.flags.cursor === "string") params.set("cursor", a.flags.cursor);
+  else if (typeof a.flags.since === "string") params.set("since", sinceArg(a.flags.since));
+  if (typeof a.flags.limit === "string") params.set("limit", a.flags.limit);
+  const r = await api("GET", `/changes?${params}`);
+  if (a.flags.json) { json(r); return 0; }
+  asOfLine(r);
+  if (!r.changes.length) say(dim(`Nothing new since ${r.timeFilter?.since ?? "then"}.`));
+  for (const c of r.changes) say(`${cut(c.change === "new" ? "new" : c.change === "deleted" ? "removed" : "changed", 8)} ${cut(String(c.human).split(", ")[0] ?? "", 16)} ${cut(c.item.sourceName, 16)} ${bold(cut(c.summary, 80))}`);
+  say(dim(`Next: search changes --cursor ${r.nextCursor}${r.more ? "  (more are waiting)" : ""}`));
+  return 0;
+}
+/** "1d", "2h", "30m" to an ISO time; anything else is passed as written. */
+function sinceArg(v: string): string {
+  const m = /^(\d+)([mhdw])$/.exec(v.trim());
+  if (!m) return v;
+  const ms = Number(m[1]) * ({ m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 } as Record<string, number>)[m[2]!]!;
+  return new Date(Date.now() - ms).toISOString();
+}
+/** `search history <itemId>`: each tracked field now and before, with when it held. */
+async function historyCmd(id: string, a: Args): Promise<number> {
+  const tz = typeof a.flags.tz === "string" ? a.flags.tz : localZone();
+  const r = await api("GET", `/items/${encodeURIComponent(id)}/history${tz ? `?tz=${encodeURIComponent(tz)}` : ""}`);
+  if (a.flags.json) { json(r); return 0; }
+  say(bold(r.title));
+  if (r.removedAt) say(`Removed at the source ${r.removedAt}`);
+  const v = (x: unknown) => (x === null || x === undefined || x === "" ? "none" : typeof x === "object" ? JSON.stringify(x) : String(x));
+  for (const f of r.fields) {
+    say(`${cut(f.label, 14)} ${v(f.current)}${f.since ? dim(`  since ${f.since}`) : ""}`);
+    for (const e of f.values.slice(0, -1).reverse()) say(dim(`${"".padEnd(14)} earlier ${v(e.value)}  ${e.validFrom ?? "?"} to ${e.validTo ?? "?"}`));
+  }
+  return 0;
+}
+
+/** `search timeline <person, company or words>`: Coming up, then Earlier (audit D). */
+async function timelineCmd(a: Args): Promise<number> {
+  const what = a._.slice(1).join(" ").trim();
+  const params = new URLSearchParams();
+  timeParams(params, a);
+  params.delete("sort");
+  if (typeof a.flags.limit === "string") params.set("limit", a.flags.limit);
+  if (typeof a.flags.upcoming === "string") params.set("upcoming", a.flags.upcoming);
+  if (typeof a.flags["as-of"] === "string") params.set("asOf", a.flags["as-of"] as string);
+  if (typeof a.flags.entity === "string") params.set("entity", a.flags.entity);
+  else if (typeof a.flags.item === "string") params.set("item", a.flags.item);
+  else if (what) {
+    // a name first: a person or company named so is their timeline, else the words are a search
+    const ents = await api("GET", `/entities?${new URLSearchParams({ q: what, limit: "2" })}`);
+    const exact = (ents as any[]).find((e) => e.name.toLowerCase() === what.toLowerCase() || e.email?.toLowerCase() === what.toLowerCase()) ?? ((ents as any[]).length === 1 ? (ents as any[])[0] : null);
+    if (exact) params.set("entity", exact.id); else { params.set("q", what); params.set("understand", "1"); }
+  } else throw new CliError('Usage: search timeline "<person, company or words>" [--entity id | --item id] [--limit N] [--upcoming N] [--json]', EXIT.usage);
+  const r = await api("GET", `/timeline?${params}`);
+  if (a.flags.json) { json(r); return 0; }
+  asOfLine(r);
+  say(bold(r.subject.title || what));
+  if (r.upcoming.length) {
+    say(dim(`Coming up (${r.upcomingTotal})`));
+    r.upcoming.forEach((x: any, i: number) => say(rowLine(x, i)));
+  }
+  say(dim(`Earlier (${r.pastTotal})`));
+  if (!r.past.length) say(dim("  nothing yet"));
+  r.past.forEach((x: any, i: number) => say(rowLine(x, i)));
+  if (r.pastTotal > r.past.length) say(dim(`Newest ${r.past.length} of ${r.pastTotal}. --limit N for more.`));
+  return 0;
+}
+
 function localZone(): string | undefined {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
 }
@@ -323,15 +581,27 @@ async function install(a: Args): Promise<number> {
     return 0;
   }
   if (!(AGENT_IDS as string[]).includes(id)) throw new CliError(`Pick one of ${AGENT_IDS.join(", ")}.`, EXIT.usage);
-  if (id === "codex" && !a.flags.remove) say(dim("Codex signs in as it adds Search. If your browser opens, allow Search there."));
+  const sample = !!a.flags.sample;
+  if (sample && !a.flags.remove) {
+    // A-03: signed in to the Acme sample at once, no browser
+    (ctx as Record<string, unknown>).issueSignIn = async () => {
+      const res = await fetch(`${ctx.base}/api/v1/agents/${id}/sample-sign-in`, { method: "POST" }).catch(() => null);
+      if (!res) throw new CliError(`Search is not running at ${ctx.base}. Start it with pnpm dev, then try again.`, EXIT.notRunning);
+      const body = await res.json() as Record<string, unknown>;
+      if (!res.ok) throw new CliError(String((body.error as { message?: string } | undefined)?.message ?? `HTTP ${res.status}`));
+      return body;
+    };
+  }
   let r;
   try {
     r = a.flags.remove ? await disconnectAgent(id as never, ctx) : await connectAgent(id as never, ctx);
   } catch (e) {
-    throw new CliError((e as Error).message, (e as { code?: string }).code === "not_found" ? EXIT.usage : EXIT.error);
+    const code = (e as { code?: string }).code;
+    throw new CliError((e as Error).message, code === "not_found" || code === "home_refused" ? EXIT.usage : EXIT.error);
   }
   if (a.flags.json) { json(r); return 0; }
   say(r.message);
+  if (sample && !a.flags.remove) say("Signed in to the Acme sample (made-up data). Sign in with your own account later from Search, Agents.");
   if (r.backup) say(dim(`Backup of the old file: ${r.backup}`));
   return 0;
 }
@@ -342,11 +612,19 @@ async function main(argv: string[]): Promise<number> {
   const a = parseArgs(argv);
   const cmd = a._[0];
   if (a.flags.help || cmd === "help") { say(HELP); return 0; }
+  // --home works on every command (install, mcp, export, ...); before, install ignored it and wrote to ~/.search
+  if (a.flags.home !== undefined) {
+    if (typeof a.flags.home !== "string" || !a.flags.home) throw new CliError("--home needs a folder: search <command> --home /path/to/search-home", EXIT.usage);
+    process.env.SEARCH_HOME = resolve(a.flags.home);
+  }
   // --server is checked up front for every command, so a typo never falls back to another server.
-  if (a.flags.server !== undefined) serverUrl(typeof a.flags.server === "string" ? a.flags.server : "");
+  if (a.flags.server !== undefined) setExplicitServer(serverUrl(typeof a.flags.server === "string" ? a.flags.server : ""));
   if (a.flags.version) { say(JSON.parse(readFileSync(resolve(ROOT, "cli", "package.json"), "utf8")).version); return 0; }
-  if (!cmd || cmd === "start") return start();
+  if (cmd === undefined || cmd === "start") return start();
   if (cmd === "demo") return demo();
+  if (cmd === "export") return exportCmd(a);
+  if (cmd === "import") return importCmd(a);
+  if (cmd === "doctor") return doctorCmd(a);
   if (cmd === "login") {
     const server = serverUrl(typeof a.flags.server === "string" ? a.flags.server : undefined);
     const t = await login({ server, open: !a.flags["no-open"], log: (l) => say(l) });
@@ -374,6 +652,7 @@ async function main(argv: string[]): Promise<number> {
     if (!id) throw new CliError("Usage: search fetch <itemId> [--json]", EXIT.usage);
     return fetchItem(id, a);
   }
+  if (cmd === "review") return review(a);
   if (cmd === "ask") {
     const q = a._.slice(1).join(" ").trim();
     if (!q) throw new CliError('Usage: search ask "<question>"', EXIT.usage);
@@ -389,9 +668,36 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (cmd === "sources") return sources(a);
+  if (cmd === "timeline") return timelineCmd(a);
+  if (cmd === "changes") return changesCmd(a);
+  if (cmd === "story") {
+    const id = a._[1];
+    if (!id) throw new CliError("Usage: search story <meetingId> [--json]", EXIT.usage);
+    const tz = typeof a.flags.tz === "string" ? a.flags.tz : localZone();
+    const r = await api("GET", `/items/${encodeURIComponent(id)}/story${tz ? `?tz=${encodeURIComponent(tz)}` : ""}`);
+    if (a.flags.json) { json(r); return 0; }
+    asOfLine(r);
+    const line = (x: any, i: number) => say(`${rowLine(x, i)}${x.relation?.basis === "probably" ? dim("  (probably)") : x.relation?.basis === "judged" ? dim("  (checked)") : ""}`);
+    if (r.kind === "deal") {
+      say(bold(`Deal  ${r.subject.title}  ${r.subject.when.human}`));
+      for (const st of r.steps ?? []) say(`${cut(String(st.human).split(", ")[0] ?? "", 18)} ${st.text}${st.row ? dim(`  ${st.row.sourceName}`) : ""}`);
+      return 0;
+    }
+    say(dim(`Before (${r.before.length})`)); r.before.forEach(line);
+    say(bold(`Meeting  ${r.subject.title}  ${r.subject.when.human}`));
+    say(dim(`After (${r.after.length})`)); r.after.forEach(line);
+    return 0;
+  }
+  if (cmd === "history") {
+    const id = a._[1];
+    if (!id) throw new CliError("Usage: search history <itemId> [--json]", EXIT.usage);
+    return historyCmd(id, a);
+  }
   if (cmd === "profiles") return profiles(a);
   const q = (cmd === "query" ? a._.slice(1) : a._).join(" ").trim();
-  if (!q) throw new CliError('Usage: search "<query>"', EXIT.usage);
+  // filters alone are a query too (search "" --type deal --amount ">=50000")
+  const filtered = ["source", "type", "from", "with", "container", "status", "amount", "after", "before", "since", "until"].some((k) => typeof a.flags[k] === "string");
+  if (!q && !filtered) throw new CliError('Usage: search "<query>" (or filters alone, like --type deal)', EXIT.usage);
   return query(q, a);
 }
 
@@ -401,6 +707,10 @@ try {
   if (e instanceof CliError) {
     console.error(`search: ${e.message}`);
     process.exitCode = e.exit;
+  } else if ((e as { code?: string }).code === "home_refused") {
+    // a test, or a run with a test agent home, reached the person's real ~/.search: refused, nothing written
+    console.error(`search: ${(e as Error).message}`);
+    process.exitCode = EXIT.usage;
   } else {
     // a file Search could not write (a read-only or someone else's folder): plain words, no stack
     const plain = fsProblem(e, (e as NodeJS.ErrnoException).path ?? home());

@@ -42,6 +42,10 @@ export interface Deps {
   version: string;
   /** The Acme sample world (fixtures/sample), loaded on first use. */
   sample(): { world: SampleWorld; transport: FixtureTransport };
+  /** Sets the moment the sample's dates are relative to (a fresh sample index), and reloads the world. Absent in test harnesses that keep one world. */
+  anchorSample?(at: Date): void;
+  /** The moment the sample's dates count from. */
+  sampleAnchor?(): Date;
   /** The engine context every core call takes. */
   ctx: EngineCtx;
   log(line: string): void;

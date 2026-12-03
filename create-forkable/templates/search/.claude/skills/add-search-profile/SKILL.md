@@ -35,7 +35,7 @@ calls a real platform.
 
 ## The One CLI
 
-Install it with `npm install -g @withone/cli`, then `one init`. It needs Node ^22.23.4, ^24.22.1 or >=26.12.1; if `one` refuses your Node, put a supported Node first on your PATH.
+Use the project's own copy: `pnpm connect` installs `@withone/cli` into this project as a dev dependency after asking, then `pnpm exec one`. Never install it globally. A `one` already on your PATH works too. It needs Node ^22.23.4, ^24.22.1 or >=26.12.1; if `one` refuses your Node, put a supported Node first on your PATH.
 
 ```sh
 one --version   # 2.10.0 or later
@@ -147,6 +147,9 @@ Rules that trip people up:
 - `facets` keys must belong to the kind (CONTRACT 4.3) or start with `x_`.
 - `fields.url` is a template that must render an absolute https URL, or
   leave it out.
+- Identity: if the tool's records carry a link, an invite id, a Message-ID or an issue key that
+  another tool also holds, add an `identity` block (docs/profiles.md, Identity) so the same
+  thing shows as one row.
 - People: `entities.refs` with `role` (`from`, `to`, `cc`, `attendee`,
   `organizer`, `owner`, `assignee`, `author`, `mentioned`, `about`),
   `type: "person"`, `email: { "path": "...", "decode": "email" }`, `name`.
@@ -262,8 +265,10 @@ git diff connect.manifest.json
 ```
 
 It adds one `access: "read"` line per action your pack names. Never edit
-`connect.manifest.json` by hand. `one.connect.ts` reads the manifest, so
-the next `pnpm connect` asks for the new platform.
+`connect.manifest.json` by hand. The manifest is what the Access screen
+lists and what `test:profiles` checks; the Connect app does not read it.
+`one.connect.ts` asks for everything, so a new pack needs no `pnpm connect`
+run: each person grants the new tool in One.
 
 ## 8. Run the tests
 

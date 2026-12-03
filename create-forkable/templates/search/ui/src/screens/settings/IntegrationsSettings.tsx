@@ -2,7 +2,7 @@
 // health, the one banner that counts what is wrong, what else the grant allows,
 // and Add a source (N, the New profile flow), which opens the sheet at /settings/integrations/new.
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, Link2, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
 import { useConnectMore } from "@/lib/connectMore";
@@ -21,6 +21,7 @@ import { ListSkeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { NewProfileSheet } from "./NewProfileSheet";
 import { COPY } from "@/lib/copy";
+import { errorToast } from "@/lib/errors";
 
 export function IntegrationsSettings() {
   const splat = useParams()["*"] ?? "";
@@ -46,26 +47,38 @@ export function IntegrationsSettings() {
   const refresh = () => qc.invalidateQueries({ queryKey: keys.sources });
   const syncAll = async (ids: string[]) => {
     try { await Promise.all(ids.map((id) => api.syncSource(id))); toast({ title: COPY.updatingCount(ids.length), detail: COPY.updateWatch }); }
-    catch (e) { toast({ title: COPY.updateFailed, detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast(COPY.updateFailed, e); }
     void refresh();
   };
   const setPaused = async (ids: string[], paused: boolean) => {
     try { await Promise.all(ids.map((id) => api.patchSource(id, { paused }))); toast({ title: paused ? "Paused" : "Resumed", detail: paused ? "Nothing is fetched until you resume" : "Back on its schedule" }); }
-    catch (e) { toast({ title: "Did not change", detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast("Did not change", e); }
     void refresh();
   };
   const remove = async (ids: string[], name: string) => {
     try { await Promise.all(ids.map((id) => api.deleteSource(id))); toast({ title: `Removed ${name}`, detail: "Its items are gone from Search. The account stays connected in One." }); }
-    catch (e) { toast({ title: "Could not remove it", detail: (e as Error).message, tone: "destructive" }); }
+    catch (e) { errorToast("Could not remove it", e); }
     void refresh();
   };
 
   const connect = useConnectMore();
   const data = q.data;
+  // ?platform=attio (from the sidebar): open on that tool's rows, with its total, and mark them a moment (B-35)
+  const [params] = useSearchParams();
+  const want = params.get("platform");
+  useEffect(() => {
+    if (!want || !data) return;
+    const rows = [...document.querySelectorAll<HTMLElement>(`[data-testid="platform-group-${want}"], [data-testid="source-row-${want}"]`)];
+    if (!rows.length) return;
+    rows[0]!.scrollIntoView({ block: "center" });
+    rows.forEach((r) => r.setAttribute("data-flash", "1"));
+    const t = setTimeout(() => rows.forEach((r) => r.removeAttribute("data-flash")), 1600);
+    return () => clearTimeout(t);
+  }, [want, data]);
   const banner = data?.banner;
   return (
     <div className="flex flex-col gap-6" data-testid="integrations">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-15 font-semibold tracking-tight">Sources</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{COPY.sourcesIntro}</p>
@@ -74,7 +87,7 @@ export function IntegrationsSettings() {
         <Button variant="default" icon={<Link2 />} loading={connect.open} onClick={connect.start} data-testid="connect-more">
           Connect accounts
         </Button>
-        <Button variant="primary" icon={<Plus />} trailing={<Kbd className="border-primary-foreground/20 bg-transparent text-primary-foreground/70 shadow-none">N</Kbd>} onClick={() => nav("/settings/integrations/new")} data-testid="new-profile">
+        <Button variant="primary" icon={<Plus />} trailing={<Kbd className="hidden border-primary-foreground/20 bg-transparent text-primary-foreground/70 shadow-none sm:inline-flex">N</Kbd>} onClick={() => nav("/settings/integrations/new")} data-testid="new-profile">
           {COPY.addSource}
         </Button>
         </div>
@@ -107,7 +120,7 @@ export function IntegrationsSettings() {
           <div role="row" className="flex h-8 items-center gap-3 border-b border-border bg-faint px-3 text-11 font-medium text-muted-foreground">
             <span role="columnheader" className="min-w-0 flex-[1.4]">Source</span>
             <span role="columnheader" className="hidden min-w-0 flex-1 md:block">{COPY.whatToSearch}</span>
-            <span role="columnheader" className="w-[180px] shrink-0">Status</span>
+            <span role="columnheader" className="hidden w-[180px] shrink-0 sm:block">Status</span>
             <span role="columnheader" className="w-14 shrink-0 text-right">Items</span>
             <span className="w-7 shrink-0" />
           </div>
@@ -124,7 +137,7 @@ export function IntegrationsSettings() {
                   <span className="rounded-full border border-border px-1.5 text-11 text-muted-foreground">{siblings.length} accounts</span>
                 </span>
                 <span className="hidden min-w-0 flex-1 md:block" />
-                <span className="w-[180px] shrink-0" />
+                <span className="hidden w-[180px] shrink-0 sm:block" />
                 <span className="tnum w-14 shrink-0 text-right text-13 text-muted-foreground">{fmtNum(siblings.reduce((n, x) => n + rollup(x.sources).items, 0))}</span>
                 <span className="w-7 shrink-0" />
               </div>
@@ -152,17 +165,20 @@ export function IntegrationsSettings() {
                   {multi && <span aria-hidden className="w-4.5 shrink-0" />}
                   <SourceLogo platform={g.platform} size={20} />
                   <span className="flex min-w-0 flex-col">
-                    <span className="flex items-center gap-1.5 truncate text-13 font-medium">
+                    {/* a real link, so the row opens from the keyboard, a screen reader or a middle click, not only a mouse */}
+                    <Link to={`/sources/${g.sources[0]!.id}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 truncate text-13 font-medium underline-offset-2 hover:underline focus-visible:underline">
                       {multi ? g.connectionLabel : g.name}
                       {g.sources.some((s) => s.profile.origin !== "builtin") && <span className="rounded-sm bg-muted px-1 text-10 font-medium text-muted-foreground">Custom</span>}
-                    </span>
+                    </Link>
                     <span className="truncate text-11 text-muted-foreground">{multi ? `${g.name} account` : g.connectionLabel}</span>
+                    {/* on a phone the status sits under the name instead of its own column (design critic N4) */}
+                    <StatusCell health={shown} className="sm:hidden" />
                   </span>
                 </span>
                 <span role="cell" className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground md:block" title={models.join(", ")}>
                   {models.length > 3 ? `${models.slice(0, 2).join(", ")} and ${models.length - 2} more` : models.join(", ")}
                 </span>
-                <span role="cell" className="w-[180px] shrink-0"><StatusCell health={shown} /></span>
+                <span role="cell" className="hidden w-[180px] shrink-0 sm:block"><StatusCell health={shown} /></span>
                 <span role="cell" className="tnum w-14 shrink-0 text-right text-13">{fmtNum(r.items)}</span>
                 <span className="w-7 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <Menu

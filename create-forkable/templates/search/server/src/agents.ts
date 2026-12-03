@@ -21,6 +21,7 @@
 // are taken, it stops and says why. No token is ever written into an agent config.
 
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { assertHomeAllowed } from "@search/core/home";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +37,8 @@ export const AGENT_IDS: AgentId[] = ["claude-code", "codex", "cursor", "claude-d
 /** The names Search may use, in order: the plain one, then one specific to this app. */
 export const ENTRY_NAMES = ["search", "search-local"] as const;
 export const SERVER_NAME = ENTRY_NAMES[0];
-const BRIDGED: AgentId[] = ["claude-code", "cursor", "claude-desktop"];
+// Codex runs the bridge too (A-25): Connect signs it in with no browser and no token in its config
+const BRIDGED: AgentId[] = ["claude-code", "codex", "cursor", "claude-desktop"];
 
 const NAMES: Record<AgentId, string> = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", "claude-desktop": "Claude Desktop" };
 /** The OAuth client name of each agent's own sign-in through the bridge. */
@@ -89,7 +91,7 @@ export function nextStepFor(id: AgentId): string {
   if (pendingLogins.has(id)) return "Allow Search in the browser tab that just opened. If none opened, run: codex mcp login search.";
   switch (id) {
     case "claude-code": return "Open a new Claude Code session. The first time, your browser asks you to allow Search.";
-    case "codex": return "In a terminal, run: codex mcp login search. Your browser asks you to allow it.";
+    case "codex": return "Press Connect to sign Codex in to Search.";
     case "cursor": return "Open Cursor. The first time, your browser asks you to allow Search.";
     case "claude-desktop": return "Quit Claude and open it again. The first time, your browser asks you to allow Search.";
   }
@@ -107,17 +109,22 @@ export function readyHintFor(id: AgentId): string {
 
 // ---------- state (what Search created, so Remove can put things back) ----------
 
-interface AgentState { createdFile?: boolean; createdServers?: boolean; createdDir?: string; wasEmpty?: boolean; connectedAt?: string }
+interface AgentState { createdFile?: boolean; createdServers?: boolean; createdDir?: string; wasEmpty?: boolean; connectedAt?: string; check?: AgentCheck }
+/** What the agent itself said about Search's entry the last time Search asked it (A-02). */
+export interface AgentCheck { at: string; seen: boolean; detail: string; configPath: string }
 type StateFile = Partial<Record<AgentId, AgentState>>;
 const statePath = (ctx: AgentContext) => path.join(ctx.searchHome, "agents.json");
 function readState(ctx: AgentContext): StateFile {
   try { return JSON.parse(readFileSync(statePath(ctx), "utf8")) as StateFile; } catch { return {}; }
 }
 function writeState(ctx: AgentContext, s: StateFile): void {
-  mkdirSync(ctx.searchHome, { recursive: true });
+  ownHome(ctx);
+  mkdirSync(ctx.searchHome, { recursive: true, mode: 0o700 });
   writeFileSync(statePath(ctx), `${JSON.stringify(s, null, 2)}\n`, { mode: 0o600 });
 }
 
+/** Before any write to the Search home: never the person's real ~/.search from a test or a run with a test agent home. */
+const ownHome = (ctx: AgentContext): void => assertHomeAllowed(ctx.searchHome, { agentWrite: true });
 export const tokenFileOf = (ctx: AgentContext, id: AgentId) => path.join(ctx.searchHome, "agents", `${id}-token.json`);
 
 // ---------- what is Search's ----------
@@ -256,26 +263,38 @@ function dropSkills(p: AgentPaths): boolean {
 /** Every agent's row. `clients` are this person's OAuth clients (GET /oauth-clients); none on the CLI. */
 export function agentRows(ctx: AgentContext, clients: OAuthClientRow[] = ctx.clients ?? []): AgentRow[] {
   const p = pathsOf(ctx);
+  const saved = readState(ctx);
   return AGENT_IDS.map((id) => {
     const d = detect(id, p);
+    const check = saved[id]?.check && saved[id]!.check!.configPath === configPathOf(id, p) ? saved[id]!.check! : null;
     const mine = ourEntry(id, ctx, p);
     const all = entriesOf(id, p);
     const added = !!mine;
     const owned = clients.filter((c) => clientBelongsTo(id, c.name));
     const live = owned.filter((c) => c.activeTokens > 0);
-    const lastUsedAt = live.map((c) => c.lastUsedAt).filter((x): x is string => !!x).sort().pop() ?? null;
+    // Search's own start-up check (probeStdio) uses the sign-in once: that is not the app using it
+    const checkEnds = check ? Date.parse(check.at) + 30_000 : 0;
+    const lastUsedAt = live.map((c) => c.lastUsedAt).filter((x): x is string => !!x && Date.parse(x) > checkEnds).sort().pop() ?? null;
     const found = d.found || added || live.length > 0;
-    const state: AgentRow["state"] = added && live.length ? "connected" : added ? "added" : found ? "not_connected" : "not_found";
-    const note = mine && mine.name !== SERVER_NAME ? nameNote(id, mine.name)
+    // Connected means the agent itself lists Search (when it was asked) and a sign-in is live.
+    const unseen = added && check?.seen === false;
+    // A-26: the bridge entry names this folder's launcher; a moved or deleted folder leaves it dead
+    const cmd = mine && typeof (mine.entry as McpEntry).command === "string" ? String((mine.entry as McpEntry).command) : null;
+    const moved = !!cmd && path.isAbsolute(cmd) && !existsSync(cmd);
+    const state: AgentRow["state"] = added && live.length && !unseen && !moved ? "connected" : added ? "added" : found ? "not_connected" : "not_found";
+    const note = moved ? `${NAMES[id]} starts Search from ${cmd}, which is not there any more (the Search folder moved). Press Connect to point it at this folder.`
+      : unseen ? `${check!.detail} Press Connect to try again.`
+      : mine && mine.name !== SERVER_NAME ? nameNote(id, mine.name)
       : !mine && SERVER_NAME in all ? `${NAMES[id]} has a different server called search. Connect leaves it alone and adds Search as ${ENTRY_NAMES[1]}.`
       : !added && live.length ? `Signed in earlier, but Search is not in ${NAMES[id]}'s settings now.`
-      : null;
+      : ignoredNote(id, p);
     // a bridged agent signs in only through Connect, so with no live sign-in it needs Connect again
-    const needsConnect = added && !live.length && BRIDGED.includes(id);
+    const needsConnect = (added && !live.length && BRIDGED.includes(id)) || moved;
     const row: AgentRow = {
       id, name: NAMES[id], found, foundWhere: d.where, added, state, lastUsedAt, needsConnect,
       nextStep: needsConnect ? `Press Connect to sign ${NAMES[id]} in to Search again.` : state === "added" ? nextStepFor(id) : state === "connected" && !lastUsedAt ? readyHintFor(id) : null,
       configPath: configPathOf(id, p), clientIds: owned.map((c) => c.clientId), entryName: mine?.name ?? null, note,
+      seenByAgent: added ? check?.seen ?? null : null, checkedAt: added ? check?.at ?? null : null, checkDetail: added ? check?.detail ?? null : null,
     };
     if (id === "claude-code") row.skillInstalled = ENTRY_NAMES.some((n) => skillIsOurs(p, n));
     return row;
@@ -305,41 +324,6 @@ async function must(bin: string, args: string[], p: AgentPaths, what: string): P
   if (r.code !== 0) throw new ConfigError(`${what} did not work: ${lastLine(r.out) || `exit ${r.code}`}`);
 }
 
-/**
- * `codex mcp add --url` writes the entry, then starts Codex's own OAuth sign-in
- * against Search at once (it opens the browser and waits for the answer). Return
- * as soon as the entry is in config.toml; the login finishes in the background,
- * or after `wait`, and is stopped after five minutes.
- */
-function codexAdd(bin: string, name: string, url: string, p: AgentPaths, wait: boolean): Promise<void> {
-  pendingLogins.get("codex")?.kill("SIGKILL");
-  pendingLogins.delete("codex");
-  const written = () => codexServers(p)[name]?.url === url;
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, ["mcp", "add", name, "--url", url], { env: childEnv(p), cwd: os.tmpdir(), stdio: ["ignore", "pipe", "pipe"], shell: needsShell(bin) });
-    let out = "";
-    child.stdout?.on("data", (d) => { out += String(d); });
-    child.stderr?.on("data", (d) => { out += String(d); });
-    let settled = false;
-    const done = (e?: Error) => { if (settled) return; settled = true; clearInterval(poll); e ? reject(e) : resolve(); };
-    const kill = setTimeout(() => child.kill("SIGKILL"), LOGIN_WAIT_MS);
-    kill.unref();
-    child.on("error", (e) => done(new ConfigError(`Codex mcp add did not start: ${e.message}`)));
-    child.on("exit", (code) => {
-      clearTimeout(kill);
-      if (pendingLogins.get("codex") === child) pendingLogins.delete("codex");
-      if (code === 0 || written()) done();
-      else done(new ConfigError(`Codex mcp add did not work: ${lastLine(out) || `exit ${code}`}`));
-    });
-    const started = Date.now();
-    const poll = setInterval(() => {
-      if (wait || settled) return;
-      if (written()) { pendingLogins.set("codex", child); done(); }
-      else if (Date.now() - started > 30_000) { child.kill("SIGKILL"); done(new ConfigError(`Codex mcp add did not write ${p.codexConfig} in time.`)); }
-    }, 150);
-  });
-}
-
 /** Stops a Codex sign-in still waiting for the browser (Remove, or the server stopping). */
 export function stopPendingLogins(): void {
   for (const c of pendingLogins.values()) c.kill("SIGKILL");
@@ -362,7 +346,6 @@ export function bridgeEntry(id: AgentId, ctx: AgentContext): { command: string; 
 }
 
 function wantedEntry(id: AgentId, ctx: AgentContext): Record<string, unknown> {
-  if (id === "codex") return { url: mcpUrlOf(ctx) };
   const b = bridgeEntry(id, ctx);
   return id === "claude-code" ? { type: "stdio", command: b.command, args: b.args } : { command: b.command, args: b.args };
 }
@@ -370,14 +353,15 @@ function wantedEntry(id: AgentId, ctx: AgentContext): Record<string, unknown> {
 function sameEntry(id: AgentId, have: unknown, want: Record<string, unknown>): boolean {
   if (!have || typeof have !== "object") return false;
   const h = have as McpEntry;
-  if (id === "codex") return h.url === want.url;
   return h.command === want.command && sameJson(h.args ?? [], want.args);
 }
 
 /** Writes the sign-in the bridge reads (same shape as the CLI's token file). */
 function writeSignIn(ctx: AgentContext, id: AgentId, s: IssuedSignIn): void {
   const file = tokenFileOf(ctx, id);
-  mkdirSync(path.dirname(file), { recursive: true });
+  ownHome(ctx);
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  try { chmodSync(path.dirname(file), 0o700); } catch { /* not ours */ }
   writeFileSync(file, `${JSON.stringify({ server: baseOf(ctx), ...s }, null, 2)}\n`, { mode: 0o600 });
   chmodSync(file, 0o600);
 }
@@ -443,6 +427,104 @@ function unmergeJson(id: AgentId, ctx: AgentContext, p: AgentPaths): { changed: 
   return { changed: true, backup };
 }
 
+// ---------- read back what the agent itself reads (A-02) ----------
+
+/** Pulls `Label: value` lines out of `claude mcp get` output. */
+function field(out: string, label: string): string | null {
+  const m = new RegExp(`^\\s*${label}:\\s*(.*)$`, "m").exec(out);
+  return m ? m[1]!.trim() : null;
+}
+
+/**
+ * Asks the agent, through its own command where it has one, whether it sees
+ * Search's entry exactly as Search wrote it. Claude Code: `claude mcp get` (it also
+ * starts the bridge and reports its status). Codex: `codex mcp get --json`. Cursor
+ * and Claude Desktop have no command, so their own config file is read back.
+ * The child runs with the same clean environment as the add, so it reads the same
+ * file the person's own agent reads.
+ */
+export async function verifyAgent(id: AgentId, ctx: AgentContext): Promise<AgentCheck> {
+  const p = pathsOf(ctx);
+  const configPath = configPathOf(id, p);
+  const at = new Date().toISOString();
+  const mine = ourEntry(id, ctx, p);
+  if (!mine) return { at, seen: false, detail: `Search is not in ${configPath}.`, configPath };
+  const want = wantedEntry(id, ctx);
+  if (id === "claude-code" || id === "codex") {
+    const bin = findCli(p, id === "claude-code" ? "claude" : "codex");
+    if (!bin) return { at, seen: false, detail: `${NAMES[id]} is not on this computer, so Search could not ask it.`, configPath };
+    if (id === "claude-code") {
+      const r = await run(bin, ["mcp", "get", mine.name], p);
+      const cmd = field(r.out, "Command"), args = field(r.out, "Args");
+      const b = bridgeEntry(id, ctx);
+      const seen = r.code === 0 && cmd === b.command && args === b.args.join(" ");
+      const status = field(r.out, "Status");
+      return { at, seen, configPath, detail: seen ? `Claude Code lists ${mine.name}${status ? ` (${status.replace(/^[^A-Za-z]+/, "")})` : ""}.` : `Claude Code does not list Search as ${mine.name}: ${lastLine(r.out) || `exit ${r.code}`}` };
+    }
+    const r = await run(bin, ["mcp", "get", mine.name, "--json"], p);
+    let tr: { type?: string; command?: string; args?: string[] } = {};
+    try { tr = (JSON.parse(r.out.slice(r.out.indexOf("{"))) as { transport?: typeof tr }).transport ?? {}; } catch { /* not json */ }
+    const seen = r.code === 0 && tr.command === want.command && sameJson(tr.args ?? [], want.args);
+    return { at, seen, configPath, detail: seen ? `Codex lists ${mine.name} (it starts Search's bridge).` : `Codex does not list Search as ${mine.name}: ${lastLine(r.out) || (tr.type ? `it has a ${tr.type} entry, not the bridge` : `exit ${r.code}`)}` };
+  }
+  // Cursor and Claude's app have no command to ask: read the file back as they do (JSON, a BOM
+  // tolerated, mcpServers.<name> with command and args), then start the entry the way a desktop app
+  // does, with a bare PATH, and ask it for its tools over stdio.
+  const again = ourEntry(id, ctx, p);
+  if (!again || !sameEntry(id, again.entry, want)) return { at, seen: false, configPath, detail: `${NAMES[id]}'s settings file does not list Search as written.` };
+  const e = again.entry as McpEntry;
+  if (!hasLiveSignIn(ctx, id)) return { at, seen: true, configPath, detail: `${NAMES[id]}'s settings file lists ${mine.name}; it signs in the first time ${NAMES[id]} starts it.` };
+  const probe = await probeStdio(String(e.command), (e.args ?? []).map(String));
+  return { at, seen: probe.ok, configPath, detail: probe.ok ? `${NAMES[id]}'s settings file lists ${mine.name}, and it starts with a desktop app's PATH (${probe.tools} tools).` : `${NAMES[id]}'s settings file lists ${mine.name}, but it did not start the way ${NAMES[id]} starts it: ${probe.error}` };
+}
+
+/** Starts a stdio MCP entry as a desktop app would (PATH /usr/bin:/bin:/usr/sbin:/sbin) and lists its tools. */
+export function probeStdio(command: string, args: string[], timeoutMs = 15_000): Promise<{ ok: boolean; tools: number; error: string | null }> {
+  return new Promise((resolve) => {
+    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: process.env.HOME, SEARCH_NO_OPEN: "1" };
+    if (process.env.SEARCH_NODE) env.SEARCH_NODE = process.env.SEARCH_NODE;
+    let child: ChildProcess;
+    try { child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe"] }); } catch (err) { resolve({ ok: false, tools: 0, error: (err as Error).message }); return; }
+    let out = "", err = "", done = false;
+    const finish = (r: { ok: boolean; tools: number; error: string | null }) => { if (done) return; done = true; clearTimeout(timer); child.kill("SIGKILL"); resolve(r); };
+    const timer = setTimeout(() => finish({ ok: false, tools: 0, error: `no answer in ${timeoutMs / 1000} s${err ? `: ${lastLine(err)}` : ""}` }), timeoutMs);
+    const send = (m: unknown) => child.stdin?.write(`${JSON.stringify(m)}\n`);
+    child.on("error", (e2) => finish({ ok: false, tools: 0, error: e2.message }));
+    child.on("exit", (code) => finish({ ok: false, tools: 0, error: `it exited (${code})${err ? `: ${lastLine(err)}` : ""}` }));
+    child.stderr?.on("data", (d) => { err += String(d); });
+    child.stdout?.on("data", (d) => {
+      out += String(d);
+      for (const line of out.split("\n").slice(0, -1)) {
+        let m: { id?: number; result?: { tools?: unknown[] }; error?: { message?: string } };
+        try { m = JSON.parse(line); } catch { continue; }
+        if (m.id === 1 && m.result) { send({ jsonrpc: "2.0", method: "notifications/initialized" }); send({ jsonrpc: "2.0", id: 2, method: "tools/list" }); }
+        if (m.id === 2) finish(m.result?.tools ? { ok: m.result.tools.length > 0, tools: m.result.tools.length, error: null } : { ok: false, tools: 0, error: m.error?.message ?? "no tools" });
+        if (m.id === 1 && m.error) finish({ ok: false, tools: 0, error: m.error.message ?? "initialize failed" });
+      }
+      out = out.slice(out.lastIndexOf("\n") + 1);
+    });
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "search-check", version: "0" } } });
+  });
+}
+
+/** Runs verifyAgent and keeps the answer, so the Agents screen can show it without asking again. */
+export async function checkAgent(id: AgentId, ctx: AgentContext): Promise<AgentCheck> {
+  const check = await verifyAgent(id, ctx);
+  const state = readState(ctx);
+  state[id] = { ...(state[id] ?? {}), check };
+  writeState(ctx, state);
+  return check;
+}
+
+/** Plain note when the server inherited an agent config folder it does not use. */
+function ignoredNote(id: AgentId, p: AgentPaths): string | null {
+  const name = id === "claude-code" ? "CLAUDE_CONFIG_DIR" : id === "codex" ? "CODEX_HOME" : null;
+  const hit = name && p.ignored.find((x) => x.name === name);
+  if (!hit) return null;
+  const knob = name === "CLAUDE_CONFIG_DIR" ? "SEARCH_CLAUDE_CONFIG_DIR" : "SEARCH_CODEX_HOME";
+  return `Search was started from a program that keeps ${NAMES[id]}'s settings in ${hit.value}. Search uses your own ${NAMES[id]} settings instead. To use that folder, start Search with ${knob}=${hit.value}.`;
+}
+
 // ---------- connect and remove ----------
 
 function agentRow(id: AgentId, ctx: AgentContext): AgentRow {
@@ -451,6 +533,7 @@ function agentRow(id: AgentId, ctx: AgentContext): AgentRow {
 
 /** Adds Search to one agent. Idempotent: a second run changes nothing. */
 export async function connectAgent(id: AgentId, ctx: AgentContext): Promise<AgentActionResult> {
+  ownHome(ctx); // refused before anything is written, not halfway
   const p = pathsOf(ctx);
   if (!AGENT_IDS.includes(id)) throw new ConfigError(`No agent called ${id}.`, "not_found");
   const want = wantedEntry(id, ctx);
@@ -471,7 +554,12 @@ export async function connectAgent(id: AgentId, ctx: AgentContext): Promise<Agen
       if (id === "claude-code") {
         const b = bridgeEntry(id, ctx);
         await must(bin, ["mcp", "add", "--scope", "user", name, "--", b.command, ...b.args], p, "Claude Code mcp add");
-      } else await codexAdd(bin, name, String(want.url), p, ctx.waitForLogin ?? false);
+      } else {
+        // codex refuses a CODEX_HOME that does not exist yet (A-25); the bridge, so no browser sign-in
+        mkdirSync(path.dirname(p.codexConfig), { recursive: true });
+        const b = bridgeEntry(id, ctx);
+        await must(bin, ["mcp", "add", name, "--", b.command, ...b.args], p, "Codex mcp add");
+      }
       if (!ourEntry(id, ctx, p)) throw new ConfigError(`${NAMES[id]} said it added ${name}, but ${file} does not list it.`);
       changed = true;
       const state = readState(ctx);
@@ -491,20 +579,28 @@ export async function connectAgent(id: AgentId, ctx: AgentContext): Promise<Agen
   }
 
   // One click: the bridge's sign-in is issued now, from the person's own session.
+  let signedIn = false;
   if (BRIDGED.includes(id) && ctx.issueSignIn && !hasLiveSignIn(ctx, id)) {
     writeSignIn(ctx, id, await ctx.issueSignIn(id));
+    signedIn = true;
     if (ctx.loadClients) ctx.clients = await ctx.loadClients();
     changed = true;
   }
 
+  // Read it back the way the agent will (A-02): never report Connected on Search's word alone.
+  const check = await checkAgent(id, ctx);
   const agent = agentRow(id, ctx);
-  const what = agent.state === "connected" ? readyHintFor(id) : nextStepFor(id);
+  if (!check.seen) {
+    return { agent, changed, backup, message: [`Search wrote its entry to ${file}, but ${NAMES[id]} does not see it yet.`, check.detail].join(" ") };
+  }
+  const what = agent.state === "connected" || signedIn ? readyHintFor(id) : nextStepFor(id);
   const lead = changed ? `Added Search to ${NAMES[id]}.` : `${NAMES[id]} already has Search.`;
   return { agent, changed, backup, message: [lead, ...notes, what].join(" ") };
 }
 
 /** Takes Search out of one agent: only its own entries and its own skill. */
 export async function disconnectAgent(id: AgentId, ctx: AgentContext): Promise<AgentActionResult> {
+  ownHome(ctx); // refused before anything is written, not halfway
   const p = pathsOf(ctx);
   if (!AGENT_IDS.includes(id)) throw new ConfigError(`No agent called ${id}.`, "not_found");
   let changed = false, backup: string | null = null;
@@ -526,6 +622,7 @@ export async function disconnectAgent(id: AgentId, ctx: AgentContext): Promise<A
   } else {
     ({ changed, backup } = unmergeJson(id, ctx, p));
   }
+  ownHome(ctx);
   rmSync(tokenFileOf(ctx, id), { force: true });
   return { agent: agentRow(id, ctx), changed, backup, message: changed ? `Removed Search from ${NAMES[id]}.` : `${NAMES[id]} did not have Search.` };
 }

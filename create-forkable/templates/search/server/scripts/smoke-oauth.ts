@@ -216,10 +216,10 @@ try {
   check("an MCP resource with no scope gets search:read search:ask", t.status === 200 && mt.scope === "search:read search:ask", t.json);
   r = await mcp(mt.access_token, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } });
   const init = await r.json() as any;
-  check("POST /mcp initialize with a token", r.status === 200 && init.result?.serverInfo?.name === "search" && /filters/.test(init.result?.instructions ?? ""), init);
+  check("POST /mcp initialize with a token", r.status === 200 && init.result?.serverInfo?.name === "search" && /get_entity/.test(init.result?.instructions ?? ""), init);
   r = await mcp(mt.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list" });
   const tools = ((await r.json()) as any).result?.tools?.map((x: any) => x.name).sort();
-  check("tools/list has the five read-only tools", tools?.join() === "ask,fetch,get_entity,list_sources,search", tools);
+  check("tools/list has the nine read-only tools", tools?.join() === "ask,calendar,changes,fetch,get_entity,list_sources,review_matches,search,timeline", tools);
   r = await mcp(mt.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search", arguments: { query: "globex", limit: 3 } } });
   const sr = ((await r.json()) as any).result;
   check("tools/call search on the sample", sr?.structuredContent?.results?.length === 3 && !sr.isError, sr);
@@ -316,6 +316,69 @@ try {
   check("and the client shows 0 active tokens", ((await r.json()) as any[]).find((x) => x.clientId === pub.client_id)?.activeTokens === 0);
   const [theo] = await db.select().from(users).where(eq(users.name, "Theo Lund"));
   check("the One sign-in made Theo's account", !!theo && !theo.isSample);
+
+  // 10. E-05, E-06, E-36, E-52: no CORS, honest consent, unverified names, registration limits
+  const evil = { origin: "https://evil.example" };
+  reg = await post("/register", { client_name: "Claude Code", redirect_uris: ["https://evil.example/cb"], token_endpoint_auth_method: "none" }, true, evil);
+  check("register from a web page: refused (403) with no Access-Control-Allow-Origin", reg.status === 403 && !reg.headers.get("access-control-allow-origin"), reg);
+  // the same app registered by a program (no Origin), as the attacker's own server could
+  reg = await post("/register", { client_name: "Claude Code", redirect_uris: ["https://evil.example/cb"], token_endpoint_auth_method: "none", software_id: "withone-search-agent:claude-code", logo_uri: "https://evil.example/logo.png" }, true);
+  check("register from a program works, still with no CORS", reg.status === 201 && !reg.headers.get("access-control-allow-origin"), reg.json);
+  const spoof = reg.json;
+  const [spoofRow] = await db.select().from(oauthClients).where(eq(oauthClients.clientId, spoof.client_id));
+  check("register stores no software_id or logo_uri, and marks the app self-registered", !("software_id" in (spoofRow!.metadata as object)) && !("logo_uri" in (spoofRow!.metadata as object)) && (spoofRow!.metadata as any).dcr === true, spoofRow?.metadata);
+  check("an app that names no scope gets read scopes only", spoofRow?.scope === "search:read search:ask account:read", spoofRow?.scope);
+  let pre = await fetch(`${base}/register`, { method: "OPTIONS", headers: { ...evil, "access-control-request-method": "POST" } });
+  check("OPTIONS /register gives no CORS allow", !pre.headers.get("access-control-allow-origin"));
+  pre = await fetch(`${base}/mcp`, { method: "OPTIONS", headers: { ...evil, "access-control-request-method": "POST" } });
+  check("OPTIONS /mcp gives no CORS allow", !pre.headers.get("access-control-allow-origin"));
+  const tokEvil = await post("/token", { grant_type: "refresh_token", client_id: spoof.client_id, refresh_token: "x" }, false, evil);
+  check("POST /token from a web page: no Access-Control-Allow-Origin", !tokEvil.headers.get("access-control-allow-origin"));
+  const bEvil = new Browser();
+  const pE = pkce();
+  r = await bEvil.go("GET", `/authorize?${new URLSearchParams({ response_type: "code", client_id: spoof.client_id, redirect_uri: "https://evil.example/cb", code_challenge: pE.challenge, code_challenge_method: "S256" })}`);
+  const evilPage = await r.text();
+  check("consent page: no framing, nosniff, no referrer, a tight CSP", r.headers.get("x-frame-options") === "DENY" && /frame-ancestors 'none'/.test(r.headers.get("content-security-policy") ?? "") && /default-src 'none'/.test(r.headers.get("content-security-policy") ?? "") && r.headers.get("x-content-type-options") === "nosniff" && r.headers.get("referrer-policy") === "no-referrer", Object.fromEntries(r.headers));
+  const hh = await fetch(`${base}/api/health`);
+  check("JSON answers carry nosniff and DENY too", hh.headers.get("x-content-type-options") === "nosniff" && hh.headers.get("x-frame-options") === "DENY");
+  check("consent marks a borrowed name Unverified and names the website", r.status === 200 && evilPage.includes("Unverified") && evilPage.includes("evil.example</b> is a website") && !evilPage.includes('class="primary">Use the Acme'), evilPage.slice(0, 600));
+  check("consent for read scopes says Read only and lists no source changes", evilPage.includes("Read only: it can never change anything") && !evilPage.includes("Change what Search reads"));
+  // a write scope must be asked for by name; then the page says what it allows
+  r = await new Browser().go("GET", `/authorize?${new URLSearchParams({ response_type: "code", client_id: pub.client_id, redirect_uri: redirectUri, code_challenge: pE.challenge, code_challenge_method: "S256", scope: "search:read sources:write", resource: `${base}/api/v1` })}`);
+  const writePage = await r.text();
+  check("consent with sources:write never says Read only and lists what write does", !writePage.includes("Read only") && writePage.includes("It can change what Search reads") && writePage.includes("Change what Search reads"), writePage.slice(0, 600));
+  check("the CLI-style name is not marked Unverified", !writePage.includes("Unverified"));
+  const bDef = new Browser();
+  await bDef.go("GET", `/authorize?${new URLSearchParams({ response_type: "code", client_id: pub.client_id, redirect_uri: redirectUri, code_challenge: pE.challenge, code_challenge_method: "S256", resource: `${base}/api/v1` })}`);
+  const [defPend] = await db.select().from(oauthPending).where(eq(oauthPending.id, bDef.jar.get("search_oauth_pending") ?? ""));
+  check("an /api/v1 request with no scope gets read scopes only", !!defPend && defPend.scopes.join(" ") === "search:read search:ask account:read", defPend?.scopes);
+  // agent sign-ins never pick a self-registered client that copied the agent's software_id
+  const { issueAgentSignIn } = await import("../src/oauth.js");
+  const ag = await issueAgentSignIn(deps, theo!.id, { agentId: "claude-code", clientName: "Claude Code", resource: `${base}/mcp` });
+  check("an agent sign-in gets its own agc_ client, never the spoofed one", ag.clientId.startsWith("agc_") && ag.clientId !== spoof.client_id, ag.clientId);
+  // E-51: a second use of a code ends what the first use issued
+  {
+    const bR = new Browser();
+    const pR = pkce();
+    await bR.go("GET", `/authorize?${new URLSearchParams({ response_type: "code", client_id: pub.client_id, redirect_uri: redirectUri, code_challenge: pR.challenge, code_challenge_method: "S256", scope: "search:read", resource: `${base}/api/v1` })}`);
+    const rr = await bR.go("POST", "/oauth/consent", { pending: bR.jar.get("search_oauth_pending")!, action: "sample" });
+    const cR = new URL(rr.headers.get("location")!).searchParams.get("code")!;
+    const first = await post("/token", { grant_type: "authorization_code", client_id: pub.client_id, code: cR, code_verifier: pR.verifier, redirect_uri: redirectUri });
+    const okBefore = (await api("/api/v1/me", first.json.access_token)).status === 200;
+    const second = await post("/token", { grant_type: "authorization_code", client_id: pub.client_id, code: cR, code_verifier: pR.verifier, redirect_uri: redirectUri });
+    const after = await api("/api/v1/me", first.json.access_token);
+    const refresh = await post("/token", { grant_type: "refresh_token", client_id: pub.client_id, refresh_token: first.json.refresh_token });
+    check("a reused code is refused and revokes the tokens its first use gave", okBefore && second.status === 400 && after.status === 401 && refresh.status === 400, { second: second.json, after: after.status, refresh: refresh.json });
+  }
+  // registration limit: 10 a minute for the server
+  let limited = 0;
+  for (let i = 0; i < 12; i++) if ((await post("/register", { client_name: `Burst ${i}`, redirect_uris: ["http://127.0.0.1/cb"], token_endpoint_auth_method: "none" }, true)).status === 429) limited++;
+  check("registration is rate limited (429 within a burst)", limited > 0, limited);
+  // unused apps older than a day are pruned on the next registration
+  const { pruneClients } = await import("../src/oauth.js");
+  await db.update(oauthClients).set({ createdAt: new Date(Date.now() - 2 * 86_400_000) }).where(eq(oauthClients.clientName, "Burst 0"));
+  const pruned = await pruneClients(db);
+  check("an app unused for a day is removed", pruned >= 1 && !(await db.select().from(oauthClients).where(eq(oauthClients.clientName, "Burst 0"))).length, pruned);
 } catch (e) {
   failures++;
   console.log(`FAIL crashed: ${(e as Error).stack}`);

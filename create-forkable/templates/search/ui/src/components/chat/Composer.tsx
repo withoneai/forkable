@@ -11,7 +11,7 @@ const MAX_HEIGHT = 168;
  * Enter or Cmd+Enter sends. With nothing typed, Cmd+Enter applies the latest
  * query proposal instead. Esc clears, then hands focus back to the results.
  */
-export function Composer({ value, onChange, onSubmit, onApply, canSend, isStreaming, onStop, chips, focusRef, onEscape }: {
+export function Composer({ value, onChange, onSubmit, onApply, canSend, isStreaming, onStop, chips, focusRef, onEscape, onReady }: {
   value: string;
   onChange: (v: string) => void;
   onSubmit: () => void;
@@ -21,11 +21,14 @@ export function Composer({ value, onChange, onSubmit, onApply, canSend, isStream
   onStop: () => void;
   chips: ContextChip[];
   focusRef: React.MutableRefObject<(() => void) | null>;
+  /** Called once the box can take focus. */
+  onReady?: () => void;
   onEscape: () => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     focusRef.current = () => ref.current?.focus();
+    onReady?.();
     return () => { focusRef.current = null; };
   }, [focusRef]);
   useEffect(() => {
@@ -75,7 +78,7 @@ export function Composer({ value, onChange, onSubmit, onApply, canSend, isStream
           }}
         />
         <div className="flex items-center justify-between gap-2">
-          <span className="text-11 text-muted-foreground/70">{MOD}↵ to send</span>
+          <span data-key-hint className="text-11 text-muted-foreground/70">{MOD}↵ to send</span>
           {isStreaming ? (
             <button type="button" onClick={onStop} aria-label="Stop" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90">
               <Square className="size-2.5" fill="currentColor" strokeWidth={0} />

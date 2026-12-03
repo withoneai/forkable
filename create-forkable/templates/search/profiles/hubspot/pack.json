@@ -199,7 +199,43 @@
       },
       "schedule": {
         "every": "15m"
-      }
+      },
+      "codes": [
+        {
+          "fields": [
+            "lifecycle",
+            "status"
+          ],
+          "fallback": {
+            "subscriber": "Subscriber",
+            "lead": "Lead",
+            "marketingqualifiedlead": "Marketing qualified lead",
+            "salesqualifiedlead": "Sales qualified lead",
+            "opportunity": "Opportunity",
+            "customer": "Customer",
+            "evangelist": "Evangelist",
+            "other": "Other"
+          }
+        },
+        {
+          "request": {
+            "actionId": "conn_mod_def::GOllW413Vng::VgGPhYFeT8mH1TLYBYKkEg",
+            "query": {
+              "limit": "500"
+            }
+          },
+          "each": "results[]",
+          "id": "id",
+          "label": [
+            "firstName",
+            "lastName"
+          ],
+          "fields": [
+            "owner"
+          ],
+          "unknown": "Owner {code}"
+        }
+      ]
     },
     {
       "$schema": "https://search.forkable.dev/schema/profile-1.json",
@@ -361,7 +397,27 @@
       },
       "schedule": {
         "every": "15m"
-      }
+      },
+      "codes": [
+        {
+          "request": {
+            "actionId": "conn_mod_def::GOllW413Vng::VgGPhYFeT8mH1TLYBYKkEg",
+            "query": {
+              "limit": "500"
+            }
+          },
+          "each": "results[]",
+          "id": "id",
+          "label": [
+            "firstName",
+            "lastName"
+          ],
+          "fields": [
+            "owner"
+          ],
+          "unknown": "Owner {code}"
+        }
+      ]
     },
     {
       "$schema": "https://search.forkable.dev/schema/profile-1.json",
@@ -509,7 +565,100 @@
       },
       "schedule": {
         "every": "15m"
-      }
+      },
+      "hydrate": {
+        "request": {
+          "actionId": "conn_mod_def::GOllXNJRATA::cVxCm4c3SOmEjfs5WVcSkA",
+          "pathVars": {
+            "dealId": "{{ item.id }}"
+          },
+          "query": {
+            "propertiesWithHistory": "dealstage,amount,closedate"
+          }
+        },
+        "fingerprint": "{{ item.properties.hs_lastmodifieddate }}",
+        "concurrency": 4,
+        "notFoundIsDelete": false
+      },
+      "history": [
+        {
+          "each": "detail.propertiesWithHistory.dealstage[]",
+          "field": "stage",
+          "at": {
+            "path": "timestamp",
+            "decode": "datetime"
+          },
+          "value": "value"
+        },
+        {
+          "each": "detail.propertiesWithHistory.amount[]",
+          "field": "amount",
+          "at": {
+            "path": "timestamp",
+            "decode": "datetime"
+          },
+          "value": {
+            "path": "value",
+            "decode": "number"
+          }
+        },
+        {
+          "each": "detail.propertiesWithHistory.closedate[]",
+          "field": "closeDate",
+          "at": {
+            "path": "timestamp",
+            "decode": "datetime"
+          },
+          "value": {
+            "path": "value",
+            "decode": "datetime"
+          }
+        }
+      ],
+      "codes": [
+        {
+          "request": {
+            "actionId": "conn_mod_def::GOllfdkMmGA::_lgQ_LnlRCy0B3Ztibu1Uw",
+            "pathVars": {
+              "objectType": "deals"
+            }
+          },
+          "each": "results[].stages[]",
+          "id": "id",
+          "label": "label",
+          "fields": [
+            "stage",
+            "status"
+          ],
+          "fallback": {
+            "appointmentscheduled": "Appointment Scheduled",
+            "qualifiedtobuy": "Qualified to Buy",
+            "presentationscheduled": "Presentation Scheduled",
+            "decisionmakerboughtin": "Decision Maker Bought-In",
+            "contractsent": "Contract Sent",
+            "closedwon": "Closed Won",
+            "closedlost": "Closed Lost"
+          }
+        },
+        {
+          "request": {
+            "actionId": "conn_mod_def::GOllW413Vng::VgGPhYFeT8mH1TLYBYKkEg",
+            "query": {
+              "limit": "500"
+            }
+          },
+          "each": "results[]",
+          "id": "id",
+          "label": [
+            "firstName",
+            "lastName"
+          ],
+          "fields": [
+            "owner"
+          ],
+          "unknown": "Owner {code}"
+        }
+      ]
     },
     {
       "$schema": "https://search.forkable.dev/schema/profile-1.json",

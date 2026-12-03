@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { BlockedByGrant, SearchError } from "@search/core";
 import { OneConnectError } from "@withone/connect/server";
+import { serverLog } from "./log.js";
 
 export class ApiError extends Error {
   constructor(public readonly status: ContentfulStatusCode, public readonly code: string, message: string, public readonly data?: unknown) {
@@ -20,7 +21,7 @@ export const notSignedIn = () => new ApiError(401, "not_signed_in", "Sign in wit
 const STATUS: Record<string, ContentfulStatusCode> = {
   bad_request: 400, invalid_fields: 400, invalid_query: 400, invalid_profile: 400,
   unauthorized: 401, token_expired: 401, not_signed_in: 401,
-  insufficient_scope: 403, forbidden: 403, local_only: 403, blocked_by_grant: 403,
+  insufficient_scope: 403, forbidden: 403, local_only: 403, blocked_by_grant: 403, not_read_only: 403,
   not_found: 404, conflict: 409, not_connected: 409, reconnect_required: 409,
   model_unavailable: 409, embedding_unavailable: 409, keyword_only: 409,
   rate_limited: 429, plan_limit: 402, upstream_error: 502,
@@ -42,7 +43,8 @@ export function errorBody(err: unknown): { status: ContentfulStatusCode; body: {
   }
   if (err instanceof SyntaxError) return { status: 400, body: { error: { code: "bad_request", message: "The request body is not valid JSON." } } };
   const message = err instanceof Error ? err.message : String(err);
-  console.error(`[search] unhandled error: ${err instanceof Error ? err.stack ?? message : message}`);
+  // E-41: name and message (scrubbed), the stack only with SEARCH_DEBUG=1; no SQL parameters
+  serverLog(`[search] unhandled error: ${err instanceof Error ? (process.env.SEARCH_DEBUG === "1" ? err.stack ?? message : `${err.name}: ${message.split("\n")[0]}`) : message}`);
   return { status: 500, body: { error: { code: "internal", message: "Something went wrong on the server." } } };
 }
 

@@ -90,6 +90,38 @@
             ],
             "sep": ", "
           }
+        },
+        "updatedAt": {
+          "latest": [
+            {
+              "path": "item.values.name[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.email_addresses[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.phone_numbers[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.job_title[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.company[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.primary_location[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.description[].active_from",
+              "pick": "all"
+            }
+          ]
         }
       },
       "entities": {
@@ -226,6 +258,38 @@
             "path": "item.values.categories[].option.title",
             "pick": "all"
           }
+        },
+        "updatedAt": {
+          "latest": [
+            {
+              "path": "item.values.name[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.domains[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.description[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.employee_range[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.categories[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.primary_location[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.team[].active_from",
+              "pick": "all"
+            }
+          ]
         }
       },
       "entities": {
@@ -322,6 +386,34 @@
           "currency": "item.values.value[0].currency_code",
           "stage": "item.values.stage[0].status.title",
           "owner": "item.values.owner[0].referenced_actor_id"
+        },
+        "updatedAt": {
+          "latest": [
+            {
+              "path": "item.values.name[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.stage[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.value[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.owner[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.associated_company[].active_from",
+              "pick": "all"
+            },
+            {
+              "path": "item.values.associated_people[].active_from",
+              "pick": "all"
+            }
+          ]
         }
       },
       "entities": {

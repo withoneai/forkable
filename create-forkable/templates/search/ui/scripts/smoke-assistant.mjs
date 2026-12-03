@@ -7,6 +7,9 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { watchRealHome } from "../../packages/core/src/real-home-guard.mjs";
+// fails the run loudly if it touched the real ~/.search; sets SEARCH_SMOKE=1 for every child
+watchRealHome("smoke-assistant.mjs");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shots = resolve(here, "../../docs/qa/assistant");

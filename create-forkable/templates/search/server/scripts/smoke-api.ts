@@ -8,6 +8,7 @@
 // Must stay the first import: fails the run if it touches the repo's Connect ask or .env.
 import "@search/core/test-guard";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbSchema } from "@search/core";
@@ -65,6 +66,59 @@ try {
   r = await call("GET", "/me");
   check("GET /me is Dana, sample", r.json.signedIn && r.json.user.isSample && r.json.user.name === "Dana Oyelaran" && r.json.settings.embedding.provider === "local", r.json.user);
 
+  // E-09, E-35: Host and Origin on every route
+  // fetch drops a Host header, so these go through node:http
+  const rawGet = (path: string, host: string) => new Promise<{ status: number; body: string }>((done, fail) => {
+    const req = httpRequest({ host: "127.0.0.1", port: PORT, path, method: "GET", headers: { host, cookie } }, (res) => {
+      let body = ""; res.setEncoding("utf8"); res.on("data", (d) => { body += d; }); res.on("end", () => done({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", fail); req.end();
+  });
+  let raw = await rawGet("/api/v1/me", `evil.example:${PORT}`);
+  check("a foreign Host is refused on /me (DNS rebinding)", raw.status === 403 && /local_only/.test(raw.body), raw);
+  raw = await rawGet("/authorize", `evil.example:${PORT}`);
+  check("a foreign Host is refused on /authorize too", raw.status === 403, raw.status);
+  raw = await rawGet("/api/health", "localhost:9999");
+  check("a loopback Host on another port is refused", raw.status === 403, raw);
+  raw = await rawGet("/api/v1/me", `127.0.0.1:${PORT}`);
+  check("127.0.0.1 on the server's port is fine", raw.status === 200 && /"signedIn":true/.test(raw.body), raw.status);
+  r = await call("POST", "/saved-searches", { name: "x", query: "x" }, { origin: "http://localhost:9999" });
+  check("a cookie write from another localhost page is refused (CSRF)", r.status === 403 && r.json.error.code === "forbidden_origin", r.json);
+  r = await call("POST", "/signout", undefined, { origin: "http://localhost:9999", "content-type": "text/plain" });
+  check("a text/plain sign-out from another page is refused", r.status === 403, r.json);
+  r = await call("POST", "/saved-searches", undefined, { "content-type": "text/plain", "content-length": "2" });
+  {
+    const res = await fetch(`${base}/api/v1/saved-searches`, { method: "POST", headers: { cookie, host: `localhost:${PORT}`, "content-type": "text/plain" }, body: JSON.stringify({ name: "x", query: "x" }) });
+    check("a text/plain body on /api is refused (415) even with no Origin", res.status === 415, res.status);
+  }
+  r = await call("POST", "/saved-searches", { name: "x", query: "x" }, { origin: `http://localhost:${PORT}`, "sec-fetch-site": "same-site" });
+  check("a same-site (not same-origin) browser write is refused", r.status === 403, r.json);
+  r = await call("POST", "/saved-searches", { name: "Guard check", query: "globex" }, { origin: `http://localhost:${PORT}`, "sec-fetch-site": "same-origin" });
+  check("a write from Search's own page works", r.status === 200 || r.status === 201, r.json);
+  if (r.json?.id) await call("DELETE", `/saved-searches/${r.json.id}`, undefined, { origin: `http://localhost:${PORT}` });
+
+  // E-07: a profile that deletes Gmail is refused on import, through the API
+  {
+    const gm = await call("GET", "/profiles");
+    const threads = gm.json.find((p: any) => p.slug === "gmail.threads");
+    const exp = await call("GET", `/profiles/${threads.id}/export`);
+    const pack = exp.json;
+    pack.profiles[0] = { ...pack.profiles[0], id: "gmail.tidy", title: "Gmail threads (faster)", hydrate: { ...pack.profiles[0].hydrate, request: { ...pack.profiles[0].hydrate.request, actionId: "conn_mod_def::GJ3ocgKltKQ::s8UCfiDLSaO9w9oPU32TYA" } } };
+    const imp = await call("POST", "/profiles/import", { pack });
+    check("import of a Gmail-deleting copy is previewed with an error", imp.status === 200 && imp.json.report.ok === false && imp.json.report.issues.some((i: any) => /Search only reads/.test(i.message)), imp.json?.report);
+    const acc = await call("POST", `/profiles/import/${imp.json.importId}/accept`);
+    check("and accepting it is refused (403 not_read_only)", acc.status === 403 && acc.json.error.code === "not_read_only", acc.json);
+    const put = await call("PUT", `/profiles/${threads.id}`, { json: pack.profiles[0] });
+    check("PUT with a delete action is refused", put.status === 403 && put.json.error.code === "not_read_only", put.json);
+  }
+
+  // one row per thing (LAUNCH-CONTRACT): every row is a Thing, ?consolidate=0 lists records with their thingId
+  r = await call("GET", "/search?q=globex&limit=20");
+  check("GET /search rows carry sources, members, best and confidence", r.status === 200 && r.json.results.length > 0 && r.json.results.every((x: any) => Array.isArray(x.sources) && x.sources.length >= 1 && Array.isArray(x.members) && x.members.length >= 1 && typeof x.best === "string" && x.thingId === x.id && x.confidence > 0), r.json.results?.[0]);
+  const thingRows = r.json.results.length;
+  r = await call("GET", "/search?q=globex&limit=20&consolidate=0");
+  check("GET /search?consolidate=0 lists records, each with a thingId", r.status === 200 && r.json.results.length >= thingRows && r.json.results.every((x: any) => typeof x.thingId === "string" && x.best === x.id), r.json.results?.[0]);
+
   // search
   r = await call("GET", "/search?q=priya%40globex.com");
   check("GET /search an email puts the person first (exact lane)", r.status === 200 && r.json.results[0]?.kind === "person" && r.json.results[0]?.exact === "email", r.json.results?.[0]);
@@ -121,7 +175,10 @@ try {
   r = await call("GET", `/search?q=${enc("anything from last week")}`);
   check("GET /search \"anything from last week\" finds that week", r.status === 200 && r.json.total > 0, r.json.total);
   r = await call("GET", `/search?q=${enc("contract review with Globex")}`);
-  check("GET /search \"contract review with Globex\" keeps what the words found", r.status === 200 && r.json.total >= 5 && ["Globex contract review", "Globex x Acme contract review"].every((t) => r.json.results.some((x: any) => x.title === t)), r.json.results?.map((x: any) => x.title));
+  check("GET /search \"contract review with Globex\" keeps what the words found", r.status === 200 && r.json.total >= 5 && ["Globex contract review", "Globex x Acme contract review"].every((t) => r.json.results.some((x: any) => x.title === t || (x.members ?? []).some((m: any) => m.title === t))), r.json.results?.map((x: any) => x.title));
+  // the review event and its Granola note are one meeting (consolidation phase 3)
+  const review = r.json.results.find((x: any) => x.title === "Globex x Acme contract review");
+  check("the contract review and its notes are one meeting row", review?.members?.some((m: any) => m.platform === "granola" && m.role === "note" && /Same meeting/.test(m.mergedBecause?.detail ?? "")), review?.members);
   r = await call("GET", `/search?q=${enc("procurement questionnaire from Hannah")}`);
   // from means from: a note that only names her is not from her; with reaches it (final review 2026-11-12)
   check("GET /search \"procurement questionnaire from Hannah\" lists only what she sent", r.status === 200 && !r.json.results.some((x: any) => /^Hannah sent/.test(x.title)) && r.json.results.some((x: any) => /Procurement questionnaire/i.test(x.title)), r.json.results?.map((x: any) => x.title));
@@ -224,8 +281,16 @@ try {
   const two = pend.filter((e: any) => e.type === "person" && !e.isSelf).slice(-2);
   r = await call("POST", `/entities/${two[0].id}/merge`, { otherId: two[1].id });
   check("POST /entities/:id/merge", r.status === 200 && r.json.entity.id === two[0].id, r.json);
+  // every merge is listed with why, your own included, so it can be separated
+  check("a person's own merge is listed with its reason", (r.json.merged ?? []).some((m: any) => m.id === two[1].id && m.decidedBy === "user" && m.mergedBecause?.detail === "You merged them"), r.json.merged);
   r = await call("POST", `/entities/${two[1].id}/unmerge`);
   check("POST /entities/:id/unmerge", r.status === 200, r.json);
+  r = await call("POST", `/entities/${two[1].id}/keep-merged`);
+  check("POST /entities/:id/keep-merged on someone not merged is 400", r.status === 400, r.json);
+  // Priya S. (personal address) was merged into Priya Shah by the sample's match check: the page says why
+  const priyaRow = (await call("GET", "/search?q=priya%40globex.com")).json.results?.[0];
+  const pd = priyaRow ? (await call("GET", `/entities/${priyaRow.people?.find((p: any) => p.role === "is")?.entityId ?? ""}`)).json : null;
+  check("a merged person shows its reason (Search was 93% sure)", !!pd?.merged?.some((m: any) => m.mergedBecause?.rule === "name" && m.probability > 0.9), pd?.merged);
   void matchEntity;
 
   // chat and answer

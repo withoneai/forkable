@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { accessSync, constants } from "node:fs";
-import { delimiter, join } from "node:path";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { IDLE_CREATE, type ConnectCreateErrorCode, type ConnectCreateStatus } from "./connect-fields.js";
 import { CONNECT_NAMES } from "./connect-store.js";
 
@@ -19,6 +19,30 @@ export const CREATE_TIMEOUT_MS = 10 * 60_000;
 /** How long POST waits for the link before answering with "checking". */
 const LINK_WAIT_MS = 60_000;
 const WHOAMI_TIMEOUT_MS = 30_000;
+
+const MISSING = "The One CLI is not installed. Run pnpm connect in a terminal: it installs the One CLI into this project (after asking) and logs you in.";
+const NO_START = "The One CLI could not start. Run pnpm connect in a terminal: it installs the One CLI into this project (after asking) and logs you in.";
+const NOT_LOGGED_IN = "The One CLI is not logged in. Run pnpm connect in a terminal to log in, then try again.";
+
+/** How to run the One CLI: the copy in this project's node_modules first (what `pnpm connect` installs), else `one` on PATH. */
+export function findOneCommand(root: string, path: string = process.env.PATH ?? ""): { cmd: string; pre: string[] } | null {
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const pkgPath = join(dir, "node_modules", "@withone", "cli", "package.json");
+    if (existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { bin?: string | Record<string, string> };
+        const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.one;
+        if (bin) return { cmd: process.execPath, pre: [join(dirname(pkgPath), bin)] };
+      } catch {
+        /* unreadable: fall through to PATH */
+      }
+      break;
+    }
+    if (dirname(dir) === dir) break;
+  }
+  const bin = findOneBinary(path);
+  return bin ? { cmd: bin, pre: [] } : null;
+}
 
 /** The first executable named `one` on PATH, or null. */
 export function findOneBinary(path: string = process.env.PATH ?? ""): string | null {
@@ -67,7 +91,7 @@ function cliError(json: Record<string, unknown> | null, fallback: string, defaul
     return { code: "node_upgrade", message: "The One CLI needs a newer Node.js.", upgrade: typeof json.upgrade === "string" ? json.upgrade : undefined };
   }
   const msg = typeof json?.error === "string" ? json.error : fallback;
-  if (/not logged in|one login|one init|api key/i.test(msg)) return { code: "not_logged_in", message: "The One CLI is not logged in. Run one login, then try again." };
+  if (/not logged in|one login|one init|api key/i.test(msg)) return { code: "not_logged_in", message: NOT_LOGGED_IN };
   return { code: defaultCode, message: clip(msg) };
 }
 
@@ -157,16 +181,14 @@ export class ConnectCreator {
     this.cancelled = false;
     this.timedOut = false;
     this.status = { ...IDLE_CREATE, phase: "checking", startedAt: new Date().toISOString() };
-    const bin = findOneBinary();
-    if (!bin) {
-      return this.finish({ error: { code: "cli_missing", message: "The One CLI is not installed. Run npm install -g @withone/cli, then one login." } });
-    }
+    const one = findOneCommand(this.opts.root);
+    if (!one) return this.finish({ error: { code: "cli_missing", message: MISSING } });
 
     // 1. Logged in?
     const who = await new Promise<{ code: number | null; out: string; err: string; spawnError: boolean }>((done) => {
       let out = "";
       let err = "";
-      const c = spawn(bin, ["--agent", "whoami"], { cwd: this.opts.root, env: childEnv(), stdio: ["ignore", "pipe", "pipe"] });
+      const c = spawn(one.cmd, [...one.pre, "--agent", "whoami"], { cwd: this.opts.root, env: childEnv(), stdio: ["ignore", "pipe", "pipe"] });
       this.child = c;
       const t = setTimeout(() => c.kill("SIGKILL"), WHOAMI_TIMEOUT_MS);
       c.stdout.on("data", (d: Buffer) => (out += d.toString()));
@@ -176,9 +198,9 @@ export class ConnectCreator {
     });
     this.child = null;
     if (this.cancelled) return this.finish({ error: { code: "cancelled", message: "Stopped. Nothing was made." } });
-    if (who.spawnError) return this.finish({ error: { code: "cli_missing", message: "The One CLI could not start. Run npm install -g @withone/cli, then one login." } });
+    if (who.spawnError) return this.finish({ error: { code: "cli_missing", message: NO_START } });
     if (who.code !== 0) {
-      const e = cliError(lastJson(who.out), "The One CLI is not logged in. Run one login, then try again.", "not_logged_in");
+      const e = cliError(lastJson(who.out), NOT_LOGGED_IN, "not_logged_in");
       return this.finish({ error: e });
     }
 
@@ -186,7 +208,7 @@ export class ConnectCreator {
     const timeoutMs = this.opts.timeoutMs ?? CREATE_TIMEOUT_MS;
     let out = "";
     let err = "";
-    const c = spawn(bin, ["--agent", "connect", "create", "--no-open"], { cwd: this.opts.root, env: childEnv(), stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+    const c = spawn(one.cmd, [...one.pre, "--agent", "connect", "create", "--no-open"], { cwd: this.opts.root, env: childEnv(), stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
     this.child = c;
     this.status.expiresAt = new Date(Date.now() + timeoutMs).toISOString();
     this.timer = setTimeout(() => { this.timedOut = true; this.kill(); }, timeoutMs);
@@ -202,7 +224,7 @@ export class ConnectCreator {
       }
     });
     await new Promise<void>((done) => {
-      c.on("error", () => { this.finish({ error: { code: "cli_missing", message: "The One CLI could not start. Run npm install -g @withone/cli, then one login." } }); done(); });
+      c.on("error", () => { this.finish({ error: { code: "cli_missing", message: NO_START } }); done(); });
       // A stopped run ends when the CLI exits, without waiting on pipes a straggler may hold.
       c.on("exit", () => {
         if (this.status.phase !== "checking" && this.status.phase !== "waiting") return;

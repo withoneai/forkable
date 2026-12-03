@@ -142,6 +142,16 @@ export function useMedia(query: string): boolean {
   return match;
 }
 
+/** The person asked their computer for less motion: nothing cycles or rotates on its own (B-22). */
+export function usePrefersReducedMotion(): boolean {
+  return useMedia("(prefers-reduced-motion: reduce)");
+}
+
+/** A touch screen with no hover and no keyboard to speak of: keyboard hints become buttons. */
+export function useTouch(): boolean {
+  return useMedia("(hover: none) and (pointer: coarse)");
+}
+
 export function useDebounced<T>(v: T, ms: number): T {
   const [d, setD] = useState(v);
   useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t); }, [v, ms]);

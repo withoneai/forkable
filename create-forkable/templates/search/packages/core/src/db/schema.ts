@@ -5,7 +5,7 @@
 
 import { sql } from "drizzle-orm";
 import {
-  boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex,
+  bigserial, boolean, customType, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
   ItemFacets, ItemKind, Lane, LedgerActor, ProposalOutput, RunOutcome, RunTrigger, SearchProfile,
@@ -74,6 +74,26 @@ export const oneUsage = pgTable("one_usage", {
   calls: integer("calls").default(0).notNull(),
   refused: integer("refused").default(0).notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.day] })]);
+
+/** What One said about a person's plan, kept across restarts (E-44): the limit it reported and a monthly hold. */
+export const oneBudgetState = pgTable("one_budget_state", {
+  userId: text("user_id").primaryKey(),
+  learnedRpm: integer("learned_rpm"),
+  learnedAt: ts("learned_at"),
+  quotaUntil: ts("quota_until"),
+  updatedAt: ts("updated_at").defaultNow().notNull(),
+});
+
+/**
+ * A person whose index is still being grouped after an update (upgrade path, migration 0017): set by the
+ * migration for every person with items never grouped, cleared by catchingUp() when none is left. Without it
+ * the ordinary lag of a long first read would read as bringing the index up to date.
+ */
+export const catchUp = pgTable("catch_up", {
+  userId: text("user_id").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).defaultNow().notNull(),
+  reason: text("reason").notNull(),
+});
 
 export const recentSearches = pgTable("recent_searches", {
   id: text("id").primaryKey(),
@@ -247,9 +267,22 @@ export const items = pgTable("items", {
   occurredAt: ts("occurred_at").notNull(),
   updatedAt: ts("updated_at"),
   deletedAt: ts("deleted_at"),
+  // named times (audit D, migration 0006): all null on rows written before it, filled by the next re-map
+  createdAtSrc: ts("created_at_src"),
+  occurredEnd: ts("occurred_end"),
+  dueAt: ts("due_at"),
+  srcTz: text("src_tz"),
+  dateKind: text("date_kind"),
+  localDate: text("local_date"),
+  /** When Search first stored it. Rows from before 0006 get an estimate (migration 0013). */
+  firstSeenAt: ts("first_seen_at").defaultNow(),
+  /** first_seen_at is an estimate for a row Search held before it kept first-seen times: never "new" in the change feed. */
+  firstSeenEstimated: boolean("first_seen_estimated").default(false).notNull(),
   mapHash: text("map_hash").notNull(),
   bodyHash: text("body_hash").notNull(),
   contentHash: text("content_hash"),
+  /** The content_hash its identity keys were computed from (consolidation, migration 0005); null until keyed. */
+  keyedHash: text("keyed_hash"),
   importance: real("importance"),
   lane: text("lane").$type<Lane>(),
   directory: boolean("directory").default(false).notNull(),
@@ -259,9 +292,50 @@ export const items = pgTable("items", {
   uniqueIndex("items_uq").on(t.sourceId, t.externalId),
   index("items_tsv_idx").using("gin", t.tsv),
   index("items_user_kind_idx").on(t.userId, t.kind, t.occurredAt.desc()),
+  // new items for the change feed, by when Search first saw them (audit D pass 2, migration 0009)
+  index("items_user_first_seen_idx").on(t.userId, t.firstSeenAt, t.id),
   index("items_user_platform_idx").on(t.userId, t.platform),
   index("items_labels_idx").using("gin", t.labels),
   index("items_facets_idx").using("gin", sql`${t.facets} jsonb_path_ops`),
+  // consolidation's work queue: items whose identity keys are missing or older than their content
+  index("items_unkeyed_idx").on(t.userId).where(sql`${t.keyedHash} is distinct from ${t.contentHash}`),
+  // search plans (audit E-01, migration 0010): the newest live items first, for a very common word's
+  // capped candidates and for filter-only pages; the title's own words, a keyword candidate arm
+  index("items_user_occurred_idx").on(t.userId, t.occurredAt.desc()).where(sql`deleted_at is null and directory = false`),
+  index("items_title_tsv_idx").using("gin", sql`to_tsvector('english', search_unaccent(coalesce(title, '')))`),
+  // a thread's other items (threadPositions), and which kinds each tool holds (vocab) read from an index (E-06)
+  index("items_source_group_idx").on(t.sourceId, t.groupKey).where(sql`group_key is not null`),
+  index("items_user_platform_kind_idx").on(t.userId, t.platform, t.kind).where(sql`deleted_at is null and directory = false`),
+  // a lane's items by tool and kind: a lane listing's counts read from the index alone (perf round 3, migration 0011)
+  index("items_user_lane_idx").on(t.userId, t.lane, t.platform, t.kind).where(sql`deleted_at is null and directory = false and lane is not null`),
+  // items_title_trgm_idx (gist (lower(title) gist_trgm_ops)) lives only in migration 0010: it needs pg_trgm,
+  // which an external database may not allow, so it is created there when the extension exists
+]);
+
+/**
+ * What changed on an item at its source, as a sync saw it (audit D, migration 0008): a deal's stage, a task's state,
+ * an event's time, a reply on a thread, a record removed. Append only. New items are not rows here: their
+ * `first_seen_at` is when Search learned of them. `id` orders the change feed and is its cursor.
+ */
+export const itemChanges = pgTable("item_changes", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: text("user_id").notNull(),
+  itemId: text("item_id").notNull(),
+  sourceId: text("source_id").notNull(),
+  /** A tracked field ("stage", "state", "start"), "deleted" when the source removed it. */
+  field: text("field").notNull(),
+  oldValue: jsonb("old_value"),
+  newValue: jsonb("new_value"),
+  /** When it changed at the source, when the source says (its last-modified time); null when unknown. */
+  changedAt: ts("changed_at"),
+  /** When a sync saw it. */
+  observedAt: ts("observed_at").defaultNow().notNull(),
+  basis: text("basis").$type<"sync_diff" | "deleted" | "source_history">().notNull(),
+}, (t) => [
+  index("item_changes_user_idx").on(t.userId, t.id),
+  index("item_changes_item_idx").on(t.itemId, t.id),
+  // the change feed reads by time (audit D pass 2, migration 0009)
+  index("item_changes_user_observed_idx").on(t.userId, t.observedAt, t.id),
 ]);
 
 export const chunks = pgTable("chunks", {
@@ -337,6 +411,75 @@ export const entityMatches = pgTable("entity_matches", {
   createdAt: ts("created_at").defaultNow().notNull(),
   decidedAt: ts("decided_at"),
 }, (t) => [uniqueIndex("entity_matches_uq").on(t.userId, t.aId, t.bId)]);
+
+// ---------- consolidation (migration 0005): one thing, many records ----------
+
+/** Identity keys of items (entities keep entity_keys): "copy:<platform>:<id>", "ical:<uid>@<start>", "msgid:<id>". */
+export const identityKeys = pgTable("identity_keys", {
+  userId: text("user_id").notNull(),
+  key: text("key").notNull(),
+  itemId: text("item_id").notNull(),
+  strength: text("strength").$type<"exact" | "strong" | "weak">().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.key, t.itemId] }),
+  index("identity_keys_item_idx").on(t.itemId),
+]);
+
+/** A real-world thing kept as several items (a record copied through two connections, one meeting in two calendars). */
+export const things = pgTable("things", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  kind: text("kind").notNull(),
+  canonicalItemId: text("canonical_item_id").notNull(),
+  title: text("title").notNull(),
+  occurredAt: ts("occurred_at").notNull(),
+  memberCount: integer("member_count").default(1).notNull(),
+  platforms: text("platforms").array().default(sql`'{}'::text[]`).notNull(),
+  state: jsonb("state").$type<Record<string, unknown>>().default({}).notNull(),
+  conflicts: jsonb("conflicts").$type<unknown[]>().default([]).notNull(),
+  updatedAt: ts("updated_at").defaultNow().notNull(),
+}, (t) => [index("things_user_kind_idx").on(t.userId, t.kind, t.occurredAt.desc())]);
+
+/** An item belongs to at most one thing; an item with no row here is a thing on its own. */
+export const thingMembers = pgTable("thing_members", {
+  itemId: text("item_id").primaryKey(),
+  thingId: text("thing_id").notNull(),
+  userId: text("user_id").notNull(),
+  sourceId: text("source_id").notNull(),
+  role: text("role").$type<"record" | "copy" | "note" | "invite" | "recording" | "instance" | "mention">().notNull(),
+  linkId: text("link_id"),
+  joinedAt: ts("joined_at").defaultNow().notNull(),
+}, (t) => [index("thing_members_thing_idx").on(t.thingId), index("thing_members_user_idx").on(t.userId)]);
+
+/** Why two items or two people are one: every merge, of any kind, is a row here (a_id < b_id). */
+export const consolidationLinks = pgTable("consolidation_links", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  subject: text("subject").$type<"item" | "entity">().notNull(),
+  aId: text("a_id").notNull(),
+  bId: text("b_id").notNull(),
+  rule: text("rule").notNull(),
+  reason: jsonb("reason").$type<{ key?: string; detail: string; evidence?: string[] }>().notNull(),
+  confidence: real("confidence").notNull(),
+  status: text("status").$type<"auto" | "pending" | "accepted" | "rejected" | "undone">().notNull(),
+  decidedBy: text("decided_by").$type<"rule" | "jev" | "user" | "fixture" | "audit" | null>(),
+  createdAt: ts("created_at").defaultNow().notNull(),
+  decidedAt: ts("decided_at"),
+}, (t) => [
+  uniqueIndex("consolidation_links_uq").on(t.userId, t.subject, t.aId, t.bId, t.rule),
+  index("consolidation_links_a_idx").on(t.userId, t.aId),
+  index("consolidation_links_b_idx").on(t.userId, t.bId),
+  index("consolidation_links_status_idx").on(t.userId, t.status),
+]);
+
+/** "Not the same", stored by stable keys (a_key < b_key) so it survives a re-sync and new ids. */
+export const consolidationVetoes = pgTable("consolidation_vetoes", {
+  userId: text("user_id").notNull(),
+  kind: text("kind").notNull(),
+  aKey: text("a_key").notNull(),
+  bKey: text("b_key").notNull(),
+  createdAt: ts("created_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.kind, t.aKey, t.bKey] })]);
 
 // ---------- classifications ----------
 

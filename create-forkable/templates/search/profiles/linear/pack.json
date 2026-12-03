@@ -18,7 +18,7 @@
       "list": {
         "actionId": "conn_mod_def::GJ4vJTdCQPY::f4IhKVnuTv6Us2d-GwWvCw",
         "body": {
-          "query": "query issues($first: Int, $after: String, $filter: IssueFilter, $orderBy: PaginationOrderBy, $includeArchived: Boolean) { issues(first: $first, after: $after, filter: $filter, orderBy: $orderBy, includeArchived: $includeArchived) { nodes { id identifier title description url priority createdAt updatedAt archivedAt completedAt canceledAt dueDate state { name type } assignee { name email } creator { name email } externalUserCreator { name email } team { key name } project { name } labels { nodes { name } } needs { nodes { customer { name domains } } } } pageInfo { endCursor hasNextPage } } }",
+          "query": "query issues($first: Int, $after: String, $filter: IssueFilter, $orderBy: PaginationOrderBy, $includeArchived: Boolean) { issues(first: $first, after: $after, filter: $filter, orderBy: $orderBy, includeArchived: $includeArchived) { nodes { id identifier title description url priority createdAt updatedAt archivedAt completedAt canceledAt dueDate state { name type } assignee { name email } creator { name email } externalUserCreator { name email } team { key name } project { name } labels { nodes { name } } history(first: 25) { nodes { createdAt fromState { name } toState { name } fromAssignee { name } toAssignee { name } fromDueDate toDueDate fromPriority toPriority } } needs { nodes { customer { name domains } } } } pageInfo { endCursor hasNextPage } } }",
           "variables": {
             "filter": {
               "updatedAt": {
@@ -51,7 +51,9 @@
         "initial": "all"
       },
       "deletes": {
-        "when": "item.archivedAt != null"
+        "when": "item.archivedAt != null",
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": {
@@ -142,7 +144,55 @@
       },
       "schedule": {
         "every": "10m"
-      }
+      },
+      "history": [
+        {
+          "each": "item.history.nodes[]",
+          "field": "state",
+          "at": {
+            "path": "createdAt",
+            "decode": "datetime"
+          },
+          "from": "fromState.name",
+          "to": "toState.name"
+        },
+        {
+          "each": "item.history.nodes[]",
+          "field": "assignee",
+          "at": {
+            "path": "createdAt",
+            "decode": "datetime"
+          },
+          "from": "fromAssignee.name",
+          "to": "toAssignee.name"
+        },
+        {
+          "each": "item.history.nodes[]",
+          "field": "due",
+          "at": {
+            "path": "createdAt",
+            "decode": "datetime"
+          },
+          "from": {
+            "path": "fromDueDate",
+            "decode": "datetime"
+          },
+          "to": {
+            "path": "toDueDate",
+            "decode": "datetime"
+          }
+        },
+        {
+          "each": "item.history.nodes[]",
+          "field": "priority",
+          "at": {
+            "path": "createdAt",
+            "decode": "datetime"
+          },
+          "from": "fromPriority",
+          "to": "toPriority"
+        }
+      ]
     },
     {
       "$schema": "https://search.forkable.dev/schema/profile-1.json",
@@ -192,7 +242,9 @@
         "initial": "all"
       },
       "deletes": {
-        "when": "item.archivedAt != null"
+        "when": "item.archivedAt != null",
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": "item.name",
@@ -303,7 +355,9 @@
         "initial": "all"
       },
       "deletes": {
-        "when": "item.archivedAt != null"
+        "when": "item.archivedAt != null",
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": "item.title",
@@ -399,7 +453,9 @@
         "initial": "all"
       },
       "deletes": {
-        "when": "item.archivedAt != null"
+        "when": "item.archivedAt != null",
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": {

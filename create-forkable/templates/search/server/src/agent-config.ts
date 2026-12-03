@@ -4,13 +4,19 @@
 // at a temp folder with SEARCH_AGENT_HOME. Under it, CLAUDE_CONFIG_DIR and
 // CODEX_HOME are honored only when they sit inside that folder (a shell that sets
 // them to the real ones cannot leak through), and binaries are looked up on PATH
-// only. Under SEARCH_SMOKE=1 every read and write must sit inside
+// only. Without it, an inherited CLAUDE_CONFIG_DIR or CODEX_HOME is ignored: a
+// Search started from inside another agent (a coding session that sets its own
+// config dir) would otherwise add itself to that session's private settings, and
+// the person's own Claude Code or Codex would never see it (audit A-02). A person
+// who really keeps their config elsewhere says so with SEARCH_CLAUDE_CONFIG_DIR or
+// SEARCH_CODEX_HOME. Under SEARCH_SMOKE=1 every read and write must sit inside
 // SEARCH_AGENT_HOME, or it throws.
 //
 // JSON edits keep everything else in the file, write to a temp file and rename it
 // (atomic), copy the old file to SEARCH_HOME/backups/agents first, and do nothing
 // when the file already says what we want (idempotent).
 
+import { assertHomeAllowed } from "@search/core/home";
 import { accessSync, chmodSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,6 +39,8 @@ export interface AgentPaths {
   desktopConfig: string;
   cursorApps: string[];
   desktopApps: string[];
+  /** Agent config dirs the server inherited and did NOT use (A-02), so the Agents screen can say so. */
+  ignored: { name: "CLAUDE_CONFIG_DIR" | "CODEX_HOME"; value: string }[];
 }
 
 /** A path with every existing part resolved (macOS: /var is /private/var), so links compare fairly. */
@@ -59,8 +67,18 @@ export function agentPaths(env: NodeJS.ProcessEnv = process.env): AgentPaths {
     if (overridden && !inside(t, home)) return null;
     return path.resolve(t);
   };
-  const claudeConfigDir = keep(env.CLAUDE_CONFIG_DIR) ?? (overridden ? path.join(home, ".claude") : null);
-  const codexHome = keep(env.CODEX_HOME) ?? (overridden ? path.join(home, ".codex") : null);
+  // Outside a temp agent home, only an explicit SEARCH_* setting moves an agent's config (A-02).
+  const explicit = (v: string | undefined) => { const t = v?.trim(); return t ? path.resolve(t.startsWith("~/") ? path.join(home, t.slice(2)) : t) : null; };
+  const claudeConfigDir = overridden ? keep(env.CLAUDE_CONFIG_DIR) ?? path.join(home, ".claude") : explicit(env.SEARCH_CLAUDE_CONFIG_DIR);
+  const codexHome = overridden ? keep(env.CODEX_HOME) ?? path.join(home, ".codex") : explicit(env.SEARCH_CODEX_HOME);
+  const ignored: AgentPaths["ignored"] = [];
+  if (!overridden) {
+    for (const name of ["CLAUDE_CONFIG_DIR", "CODEX_HOME"] as const) {
+      const v = env[name]?.trim();
+      const used = name === "CLAUDE_CONFIG_DIR" ? claudeConfigDir : codexHome;
+      if (v && path.resolve(v) !== used) ignored.push({ name, value: v });
+    }
+  }
   const desktopDir = process.platform === "darwin" ? path.join(home, "Library", "Application Support", "Claude")
     : process.platform === "win32" ? path.join(overridden ? path.join(home, "AppData", "Roaming") : (env.APPDATA ?? path.join(home, "AppData", "Roaming")), "Claude")
     : path.join(home, ".config", "Claude");
@@ -90,6 +108,7 @@ export function agentPaths(env: NodeJS.ProcessEnv = process.env): AgentPaths {
     desktopConfig: path.join(desktopDir, "claude_desktop_config.json"),
     cursorApps: apps("Cursor"),
     desktopApps: apps("Claude"),
+    ignored,
   };
 }
 
@@ -166,6 +185,7 @@ export function realTarget(file: string): string {
 export function backupFile(p: AgentPaths, file: string, searchHome: string, label: string): string | null {
   assertSafe(p, file);
   if (!existsSync(file)) return null;
+  assertHomeAllowed(searchHome, { agentWrite: true });
   const dir = path.join(searchHome, "backups", "agents");
   mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");

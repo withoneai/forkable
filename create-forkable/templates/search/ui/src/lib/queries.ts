@@ -27,17 +27,18 @@ export const keys = {
   setup: ["setup", "connect"] as const,
   oauthClients: ["oauth-clients"] as const,
   agents: ["agents"] as const,
+  agentPrompt: ["agents", "prompt"] as const,
   connections: ["connections"] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me, staleTime: 30_000 });
 
 /** `rev` starts a new query after Refresh; `fresh()` is read when the request goes out (Refresh skips the server caches). */
-export function useSearch(q: string, sort: string, scope: ItemKind | "all", enabled = true, o: { rev?: number; fresh?: () => boolean } = {}) {
+export function useSearch(q: string, sort: string, scope: ItemKind | "all", enabled = true, o: { rev?: number; fresh?: () => boolean; since?: string | null; until?: string | null } = {}) {
   return useQuery({
-    queryKey: [...keys.search(q, sort, scope), o.rev ?? 0],
+    queryKey: [...keys.search(q, sort, scope), o.since ?? "", o.until ?? "", o.rev ?? 0],
     // TanStack passes an AbortSignal: a new keystroke cancels the old request.
-    queryFn: ({ signal }) => api.search({ q, sort, scope, fresh: o.fresh?.() }, signal),
+    queryFn: ({ signal }) => api.search({ q, sort, scope, fresh: o.fresh?.(), since: o.since ?? undefined, until: o.until ?? undefined }, signal),
     enabled: enabled && q.trim().length > 0,
     placeholderData: keepPreviousData,
     staleTime: 15_000,
@@ -47,7 +48,8 @@ export function useSearch(q: string, sort: string, scope: ItemKind | "all", enab
 export const useItem = (id: string | null) => useQuery({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id, staleTime: 30_000 });
 export const useEntity = (id: string | null) => useQuery({ queryKey: keys.entity(id ?? ""), queryFn: () => api.entity(id!), enabled: !!id });
 /** `poll` (ms) rereads while something is moving, like a first index on home. */
-export const useSources = (o: { poll?: number | false } = {}) => useQuery({ queryKey: keys.sources, queryFn: api.sources, refetchInterval: o.poll ?? false });
+// while a fresh sign-in is still making her sources, look again every 1.5 s (B-16)
+export const useSources = (o: { poll?: number | false } = {}) => useQuery({ queryKey: keys.sources, queryFn: api.sources, refetchInterval: (q) => (q.state.data?.settingUp ? 1500 : o.poll ?? false) });
 export const useSource = (id: string | null) => useQuery({ queryKey: keys.source(id ?? ""), queryFn: () => api.source(id!), enabled: !!id });
 export const useRuns = (id: string | null) => useQuery({ queryKey: keys.runs(id ?? ""), queryFn: () => api.runs(id!), enabled: !!id });
 export const useErrors = (id: string | null) => useQuery({ queryKey: keys.errors(id ?? ""), queryFn: () => api.errors(id!), enabled: !!id });
@@ -69,6 +71,8 @@ export const useAgents = () => useQuery({
   queryKey: keys.agents, queryFn: api.agents,
   refetchInterval: (q) => (q.state.data?.agents.some((a) => a.state === "added") ? 3000 : false),
 });
+/** A-01: should the app lead this person to connect an AI app. Onboarding may call this too. */
+export const useAgentPrompt = () => useQuery({ queryKey: keys.agentPrompt, queryFn: api.agentPrompt, staleTime: 60_000, retry: false });
 export const useConnections = () => useQuery({ queryKey: keys.connections, queryFn: api.connections });
 
 export function useSettingsMutation() {

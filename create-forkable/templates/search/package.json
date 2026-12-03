@@ -1,32 +1,36 @@
 {
   "name": "search",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Search, one search box for everything you connect. Every user connects through One Connect.",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n server,ui -c yellow,magenta --kill-others-on-fail 'SEARCH_UI_URL=http://localhost:5680 pnpm --filter @search/server dev' 'wait-on -t 60000 http-get://127.0.0.1:52289/api/health && pnpm --filter @search/ui dev'",
-    "dev:server": "pnpm --filter @search/server dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "node scripts/dev.mjs server",
     "dev:ui": "pnpm --filter @search/ui dev",
     "start": "pnpm --filter @withone/search demo",
     "search": "node cli/bin/search.mjs",
     "typecheck": "node scripts/check-copy.mjs && pnpm -r typecheck",
     "check:copy": "node scripts/check-copy.mjs",
-    "test": "pnpm -r test",
+    "check:perf": "pnpm --filter @search/core check:plans",
+    "check:aged": "node scripts/aged/run.mjs",
+    "test": "pnpm -r test && pnpm check:perf",
     "build": "pnpm -r build",
     "db:generate": "pnpm --filter @search/core generate",
     "connect": "node scripts/connect.mjs",
-    "welcome": "node forkable/welcome.mjs"
+    "welcome": "node forkable/welcome.mjs",
+    "db:generate:local": "pnpm --filter @search/core generate:local",
+    "doctor": "node cli/bin/search.mjs doctor"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
     "typescript": "^5.9.3",
     "wait-on": "^8.0.1",
-    "@withone/connect": "^0.24.0"
+    "@withone/connect": "^1.1.0"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
   },
   "packageManager": "pnpm@10.4.0",
   "pnpm": {
@@ -36,6 +40,11 @@
       "@embedded-postgres/linux-x64",
       "@embedded-postgres/linux-arm64",
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "hono": "^4.13.16",
+      "@hono/node-server": "^2.1.6",
+      "cross-spawn@7": "^7.1.0"
+    }
   }
 }

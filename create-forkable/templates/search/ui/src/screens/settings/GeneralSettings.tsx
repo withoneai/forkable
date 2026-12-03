@@ -18,6 +18,7 @@ import { LoadError } from "@/components/ui/EmptyState";
 import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { OnePlanSettings } from "./OnePlanSettings";
 import { SectionTitle, Segmented, SettingRow, SettingsCard } from "./SettingsLayout";
+import { errorToast } from "@/lib/errors";
 
 export function GeneralSettings() {
   const me = useMe();
@@ -35,7 +36,7 @@ export function GeneralSettings() {
       await qc.resetQueries();
       nav("/start");
     } catch (e) {
-      toast({ title: "Could not sign out", detail: (e as Error).message, tone: "destructive" });
+      errorToast("Could not sign out", e);
     }
   };
 
@@ -96,10 +97,10 @@ function SavedSearches() {
     const name = draft.trim();
     setEditing(null);
     if (!name) return;
-    try { await api.patchSaved(id, { name }); await refresh(); } catch (e) { toast({ title: "Could not rename it", detail: (e as Error).message, tone: "destructive" }); }
+    try { await api.patchSaved(id, { name }); await refresh(); } catch (e) { errorToast("Could not rename it", e); }
   };
   const remove = async (id: string) => {
-    try { await api.deleteSaved(id); await refresh(); } catch (e) { toast({ title: "Could not delete it", detail: (e as Error).message, tone: "destructive" }); }
+    try { await api.deleteSaved(id); await refresh(); } catch (e) { errorToast("Could not delete it", e); }
   };
 
   return (

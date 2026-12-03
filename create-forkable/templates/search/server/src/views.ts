@@ -4,13 +4,14 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   dbSchema, entityChips, fetchIsStale, logoUrl, platformName, profileActionIds, semanticStatus, settingsFor, sourceHealth, toResultRows, AI_PLATFORMS, RECEIPT_ACTION,
-  type AccessResponse, type ApiProfile, type ApiSource, type EntityDetail, type ItemDetail, type ItemFacets, type ResultRow, type SearchProfile, type SourcesResponse,
+  type AccessResponse, type MergedBecause, type ApiProfile, type ApiSource, type EntityDetail, type ItemDetail, type ItemFacets, type ResultRow, type SearchProfile, type SourcesResponse,
 } from "@search/core";
-import { type GrantAccess, quotaHeld, collapseSame, connectionsFor, entityItemIds, entityItemStats, TIMELINE_LIMIT } from "@search/core";
+import { builtinUpdateFor, messageUnits, freshnessLine, freshnessOf, isoInZone, readerZone, resolveZone, zoneNote, sourceClocks, timeline as coreTimeline } from "@search/core";
+import { type GrantAccess, quotaHeld, companyHistory, canonicalItemOf, thingIdsOf, withThings, mentionedIn, collapseSame, connectionsFor, entityItemsSql, TIMELINE_LIMIT } from "@search/core";
 import type { Deps, UserRow } from "./deps.js";
 import { notFound } from "./errors.js";
 
-const { sources, profiles, profileVersions, items, rawItems, classifications, entities, entityKeys, entityLinks, entityMatches, chunks } = dbSchema;
+const { sources, profiles, profileVersions, items, rawItems, classifications, entities, entityKeys, entityLinks, entityMatches, chunks, consolidationLinks } = dbSchema;
 
 export function fmtEvery(ms: number): string {
   if (ms % 86_400_000 === 0) return `${ms / 86_400_000}d`;
@@ -44,13 +45,15 @@ export async function apiSource(deps: Deps, s: SourceRow): Promise<ApiSource> {
   const p = deps.scheduler.progress(s.id);
   if (p) health = { ...health, status: "syncing", progress: p };
   else if (health.status === "new") health = { ...health, progress: { done: 0, estimate: null } };
+  const update = row ? await builtinUpdateFor(deps.db, s) : null;
   const manifest = json ? await manifestActions(deps.env.ROOT) : [];
   const actions = json ? profileActionIds(json).map((actionId) => { const m = manifest.find((a) => a.actionId === actionId); return { actionId, method: m?.method ?? null, path: m?.path ?? null }; }) : [];
   return {
     id: s.id, platform: s.platform, name: platformName(s.platform), logoUrl: logoUrl(s.platform), connectionLabel: s.connectionLabel, mode: s.mode,
     profile: {
       id: s.profileId, slug: row?.p.slug ?? "", title: json?.title ?? "", kind: json?.kind ?? "record", version: row?.v.version ?? 1,
-      origin: row?.p.origin ?? "builtin", verified: json?.verified ?? "none", updateAvailable: !!row && row.p.currentVersionId !== s.profileVersionId && (cur?.version ?? 0) > row.v.version,
+      origin: row?.p.origin ?? "builtin", verified: json?.verified ?? "none", updateAvailable: !!update || (!!row && row.p.currentVersionId !== s.profileVersionId && (cur?.version ?? 0) > row.v.version),
+      ...(update ? { update: { version: update.version, edited: update.edited, readsAgain: update.readsAgain, changes: update.changes } } : {}),
     },
     health, scheduleEvery: fmtEvery(s.scheduleEvery),
     settings: json ? settingsFor(json, s.settings) : s.settings, settingsSpec: json?.settings ?? {}, actions,
@@ -64,7 +67,7 @@ export async function sourceFor(deps: Deps, userId: string, id: string): Promise
   return s;
 }
 
-export async function sourcesResponse(deps: Deps, user: UserRow): Promise<SourcesResponse> {
+export async function sourcesResponse(deps: Deps, user: UserRow, tz?: string): Promise<SourcesResponse> {
   const rows = await deps.db.select().from(sources).where(eq(sources.userId, user.id)).orderBy(sources.platform, sources.createdAt);
   const list = await Promise.all(rows.map((s) => apiSource(deps, s)));
   const conns = await connectionsFor(deps.ctx, user.id).catch(() => []);
@@ -91,7 +94,7 @@ export async function sourcesResponse(deps: Deps, user: UserRow): Promise<Source
   } else if (!semantic.semantic && (semantic.reason === "not_in_grant" || semantic.reason === "error")) {
     banner = { level: semantic.reason === "not_in_grant" ? "error" : "warn", text: semanticOffText(semantic), sourceId: null, action: "manage_in_one" };
   }
-  return { semantic, sources: list, available, notInApp, banner };
+  return { semantic, sources: list, available, notInApp, banner, ...(await freshnessFields(deps, user.id, tz)) };
 }
 
 /** "Search by meaning is off. Search has no access to OpenAI." */
@@ -108,8 +111,17 @@ export async function apiProfile(deps: Deps, profileId: string, userId: string):
 
 type ItemRow = typeof items.$inferSelect;
 
-export async function rowsFor(deps: Deps, list: ItemRow[]): Promise<ResultRow[]> {
-  return toResultRows(deps.ctx, list.map((r) => ({ id: r.id, kind: r.kind, platform: r.platform, source_id: r.sourceId, title: r.title, snippet: r.snippet, body: r.body, url: r.url, container: r.container, group_key: r.groupKey, status: r.status, facets: r.facets, occurred_at: r.occurredAt, updated_at: r.updatedAt, lane: r.lane, importance: r.importance })), new Map(), []);
+export async function rowsFor(deps: Deps, list: ItemRow[], time: { tz?: string } = {}): Promise<ResultRow[]> {
+  return toResultRows(deps.ctx, list.map((r) => ({ id: r.id, kind: r.kind, platform: r.platform, source_id: r.sourceId, title: r.title, snippet: r.snippet, body: r.body, url: r.url, container: r.container, group_key: r.groupKey, status: r.status, facets: r.facets, occurred_at: r.occurredAt, updated_at: r.updatedAt, lane: r.lane, importance: r.importance,
+    raw_item_id: r.rawItemId, created_at_src: r.createdAtSrc, occurred_end: r.occurredEnd, due_at: r.dueAt, src_tz: r.srcTz, date_kind: r.dateKind, local_date: r.localDate, first_seen_at: r.firstSeenAt })), new Map(), [], time);
+}
+
+/** The envelope parts every list response carries: as of when, in which zone, how fresh (audit D). */
+export async function freshnessFields(deps: Deps, userId: string, tz?: string | null): Promise<{ asOf: string; tz: string; tzFrom: "request" | "saved" | "computer" | "server"; freshness: ReturnType<typeof freshnessOf>; freshnessLine: string }> {
+  const { tz: zone, from } = await resolveZone(deps.ctx, userId, tz);
+  const now = deps.ctx.now().getTime();
+  const freshness = freshnessOf(await sourceClocks(deps.ctx, userId), now, zone);
+  return { asOf: isoInZone(now, zone), tz: zone, tzFrom: from, freshness, freshnessLine: freshnessLine(freshness, now, zone, zoneNote(zone, from)) };
 }
 
 const money = (n: unknown, cur?: unknown) => (typeof n === "number" || (typeof n === "string" && n !== "") ? new Intl.NumberFormat("en-US", { style: "currency", currency: typeof cur === "string" && /^[A-Z]{3}$/.test(cur) ? cur : "USD", maximumFractionDigits: 0 }).format(Number(n)) : "");
@@ -134,14 +146,34 @@ function properties(f: ItemFacets, status: string | null): { label: string; valu
   return out.filter((p) => p.value);
 }
 
-export async function itemDetail(deps: Deps, userId: string, id: string): Promise<ItemDetail> {
+export async function itemDetail(deps: Deps, userId: string, idOrThing: string, tz?: string): Promise<ItemDetail> {
+  const zone = await readerZone(deps.ctx, userId, tz);
+  // a folded row's id is its thing ("thg_..."): open the record it shows
+  const id = (await canonicalItemOf(deps.db, userId, idOrThing)) ?? idOrThing;
   const [it] = await deps.db.select().from(items).where(and(eq(items.id, id), eq(items.userId, userId), isNull(items.deletedAt)));
   if (!it) throw notFound("Item");
-  const [row] = await rowsFor(deps, [it]);
+  const [plain] = await rowsFor(deps, [it], { tz: zone });
+  // the preview lists every record behind it (sources, members, why), and keeps the item's own id
+  const [withThing] = await withThings(deps.ctx, userId, [plain!], await thingIdsOf(deps.db, userId, [it.id]));
+  // the id asked for comes back: a thing id ("thg_...") for a folded row, else the record's own
+  const mention = (await mentionedIn(deps.ctx, userId, [it.id])).get(it.id);
+  const row = { ...withThing!, id: idOrThing.startsWith("thg_") ? idOrThing : it.id, ...(mention ? { mentionedIn: mention } : {}) };
   const ch = await deps.db.select({ ord: chunks.ord, text: chunks.text }).from(chunks).where(eq(chunks.itemId, id)).orderBy(chunks.ord);
   // message-strategy chunks start with "title | sender | date"; that header names each part
   const parts: ItemDetail["parts"] = [];
-  if (it.kind === "email_thread" || it.kind === "message") {
+  // a thread's messages with sender and exact time, from the stored record when the profile names them (audit D-12)
+  if (it.kind === "email_thread") {
+    const [raw0] = await deps.db.select().from(rawItems).where(eq(rawItems.id, it.rawItemId));
+    const [src] = await deps.db.select({ versionId: sources.profileVersionId, accountVars: sources.accountVars }).from(sources).where(eq(sources.id, it.sourceId));
+    const [ver] = src ? await deps.db.select({ json: profileVersions.json }).from(profileVersions).where(eq(profileVersions.id, src.versionId)) : [];
+    if (raw0 && ver) {
+      const units = messageUnits({ externalId: it.externalId, kind: it.kind, title: it.title, body: it.body, snippet: it.snippet, occurredAt: it.occurredAt.toISOString(), updatedAt: it.updatedAt?.toISOString() ?? null, url: it.url, container: it.container, groupKey: it.groupKey, status: it.status, labels: it.labels, facets: it.facets, refs: [], is: null, deleted: false },
+        ver.json, { item: raw0.item, detail: raw0.detail ?? undefined, children: raw0.children ?? undefined, partition: raw0.partition ?? undefined, fetchedAt: raw0.fetchedAt.toISOString() },
+        { account: src!.accountVars ?? {}, settings: {}, now: deps.ctx.now(), selfAddresses: [] });
+      if (units.some((u) => u.at)) for (const u of units) parts.push({ kind: "message", title: null, author: u.from, at: u.at ? isoInZone(Date.parse(u.at), zone) : null, text: u.text });
+    }
+  }
+  if (!parts.length && (it.kind === "email_thread" || it.kind === "message")) {
     for (const c of ch) {
       const m = /^(.*?) \| (.*?) \| (\d{4}-\d{2}-\d{2})\s*\n?([\s\S]*)$/.exec(c.text);
       if (m) parts.push({ kind: "message", title: null, author: m[2]!.trim() || null, at: m[3]!, text: m[4]!.trim() });
@@ -160,45 +192,73 @@ export async function itemDetail(deps: Deps, userId: string, id: string): Promis
   return {
     row: row!, body: it.body, bodyHighlights: [], parts, properties: properties(it.facets, it.status),
     classification: { lane: it.lane, importance: it.importance, kindGuess: cl?.kindGuess ?? null, needsYou: cl?.needsYou ?? null, by: cl ? (cl.model === "rules" ? "rules" : cl.model === "fixture" ? "fixture" : "jev") : null },
-    related: await rowsFor(deps, relRows), rawAvailable: !!raw,
+    // the other records of this same thing are listed under "Kept in", never as related
+    related: await rowsFor(deps, relRows.filter((r) => !(row.members ?? []).some((m) => m.id === r.id)), { tz: zone }), rawAvailable: !!raw,
   };
 }
 
-export async function entityDetail(deps: Deps, userId: string, id: string): Promise<EntityDetail> {
+export async function entityDetail(deps: Deps, userId: string, id: string, tz?: string): Promise<EntityDetail> {
   let [e] = await deps.db.select().from(entities).where(and(eq(entities.id, id), eq(entities.userId, userId)));
   if (e?.mergedIntoId) [e] = await deps.db.select().from(entities).where(eq(entities.id, e.mergedIntoId));
   if (!e) throw notFound("Person or company");
-  const keys = await deps.db.select({ key: entityKeys.key }).from(entityKeys).where(eq(entityKeys.entityId, e.id));
+  // the page's reads do not depend on each other: run at once, the page takes as long as the slowest one
+  // (one after another a person with 25k records took 333 ms at 200k items, consolidation round 4)
+  const [keys, tl, srcs, hist, pend, mergedRows] = await Promise.all([
+    deps.db.select({ key: entityKeys.key }).from(entityKeys).where(eq(entityKeys.entityId, e.id)),
+    // the page's set is the card's set (entity-items.ts): its items, and for a company its people's too
+    // split at now: what is still ahead (Coming up) never fills the page's history (audit D-03)
+    coreTimeline(deps.ctx, userId, { entityId: e.id, tz, limit: TIMELINE_LIMIT, upcomingLimit: 3 }),
+    // per tool, in SQL over the page's set (audit E-20: never one bind parameter per item)
+    deps.db.execute(sql`select platform, count(*)::int as count, coalesce(max(occurred_at) filter (where occurred_at <= ${new Date()}), max(occurred_at)) as last_at from items where id in (${entityItemsSql(e.id)}) and deleted_at is null group by platform order by count desc`)
+      .then((r) => r.rows as { platform: string; count: number; last_at: Date | string }[]),
+    // a person's company is where they are now by event time (phase 7), not the first or last record synced
+    e.type === "person" && !e.isSelf ? companyHistory(deps.ctx, userId, e.id) : Promise.resolve([]),
+    deps.db.select().from(entityMatches).where(and(eq(entityMatches.userId, userId), eq(entityMatches.status, "pending"), or(eq(entityMatches.aId, e.id), eq(entityMatches.bId, e.id)))),
+    // every person merged into this one, whatever merged them (an address on one record, Search's check, you): each has a link
+    deps.db.select().from(entities).where(and(eq(entities.userId, userId), eq(entities.mergedIntoId, e.id))),
+  ]);
   const emails = keys.map((k) => k.key).filter((k) => k.startsWith("email:")).map((k) => k.slice(6)).sort((a, b) => (a === e!.primaryEmail ? -1 : b === e!.primaryEmail ? 1 : a.localeCompare(b)));
-  // the page's set is the card's set (entity-items.ts): its items, and for a company its people's too
-  const all = await entityItemIds(deps.ctx, e.id);
-  // its own records (Priya's HubSpot contact on Priya's page) are the page itself, not things on her timeline
-  const own = new Set((await deps.db.select({ itemId: entityLinks.itemId }).from(entityLinks).where(and(eq(entityLinks.entityId, e.id), eq(entityLinks.role, "is")))).map((r) => r.itemId));
-  const onTimeline = all.filter((x) => !own.has(x));
-  const list = onTimeline.length ? await deps.db.select().from(items).where(and(inArray(items.id, onTimeline), isNull(items.deletedAt), eq(items.directory, false))).orderBy(desc(items.occurredAt)).limit(TIMELINE_LIMIT) : [];
-  const srcs = all.length ? (await deps.db.execute(sql`select platform, count(*)::int as count, max(occurred_at) as last_at from items where id in (${sql.join(all.map((x) => sql`${x}`), sql`, `)}) and deleted_at is null group by platform order by count desc`)).rows as { platform: string; count: number; last_at: Date | string }[] : [];
-  const [company] = e.companyId ? await entityChips(deps.ctx, [e.companyId]) : [];
-  const pend = await deps.db.select().from(entityMatches).where(and(eq(entityMatches.userId, userId), eq(entityMatches.status, "pending"), or(eq(entityMatches.aId, e.id), eq(entityMatches.bId, e.id))));
-  const others = await entityChips(deps.ctx, pend.map((m) => (m.aId === e!.id ? m.bId : m.aId)));
-  // people merged into this one by a match decision (email merges in a run are not undoable rows)
-  const mergedRows = await deps.db.select().from(entities).where(and(eq(entities.userId, userId), eq(entities.mergedIntoId, e.id)));
-  const decided = mergedRows.length ? await deps.db.select().from(entityMatches).where(and(eq(entityMatches.userId, userId), eq(entityMatches.status, "merged"), or(eq(entityMatches.aId, e.id), eq(entityMatches.bId, e.id)))) : [];
+  const nowAt = hist.find((h) => h.current)?.companyId ?? null;
+  const [[company], others] = await Promise.all([
+    (nowAt ?? e.companyId) ? entityChips(deps.ctx, [nowAt ?? e.companyId!]) : Promise.resolve([]),
+    entityChips(deps.ctx, pend.map((m) => (m.aId === e!.id ? m.bId : m.aId))),
+  ]);
+  const mIds = mergedRows.map((m) => m.id);
   const srcIds = [...new Set(mergedRows.flatMap((m) => ((m.attributes as { mergedLinks?: [string, string, string][] } | null)?.mergedLinks ?? []).map((l) => l[2]).filter(Boolean)))];
-  const srcPlat = srcIds.length ? new Map((await deps.db.select({ id: sources.id, platform: sources.platform }).from(sources).where(inArray(sources.id, srcIds))).map((r) => [r.id, r.platform])) : new Map<string, string>();
+  const [decided, mlinks, srcPlat] = await Promise.all([
+    mergedRows.length ? deps.db.select().from(entityMatches).where(and(eq(entityMatches.userId, userId), eq(entityMatches.status, "merged"), or(eq(entityMatches.aId, e.id), eq(entityMatches.bId, e.id)))) : Promise.resolve([]),
+    mIds.length ? deps.db.select().from(consolidationLinks).where(and(eq(consolidationLinks.userId, userId), eq(consolidationLinks.subject, "entity"),
+      or(and(eq(consolidationLinks.aId, e.id), inArray(consolidationLinks.bId, mIds)), and(eq(consolidationLinks.bId, e.id), inArray(consolidationLinks.aId, mIds))))) : Promise.resolve([]),
+    srcIds.length ? deps.db.select({ id: sources.id, platform: sources.platform }).from(sources).where(inArray(sources.id, srcIds)).then((r) => new Map(r.map((x) => [x.id, x.platform]))) : Promise.resolve(new Map<string, string>()),
+  ]);
   const merged = mergedRows.flatMap((m) => {
     const d = decided.find((x) => x.aId === m.id || x.bId === m.id);
-    if (!d) return [];
+    const ls = mlinks.filter((l) => l.aId === m.id || l.bId === m.id);
+    const live = ls.find((l) => l.status === "auto" || l.status === "accepted") ?? ls.find((l) => l.status === "pending");
+    // merges from before links existed (an address on one record) still show, so they can be separated
     const links = (m.attributes as { mergedLinks?: [string, string, string][] } | null)?.mergedLinks ?? [];
-    return [{ id: m.id, name: m.name, email: m.primaryEmail, platforms: [...new Set(links.map((l) => srcPlat.get(l[2])).filter((x): x is string => !!x))], decidedBy: (d.decidedBy as "jev" | "user" | "fixture" | null) ?? null, probability: d.probability ?? null }];
+    type By = NonNullable<EntityDetail["merged"]>[number]["decidedBy"];
+    const decidedBy: By = (live?.decidedBy && live.decidedBy !== "audit" ? live.decidedBy : null) ?? (d?.decidedBy as By | undefined) ?? "rule";
+    const rule = (live?.rule === "audit" ? "name" : live?.rule ?? (d ? "name" : "email")) as MergedBecause["rule"];
+    return [{
+      id: m.id, name: m.name, email: m.primaryEmail, platforms: [...new Set(links.map((l) => srcPlat.get(l[2])).filter((x): x is string => !!x))],
+      decidedBy, probability: d?.probability ?? live?.confidence ?? null,
+      mergedBecause: { rule, detail: live?.reason.detail ?? (d ? `Same name, and Search was ${Math.round((d.probability ?? 0) * 100)}% sure` : "They share an address"), confidence: live?.confidence ?? d?.probability ?? 1 },
+      needsReview: ls.some((l) => l.status === "pending" && l.rule === "audit"),
+      reviewReason: ls.find((l) => l.status === "pending" && l.rule === "audit")?.reason.detail ?? null,
+    }];
   });
   return {
     entity: {
       id: e.id, type: e.type, name: e.name, emails, domain: e.domain, title: e.title, company: company ?? null, avatarUrl: e.avatarUrl, isSelf: e.isSelf,
-      sources: srcs.map((s) => ({ platform: s.platform, count: Number(s.count), lastAt: new Date(s.last_at).toISOString() })),
-      itemCount: (await entityItemStats(deps.ctx, [e.id])).get(e.id)?.count ?? 0,
+      sources: srcs.map((s) => ({ platform: s.platform, count: Number(s.count), lastAt: isoInZone(new Date(s.last_at).getTime(), tl.tz) })),
+      // the same set as the per-tool counts (each record is in one tool), so their sum, not a second read
+      itemCount: srcs.reduce((n, s) => n + Number(s.count), 0),
     },
     // the same person, company or record kept in two tools is one row on its own page
-    timeline: await collapseSame(deps.ctx, userId, await rowsFor(deps, list)),
+    timeline: tl.past, upcoming: tl.upcoming, upcomingTotal: tl.upcomingTotal,
+    asOf: tl.asOf, tz: tl.tz, freshness: tl.freshness, freshnessLine: tl.freshnessLine,
+    ...(hist.length > 1 ? { companyHistory: hist } : {}),
     pendingMatches: pend.map((m) => ({ matchId: m.id, other: others.find((o) => o.id === (m.aId === e!.id ? m.bId : m.aId))!, probability: m.probability ?? 0, reason: m.reason })).filter((x) => x.other),
     merged,
   };

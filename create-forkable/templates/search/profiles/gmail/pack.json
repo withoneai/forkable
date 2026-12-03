@@ -89,7 +89,7 @@
       },
       "deletes": {
         "reconcile": "onFullPass",
-        "fullPassEvery": "14d"
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": {
@@ -113,13 +113,18 @@
           ]
         },
         "occurredAt": {
-          "path": "detail.messages[0].internalDate",
+          "path": "detail.messages[-1].internalDate",
           "decode": "datetime"
         },
         "updatedAt": {
           "path": "detail.messages[-1].internalDate",
           "decode": "datetime"
         },
+        "createdAt": {
+          "path": "detail.messages[0].internalDate",
+          "decode": "datetime"
+        },
+        "dateKind": "sent",
         "url": "https://mail.google.com/mail/u/?authuser={{ account.email | urlencode }}#all/{{ item.id }}",
         "groupKey": "item.id",
         "labels": {
@@ -184,6 +189,11 @@
           "decode": "mime-body"
         },
         "header": "{{ doc.title }} | {{ unit.payload.headers[name=From].value }} | {{ unit.internalDate | date:\"yyyy-MM-dd\" }}",
+        "unitAt": {
+          "path": "unit.internalDate",
+          "decode": "datetime"
+        },
+        "unitFrom": "unit.payload.headers[name=From].value",
         "maxTokens": 400,
         "overlapTokens": 40
       },

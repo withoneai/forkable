@@ -12,7 +12,8 @@ export type SourceSlug =
   | "linear"
   | "slack"
   | "teams"
-  | "granola";
+  | "granola"
+  | "intercom";
 
 export const SOURCE_NAMES: Record<SourceSlug, string> = {
   hubspot: "HubSpot",
@@ -26,6 +27,7 @@ export const SOURCE_NAMES: Record<SourceSlug, string> = {
   slack: "Slack",
   teams: "Teams",
   granola: "Granola",
+  intercom: "Intercom",
 };
 
 export type ResultKind = "Mail" | "Deal" | "Meeting" | "Issue" | "Doc" | "Message" | "Event";

@@ -28,12 +28,17 @@ export function healthLine(h: SourceHealth, o: { short?: boolean } = {}): string
   }
   if (h.status === "rate_limited" && h.retryAt) return `Trying again at ${new Date(h.retryAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
   if (h.status === "paused") return h.lastSuccessAt ? `Last updated ${fmtAgo(h.lastSuccessAt)}` : "Not updated yet";
-  if (h.status === "auth_needed") return `Stopped updating ${fmtAgo(h.lastSuccessAt)}`;
+  if (h.status === "auth_needed" || h.status === "grant_blocked") {
+    const retry = h.nextRunAt && !o.short ? fmtIn(h.nextRunAt) : null;
+    return `Stopped updating ${fmtAgo(h.lastSuccessAt)}${retry ? ` · tries again ${retry === "now" ? "any moment" : retry}` : ""}`;
+  }
   const next = h.nextRunAt && !o.short ? fmtIn(h.nextRunAt) : null;
   return `Updated ${fmtAgo(h.lastSuccessAt)}${next ? ` · next update ${next === "now" ? "any moment" : next}` : ""}`;
 }
 
 export function StatusCell({ health, className }: { health: SourceHealth; className?: string }) {
+  // a healthy row stays quiet: only when it was last read. Rows speak up only when something is off (design critic 24).
+  if (health.status === "healthy") return <span className={cn("truncate text-11 text-muted-foreground", className)} title={healthLine(health)} data-status="healthy">{healthLine(health, { short: true })}</span>;
   return (
     <span className={cn("flex min-w-0 flex-col gap-0.5", className)}>
       <span className={cn("flex items-center gap-1.5 text-13 font-medium", STATUS_TONE[health.status])}>

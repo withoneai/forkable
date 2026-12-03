@@ -98,7 +98,7 @@ export function ModelsStep({ draft, picks, onPicks, mapping, stages }: {
             )}
           </span>
           {result?.estimate != null && <span className="tnum shrink-0 text-11 text-muted-foreground">about {fmtNum(result.estimate)}</span>}
-          {isBuiltin && <span className="shrink-0 text-11 text-muted-foreground">Built in</span>}
+          
           {locked && <span className="shrink-0 text-11 text-muted-foreground">{COPY.notAllowed}</span>}
         </button>
       </li>

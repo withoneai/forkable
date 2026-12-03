@@ -9,6 +9,7 @@
 // directly in Hono (the blocks MCP pattern), the same code the OAuth sign-in for
 // the CLI and MCP reuses in Phase 3.
 
+import { isLocalInstall, saveZoneIfUnset, zoneOr } from "@search/core";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { and, eq, ne } from "drizzle-orm";
@@ -83,7 +84,14 @@ export interface ConnectedResult { userId: string; merged: boolean; sourceIds: s
 /** After a connected callback: whoami, account merge, sources, first runs. Returns the account the session now points at.
  *  `oauth`: the sign-in came from a CLI or MCP client (/oauth/consent). It identifies the person and never replaces the
  *  grant the account already holds (D41): the web keeps its own reference. */
-export async function onConnected(deps: Deps, userId: string, opts: { oauth?: boolean } = {}): Promise<ConnectedResult> {
+/** People whose sources are being set up after a sign-in (B-16): the home shows "Getting your tools ready" instead of "nothing shared". */
+export const settingUpSources = new Set<string>();
+
+/**
+ * `background`: the sign-in callback redirects at once and the sources are made after it
+ * (audit B-16), so the person lands in the app and watches the first index come in.
+ */
+export async function onConnected(deps: Deps, userId: string, opts: { oauth?: boolean; background?: boolean } = {}): Promise<ConnectedResult> {
   const { db } = deps;
   const oneConnect = deps.oneConnect;
   if (!oneConnect) return { userId, merged: false, sourceIds: [] };
@@ -130,21 +138,37 @@ export async function onConnected(deps: Deps, userId: string, opts: { oauth?: bo
 
   // One reads consent live, so a consent screen that ran again can still have changed the grant itself.
   // Say so when platforms Search indexes are gone; the sources and the semantic banner show it in the app.
-  try {
-    const now = new Set((await grantedConnections(oneConnect, targetId)).map((c) => c.platform));
-    const had = await db.selectDistinct({ platform: sources.platform }).from(sources).where(and(eq(sources.userId, targetId), ne(sources.status, "awaiting_grant")));
-    const gone = had.map((h) => h.platform).filter((p) => !now.has(p));
-    if (gone.length) log(`this sign-in's grant no longer has ${gone.join(", ")}${opts.oauth ? " (signed in from a CLI or MCP client)" : ""}`);
-  } catch { /* a check only */ }
+  // A log line only, so it never holds the redirect back: the person waits on a blank tab
+  // while the callback runs (audit B-16).
+  void (async () => {
+    try {
+      const now = new Set((await grantedConnections(oneConnect, targetId)).map((c) => c.platform));
+      const had = await db.selectDistinct({ platform: sources.platform }).from(sources).where(and(eq(sources.userId, targetId), ne(sources.status, "awaiting_grant")));
+      const gone = had.map((h) => h.platform).filter((p) => !now.has(p));
+      if (gone.length) log(`this sign-in's grant no longer has ${gone.join(", ")}${opts.oauth ? " (signed in from a CLI or MCP client)" : ""}`);
+    } catch { /* a check only */ }
+  })();
 
   // One source per indexable connection x enabled built-in profile, then the first runs.
+  const setUp = async (): Promise<string[]> => {
+    let ids: string[] = [];
+    try {
+      ids = await ensureSources(deps.ctx, targetId);
+    } catch (err) {
+      log(`could not list the grant's connections: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    for (const id of ids) deps.scheduler.kick(id, { trigger: "first" });
+    return ids;
+  };
   let sourceIds: string[] = [];
-  try {
-    sourceIds = await ensureSources(deps.ctx, targetId);
-  } catch (err) {
-    log(`could not list the grant's connections: ${err instanceof Error ? err.message : String(err)}`);
+  if (opts.background) {
+    settingUpSources.add(targetId);
+    void setUp().finally(() => settingUpSources.delete(targetId));
+  } else {
+    sourceIds = await setUp();
   }
-  for (const id of sourceIds) deps.scheduler.kick(id, { trigger: "first" });
+  // the person's zone at first sign-in: on their own computer it is this computer's (audit D round 3); the browser updates it later
+  if (isLocalInstall()) await saveZoneIfUnset(deps.ctx, targetId, zoneOr(null)).catch(() => {});
   await endOtherAccountsAgentSignIns(db, targetId);
   return { userId: targetId, merged: targetId !== userId, sourceIds };
 }
@@ -188,7 +212,7 @@ export function mountConnectRoutes(app: Hono<AppEnv>, deps: Deps): void {
     let accountId = userId;
     if (result.outcome === "connected") {
       try {
-        accountId = (await onConnected(deps, userId, { oauth: !!pending })).userId;
+        accountId = (await onConnected(deps, userId, { oauth: !!pending, background: true })).userId;
       } catch (err) {
         deps.log(`[search] connect: post-callback step failed: ${err instanceof Error ? err.message : String(err)}`);
       }

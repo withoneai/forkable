@@ -1,0 +1,39 @@
+{
+  "$shapedFrom": "conn_mod_def::GOllW413Vng::VgGPhYFeT8mH1TLYBYKkEg Response Fields (One CLI actions find hubspot, 2026-12-03), List CRM Owners; the Acme owners from world.md (71001 Sam, 71002 Dana, as tools/generate.py assigns them). Not checked against a real portal.",
+  "actionId": "conn_mod_def::GOllW413Vng::VgGPhYFeT8mH1TLYBYKkEg",
+  "pages": [
+    {
+      "match": {
+        "cursor": null
+      },
+      "response": {
+        "results": [
+          {
+            "id": "71001",
+            "email": "sam@acme.com",
+            "firstName": "Sam",
+            "lastName": "Okafor",
+            "type": "PERSON",
+            "archived": false,
+            "createdAt": "2026-01-10T14:30:00Z",
+            "updatedAt": "2026-01-10T14:30:00Z",
+            "userId": 9001,
+            "teams": []
+          },
+          {
+            "id": "71002",
+            "email": "dana@acme.com",
+            "firstName": "Dana",
+            "lastName": "Oyelaran",
+            "type": "PERSON",
+            "archived": false,
+            "createdAt": "2026-01-10T14:30:00Z",
+            "updatedAt": "2026-01-10T14:30:00Z",
+            "userId": 9002,
+            "teams": []
+          }
+        ]
+      }
+    }
+  ]
+}

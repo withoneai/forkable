@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy, Crown, X } from "lucide-react";
 import type { MeResponse, SettingsData } from "@/contract/api-types";
 import { api } from "@/lib/api";
-import { useMe, useSettings, useSettingsMutation } from "@/lib/queries";
+import { useMe, useSettings, useSettingsMutation, useSources } from "@/lib/queries";
 import { toast } from "@/lib/toast";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -11,7 +11,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { Switch } from "@/components/ui/Switch";
 import { SectionTitle, Segmented, Select, SettingRow, SettingsCard } from "./SettingsLayout";
-import { COPY, meaningState, PRIORITY } from "@/lib/copy";
+import { COPY, meaningOffReason, meaningState, meaningWaiting, PRIORITY } from "@/lib/copy";
+import { errorToast } from "@/lib/errors";
 
 /** The AI that reads for meaning. The label is the company; the exact model shows under the row. */
 const MODELS: { value: string; label: string; provider: SettingsData["embedding"]["provider"] }[] = [
@@ -27,11 +28,21 @@ const MODELS: { value: string; label: string; provider: SettingsData["embedding"
 export function MeaningNote({ me, offerPick }: { me: Pick<MeResponse, "capability" | "settings">; offerPick?: boolean }) {
   const m = meaningState(me);
   const cap = me.capability;
+  // what the embedder really did, not only what Settings picked (E-04)
+  const live = useSources().data?.semantic;
   if (m.sample) {
     return (
       <p className="text-xs text-muted-foreground" data-testid="meaning-note" data-on="false">
         <span className="font-medium text-foreground">{COPY.meaningSample}</span>{offerPick && " Pick an AI below to turn it on with your own account."}
       </p>
+    );
+  }
+  if (m.on && live && !live.semantic && (live.reason === "not_in_grant" || live.reason === "error")) {
+    return (
+      <div className="flex flex-col gap-1 rounded-md border border-warning-text/30 bg-warning-text/[0.06] p-3 text-xs" role="status" data-testid="meaning-note" data-on="false">
+        <p><span className="font-medium text-warning-text">{COPY.meaningOff}</span> {meaningOffReason(live.reason, live.message)} Results still come back, matched by your words.</p>
+        <p className="text-muted-foreground">{meaningWaiting(live)}</p>
+      </div>
     );
   }
   if (m.on) {
@@ -70,7 +81,7 @@ export function SearchSettings() {
         if (r.effect) toast({ title: "Getting search by meaning ready", detail: `Search reads ${r.effect.reembed.chunks.toLocaleString()} pieces again, about ${r.effect.reembed.estimateCalls} calls through One.` });
         else if (done) toast({ title: done });
       },
-      onError: (e) => toast({ title: "Did not save", detail: e.message, tone: "destructive" }),
+      onError: (e) => errorToast("Did not save", e),
     });
 
   if (q.isError) return <LoadError what="Search settings" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} className="rounded-lg border border-border bg-card" />;
@@ -87,18 +98,22 @@ export function SearchSettings() {
         <SectionTitle title={COPY.meaning} hint="Finds what you mean, not only the words you type. One AI reads everything for meaning, through One." />
         {me.data && <MeaningNote me={{ capability: me.data.capability, settings: s }} offerPick />}
         <SettingsCard>
-          <SettingRow label="AI that reads for meaning" hint={model.provider === "local" ? "The sample matches words only. Fine for the demo, not for your own search." : "Changing it reads everything again."}>
-            <Select label="AI that reads for meaning" value={model.value} options={(MODELS.some((m) => m.value === model.value) ? MODELS : [model, ...MODELS]).map((m) => ({ value: m.value, label: m.label }))}
-              onChange={(v) => { const m = MODELS.find((x) => x.value === v)!; put({ embedding: { provider: m.provider, model: m.value, dims: 1536 } }); }} />
+          {/* the sample's word matcher is not an AI: in the sample the row says so and offers nothing to pick (design critic N15) */}
+          <SettingRow label="AI that reads for meaning" hint={model.provider === "local" ? "Available with your own accounts. The sample matches the words you type." : "Changing it reads everything again."}>
+            {me.data?.user?.isSample
+              ? <span className="text-13 text-muted-foreground" data-testid="meaning-sample">Words only in the sample</span>
+              : <Select label="AI that reads for meaning" value={model.provider === "local" ? "" : model.value} placeholder="Pick one"
+                  options={MODELS.filter((m) => m.provider !== "local").map((m) => ({ value: m.value, label: m.label }))}
+                  onChange={(v) => { const m = MODELS.find((x) => x.value === v)!; put({ embedding: { provider: m.provider, model: m.value, dims: 1536 } }); }} />}
           </SettingRow>
-          <SettingRow label="Put the best results first" hint="Puts the best of the top 30 first when you type three words or more. The first order shows at once, then the better one. Done by Jev, the AI model Search uses to judge results.">
+          <SettingRow label="Put the best results first" hint="Puts the most useful result at the top when you type a few words. Done by Jev, an AI helper, through One.">
             <Switch label="Put the best results first" checked={s.rerank} onChange={(v) => put({ rerank: v })} />
           </SettingRow>
         </SettingsCard>
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle title={PRIORITY} hint="Sorts recent items into VIPs, Needs you, Waiting, FYI and Low. Pick Priority under Filter, or press L then a letter. Done by Jev, an AI model." />
+        <SectionTitle title={PRIORITY} hint="Sorts recent items into VIPs, Needs you, Waiting, FYI and Low. Filter by it with + Filter, Priority. Done by Jev, an AI helper." />
         <SettingsCard>
           <SettingRow label="Sort by priority" hint="Only items from the last 90 days are sorted.">
             <Switch label="Sort by priority" checked={s.lanesOn} onChange={(v) => put({ lanesOn: v })} />

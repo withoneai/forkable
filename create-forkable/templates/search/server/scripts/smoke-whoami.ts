@@ -14,6 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { dbSchema, newId, type OneConnectKeyClient } from "@search/core";
 import { onConnected } from "../src/connect.js";
 import { startServer } from "../src/node.js";
+import { hashStoredSessions, sidKey, userForSid } from "../src/session.js";
 
 const { users, sessions, connectUsers, sources } = dbSchema;
 const PORT = Number(process.env.SMOKE_PORT ?? 52378);
@@ -141,13 +142,24 @@ try {
   deps.oneConnect = stubGrant("cu_seven", { id: "theo-id", name: "Theo Lund", email: "theo@acme.com" });
   const auth = await req("GET", "/api/one/authorize");
   check("authorize redirects to One and sets the flow cookie", auth.status === 302 && auth.headers.get("location")?.startsWith("https://connect.withone.ai/") === true && auth.headers.getSetCookie().some((c) => c.startsWith("one_connect_tx=")));
-  const [sess7] = await db.select().from(sessions).where(eq(sessions.sid, sid));
+  const [sess7] = await db.select().from(sessions).where(eq(sessions.sid, sidKey(sid)));
+  {
+    // a session an older Search stored in the clear keeps working once hashed
+    const old = `sid_${newId("usr").slice(4)}oldclearsession`;
+    await db.insert(sessions).values({ sid: old, userId: "usr_sample" }).onConflictDoNothing();
+    const n = await hashStoredSessions(db);
+    const back = await userForSid(db, old);
+    check("clear session rows are hashed at boot and still sign in", n >= 1 && back?.id === "usr_sample" && !(await db.select().from(sessions)).some((r) => !r.sid.startsWith("h:")), { n, back: back?.id });
+  }
+  check("the session row holds a hash, never the cookie (E-55)", !!sess7 && sess7.sid.startsWith("h:") && !(await db.select().from(sessions)).some((r) => r.sid === sid));
   check("a sample session signing in is moved off the shared sample user", !!sess7 && sess7.userId !== "usr_sample", sess7);
   const cb = await req("GET", "/api/one/callback?code=c&state=s");
   check("the callback redirects to the app", cb.status === 302 && cb.headers.get("location") === "/?one_connect=success", cb.headers.get("location"));
   const me = await (await req("GET", "/api/v1/me")).json() as { signedIn: boolean; user: { name: string; isSample: boolean } | null };
   check("after the callback the session is Theo, signed in, not the sample", me.signedIn && me.user?.name === "Theo Lund" && !me.user.isSample, me);
-  const theoSources = await db.select().from(sources).where(and(eq(sources.userId, sess7!.userId)));
+  // the callback redirects first and makes the sources right after (B-16): wait for them
+  let theoSources = await db.select().from(sources).where(and(eq(sources.userId, sess7!.userId)));
+  for (let i = 0; i < 50 && theoSources.length < s1.length; i++) { await new Promise((r) => setTimeout(r, 100)); theoSources = await db.select().from(sources).where(and(eq(sources.userId, sess7!.userId))); }
   check("the callback created Theo's sources", theoSources.length === s1.length, theoSources.length);
 } catch (e) {
   failures++;

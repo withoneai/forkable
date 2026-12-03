@@ -9,6 +9,8 @@ import { entities, entityKeys, entityLinks } from "../db/schema.js";
 import { decodeDomain, isFreeMail, nameFromEmail } from "../decode/address.js";
 import { newId } from "../ids.js";
 import { dropVocab } from "../search/vocab.js";
+import { isRoleAddress, mailboxKey } from "../consolidate/people.js";
+import { recordLink, strongKeys, vetoedKeys } from "../consolidate/links.js";
 
 export interface ResolveEnv {
   userId: string;
@@ -80,10 +82,11 @@ export async function mergeInto(tx: Tx, userId: string, keepId: string, mergeId:
   await tx.update(entityKeys).set({ entityId: keepId }).where(eq(entityKeys.entityId, mergeId));
   for (const l of links) await tx.insert(entityLinks).values({ ...l, entityId: keepId }).onConflictDoNothing();
   await tx.delete(entityLinks).where(eq(entityLinks.entityId, mergeId));
+  const movedPeople = (await tx.select({ id: entities.id }).from(entities).where(and(eq(entities.userId, userId), eq(entities.companyId, mergeId)))).map((r) => r.id);
   await tx.update(entities).set({ companyId: keepId }).where(and(eq(entities.userId, userId), eq(entities.companyId, mergeId)));
   await tx.update(entities).set({
     mergedIntoId: keepId,
-    attributes: { ...(gone.attributes ?? {}), mergedKeys: keys.map((k) => k.key), mergedLinks: links.map((l) => [l.itemId, l.role, l.sourceId]) },
+    attributes: { ...(gone.attributes ?? {}), mergedKeys: keys.map((k) => k.key), mergedLinks: links.map((l) => [l.itemId, l.role, l.sourceId]), ...(movedPeople.length ? { mergedPeople: movedPeople } : {}), keptName: keep.name },
   }).where(eq(entities.id, mergeId));
   await tx.update(entities).set({
     name: betterName(keep.name, gone.name),
@@ -99,7 +102,10 @@ export async function mergeInto(tx: Tx, userId: string, keepId: string, mergeId:
 /** A real full name beats an email-derived or initial-only one. */
 export function betterName(a: string, b: string): string {
   const score = (n: string) => (n.includes("@") ? 0 : 1) + (/\s/.test(n) ? 1 : 0) + (/\b[A-Za-z]\.$/.test(n) || /\b[A-Za-z]\.\s/.test(n) ? -1 : 0) + Math.min(n.length, 40) / 100;
-  return score(b) > score(a) ? b : a;
+  const sa = score(a), sb = score(b);
+  // a tie goes to a fixed order, never to whichever record was read first (merge rehearsal 3: a name-only
+  // person with two equally good names showed a different one depending on arrival order)
+  return sb > sa || (sb === sa && b < a) ? b : a;
 }
 
 interface Want {
@@ -112,6 +118,10 @@ interface Want {
   title?: string;
   self?: boolean;
   nameOnly?: boolean;
+  /** A shared inbox (info@, noreply@, a rotating reply address): keeps its first name, never merges by name. */
+  mailbox?: boolean;
+  /** The item that brought these keys, kept on the merge link as evidence. */
+  itemId?: string;
 }
 
 async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | null> {
@@ -136,15 +146,25 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
       id, userId: env.userId, type: w.type,
       name: w.name ?? (w.email ? nameFromEmail(w.email) : w.domain ? companyNameFromDomain(w.domain) : "Unknown"),
       primaryEmail: w.email ?? null, domain: w.domain ?? null, title: w.title ?? null, isSelf: !!w.self,
-      firstSeenAt: env.now, lastSeenAt: env.now,
+      firstSeenAt: env.now, lastSeenAt: env.now, ...(w.mailbox ? { attributes: { mailbox: true } } : {}),
     });
   } else {
     unique.sort((a, b) => +a.firstSeenAt - +b.firstSeenAt || a.id.localeCompare(b.id));
     id = unique[0]!.id;
-    for (const other of unique.slice(1)) await mergeInto(tx, env.userId, id, other.id);
+    for (const other of unique.slice(1)) {
+      // one record names two known people by their keys: one human, unless a person said they are not
+      const ka = await strongKeys(tx, id), kb = await strongKeys(tx, other.id);
+      if (await vetoedKeys(tx, env.userId, ka, kb)) { w.keys = w.keys.filter((k) => !kb.includes(k)); continue; }
+      const shared = w.keys.find((k) => kb.includes(k)) ?? kb[0];
+      await mergeInto(tx, env.userId, id, other.id);
+      await recordLink(tx, { userId: env.userId, subject: "entity", a: id, b: other.id, rule: shared?.startsWith("email:") ? "email" : "ext_id",
+        detail: shared?.startsWith("email:") ? `One record lists both addresses (${shared.slice(6)})` : "One record links both", key: shared,
+        evidence: w.itemId ? [w.itemId] : undefined, confidence: 1, status: "auto", decidedBy: "rule", extra: { merged: other.id, kept: id } });
+    }
     const [cur] = await tx.select().from(entities).where(eq(entities.id, id));
     if (cur) {
-      const name = w.name ? betterName(cur.name, w.name) : cur.name;
+      const isMailbox = !!(cur.attributes as { mailbox?: boolean } | null)?.mailbox;
+      const name = isMailbox ? cur.name : w.name ? betterName(cur.name, w.name) : cur.name;
       await tx.update(entities).set({
         name, primaryEmail: cur.primaryEmail ?? w.email ?? null, domain: cur.domain ?? w.domain ?? null,
         title: w.title ?? cur.title, isSelf: cur.isSelf || !!w.self, lastSeenAt: env.now,
@@ -171,16 +191,31 @@ async function ensureCompany(tx: Tx, env: ResolveEnv, domain: string | undefined
   });
 }
 
-async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; emails?: string[]; name?: string; externalId?: string; title?: string }): Promise<string | null> {
-  const email = r.email?.toLowerCase();
-  const all = [...new Set([...(email ? [email] : []), ...(r.emails ?? []).map((e) => e.toLowerCase())])];
+async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; emails?: string[]; name?: string; externalId?: string; title?: string }, itemId?: string): Promise<string | null> {
+  let email = r.email?.toLowerCase();
+  let all = [...new Set([...(email ? [email] : []), ...(r.emails ?? []).map((e) => e.toLowerCase())])];
   const self = all.some((e) => env.selfEmails.has(e)) || (!!r.externalId && !!env.selfExts?.has(r.externalId.toLowerCase()));
-  // every address is a key, so two records sharing one become one person (upsertEntity merges what the keys find)
-  const keys = [...all.map((e) => `email:${e}`), ...(r.externalId ? [extKey(r.externalId)] : [])];
   const name = r.name?.replace(/\s+/g, " ").trim() || undefined;
+  // a shared inbox is never part of a person: a record that lists one beside a person's own address keeps only the person's
+  let mailbox = false;
+  let extra: string[] = [];
+  if (!self) {
+    const personal = all.filter((e) => !isRoleAddress(e));
+    if (personal.length) {
+      all = personal;
+      if (email && !personal.includes(email)) email = personal[0];
+    } else if (all.length) {
+      mailbox = true;
+      // reply addresses that change per message fold into one inbox per sender name
+      const mk = all.map((e) => mailboxKey(e, name)).filter((x): x is string => !!x);
+      if (mk.length) { extra = [...new Set(mk)]; all = all.filter((e) => !mailboxKey(e, name)); }
+    }
+  }
+  // every address is a key, so two records sharing one become one person (upsertEntity merges what the keys find)
+  const keys = [...all.map((e) => `email:${e}`), ...extra, ...(r.externalId ? [extKey(r.externalId)] : [])];
   if (!keys.length && !name) return null;
   const id = await upsertEntity(tx, env, {
-    type: "person", keys, nameKey: name ? `name:${normName(name)}` : undefined, name, email, title: r.title, self, nameOnly: keys.length === 0,
+    type: "person", keys, nameKey: name && !mailbox ? `name:${normName(name)}` : undefined, name, email, title: mailbox ? undefined : r.title, self, nameOnly: keys.length === 0, mailbox, itemId,
   });
   if (id && email && !self) {
     const domain = companyDomainFor(email, env);
@@ -203,7 +238,7 @@ export async function resolveItemEntities(tx: Tx, env: ResolveEnv, itemId: strin
   const is: ResolvedIs | null = n.is;
   if (is) {
     if (is.type === "person") {
-      const id = await resolvePerson(tx, env, { email: is.email, emails: is.emails, name: is.name, externalId: is.externalId, title: is.title });
+      const id = await resolvePerson(tx, env, { email: is.email, emails: is.emails, name: is.name, externalId: is.externalId, title: is.title }, itemId);
       if (id) {
         touched.add(id); await link(tx, itemId, id, "is", env.sourceId);
         if (is.companyName || is.domain) {
@@ -222,7 +257,7 @@ export async function resolveItemEntities(tx: Tx, env: ResolveEnv, itemId: strin
   }
   for (const r of n.refs as ResolvedRef[]) {
     if (r.type === "person") {
-      const id = await resolvePerson(tx, env, r);
+      const id = await resolvePerson(tx, env, r, itemId);
       if (!id) continue;
       touched.add(id);
       await link(tx, itemId, id, r.role, env.sourceId);
@@ -232,7 +267,14 @@ export async function resolveItemEntities(tx: Tx, env: ResolveEnv, itemId: strin
         if (cid) { touched.add(cid); await link(tx, itemId, cid, r.role, env.sourceId); }
       }
     } else {
-      const cid = await ensureCompany(tx, env, r.domain ?? (r.email ? decodeDomain(r.email) : undefined), r.name);
+      // a company named only by its tool id (an Attio deal's associated company): the record with that id, when Search has it
+      const ref = r as ResolvedRef & { externalId?: string };
+      let cid: string | null = null;
+      if (ref.externalId) {
+        const found = (await Promise.all((await byKeys(tx, env.userId, [extKey(ref.externalId)])).map((e) => live(tx, e)))).find((e) => e.type === "company");
+        cid = found?.id ?? null;
+      }
+      if (!cid) cid = await ensureCompany(tx, env, r.domain ?? (r.email ? decodeDomain(r.email) : undefined), r.name);
       if (cid) { touched.add(cid); await link(tx, itemId, cid, r.role, env.sourceId); }
     }
   }
@@ -259,11 +301,33 @@ export async function markSelf(tx: Tx, userId: string, self: { emails: Set<strin
   return true;
 }
 
+/**
+ * One writer at a time for a person's entities (upgrade path). Every stored record updates the people it names
+ * (yourself on nearly every one) inside its run's page or re-map batch transaction, so two sources writing at
+ * once locked the same entity rows in different orders and deadlocked, one record a second; after an update
+ * every source re-maps at once and almost nothing got through. Taken first in each such transaction; held
+ * until it ends (a page or a batch of 100, so a second or two).
+ */
+export async function lockEntityWrites(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"writes:" + userId}))`);
+}
+
+/** A Postgres error another writer caused (deadlock, lock or serialization): the same write succeeds on a retry. */
+export function isTransientDbError(e: unknown): boolean {
+  for (let x = e as { code?: string; cause?: unknown } | undefined, n = 0; x && n < 5; x = x.cause as typeof x, n++) {
+    if (x.code === "40P01" || x.code === "40001" || x.code === "55P03") return true;
+  }
+  return false;
+}
+
 /** Recounts item_count and last_seen_at for a user's entities (after a run, a merge, a removed source). */
 export async function recountEntities(tx: Tx, userId: string): Promise<void> {
   // names, merges and counts change here: the next search reads the people again (D48)
   dropVocab(userId);
-  await tx.execute(sql`
+  // every entity row of the person: under the writers' lock, so a run's page never deadlocks with it
+  await tx.transaction(async (t) => {
+  await lockEntityWrites(t, userId);
+  await t.execute(sql`
     update entities e set
       item_count = coalesce(c.n, 0),
       last_seen_at = coalesce(c.last, e.last_seen_at)
@@ -276,4 +340,5 @@ export async function recountEntities(tx: Tx, userId: string): Promise<void> {
       group by e2.id
     ) c
     where e.id = c.id and e.user_id = ${userId}`);
+  });
 }

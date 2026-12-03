@@ -16,6 +16,7 @@
 // files only the owner changed stay, and a file both changed is a normal git
 // conflict to resolve (or `git merge --abort`). Nothing runs on a dirty tree,
 // and .env, local data and untracked files are never touched.
+import { restoreGitignores } from "./gitignore.mjs";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -138,6 +139,7 @@ export async function update(args, state, h) {
     if (add.status !== 0) throw new CliError("INTERNAL", `could not make a scratch worktree: ${add.err}`);
     git(scratch, ["rm", "-r", "-q", "--ignore-unmatch", "."]);
     cpSync(templateDir, scratch, { recursive: true });
+    restoreGitignores(scratch);
     // what the fork filled in at fork time stays as the fork had it
     const show = (path) => {
       const r = spawnSync("git", ["show", `${base.sha}:${path}`], { cwd: dir, encoding: "utf8" });

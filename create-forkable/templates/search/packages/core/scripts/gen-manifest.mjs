@@ -14,6 +14,7 @@ export function profileActionIds(p) {
   const ids = [];
   walkReq(p.account?.request, ids); walkReq(p.list, ids); walkReq(p.hydrate?.request, ids);
   for (const c of p.hydrate?.children ?? []) walkReq(c.request, ids);
+  for (const c of p.codes ?? []) walkReq(c.request, ids);
   for (let ps = p.partitions; ps; ps = ps.next) walkReq(ps, ids);
   if (p.incremental?.bootstrap) walkReq(p.incremental.bootstrap, ids);
   return ids.filter((id) => !id.startsWith("sample::") && !id.startsWith("TBD:"));

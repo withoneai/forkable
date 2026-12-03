@@ -2,7 +2,7 @@
 
 import { Hono } from "hono";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import { createSource, dbSchema, dropVocab, fetchIsStale, parseDuration, recountEntities, settingsFor, type RunTrigger } from "@search/core";
+import { builtinUpdateFor, createSource, dbSchema, dropVocab, fetchIsStale, parseDuration, pruneAfterSourceDelete, recountEntities, settingsFor, type RunTrigger } from "@search/core";
 import type { AppEnv } from "../deps.js";
 import { ApiError, badRequest, conflict, notFound } from "../errors.js";
 import { bootstrapSample, SAMPLE_USER } from "../sample.js";
@@ -10,6 +10,7 @@ import { bindSid, requireUser } from "../session.js";
 import { apiSource, sourceFor, sourcesResponse } from "../views.js";
 import { connectionsFor } from "@search/core";
 import { cookieOnly, int, need, readJson } from "./lib.js";
+import { settingUpSources } from "../connect.js";
 
 const { sources, runs, itemErrors, profiles, profileVersions, items, chunks, rawItems, entityLinks, classifications, pendingEmbeddings, sourceCursors, users, rerankScores } = dbSchema;
 
@@ -18,7 +19,8 @@ export const sourceRoutes = new Hono<AppEnv>();
 sourceRoutes.get("/sources", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
-  return c.json(await sourcesResponse(c.get("deps"), u));
+  const tz = c.req.query("tz");
+  return c.json({ ...(await sourcesResponse(c.get("deps"), u, tz && tz.length <= 64 ? tz : undefined)), settingUp: settingUpSources.has(u.id) });
 });
 
 /** "Try the Acme sample": the session becomes the shared sample user; the world is indexed the first time. */
@@ -115,7 +117,17 @@ sourceRoutes.post("/sources/:id/update-profile", async (c) => {
   const u = await requireUser(c);
   const deps = c.get("deps");
   const s = await sourceFor(deps, u.id, c.req.param("id"));
-  const b = await readJson<{ versionId?: string }>(c);
+  const b = await readJson<{ versionId?: string; builtin?: boolean }>(c);
+  if (b.builtin) {
+    // "Update available" on a source whose copy differs from the newer built-in: take the built-in (their copy stays in the list)
+    const up = await builtinUpdateFor(deps.db, s);
+    if (!up) throw notFound("A newer built-in setup for this source");
+    const [v] = await deps.db.select().from(profileVersions).where(eq(profileVersions.id, up.versionId));
+    await deps.db.update(sources).set({ profileId: up.builtinProfileId, profileVersionId: up.versionId, scheduleEvery: parseDuration(v?.json.schedule?.every ?? "") ?? s.scheduleEvery }).where(eq(sources.id, s.id));
+    if (!deps.scheduler.isRunning(s.id)) void deps.scheduler.kick(s.id, { trigger: up.readsAgain ? "manual" : "remap", full: up.readsAgain });
+    const [row] = await deps.db.select().from(sources).where(eq(sources.id, s.id));
+    return c.json(await apiSource(deps, row!));
+  }
   const [p] = await deps.db.select().from(profiles).where(eq(profiles.id, s.profileId));
   const target = b.versionId ?? p?.currentVersionId;
   const [v] = target ? await deps.db.select().from(profileVersions).where(and(eq(profileVersions.id, target), eq(profileVersions.profileId, s.profileId))) : [];
@@ -133,12 +145,19 @@ sourceRoutes.delete("/sources/:id", async (c) => {
   const s = await sourceFor(deps, u.id, c.req.param("id"));
   const b = await readJson<{ keepItems?: boolean }>(c);
   if (deps.scheduler.isRunning(s.id)) throw conflict("This source is updating. Pause it, then remove it.");
+  let pruned = { entities: 0, cache: 0 };
   await deps.db.transaction(async (tx) => {
+    // what the source taught Search, so it can go too once its items are gone (E-27)
+    const touched = new Set<string>();
+    const hashes = new Set<string>();
     if (!b.keepItems) {
       const ids = (await tx.select({ id: items.id }).from(items).where(eq(items.sourceId, s.id))).map((r) => r.id);
       for (let i = 0; i < ids.length; i += 500) {
         const part = ids.slice(i, i + 500);
-        const chunkIds = (await tx.select({ id: chunks.id }).from(chunks).where(inArray(chunks.itemId, part))).map((r) => r.id);
+        const chunkRows = await tx.select({ id: chunks.id, textHash: chunks.textHash }).from(chunks).where(inArray(chunks.itemId, part));
+        const chunkIds = chunkRows.map((r) => r.id);
+        for (const r of chunkRows) hashes.add(r.textHash);
+        for (const l of await tx.select({ e: entityLinks.entityId }).from(entityLinks).where(inArray(entityLinks.itemId, part))) touched.add(l.e);
         if (chunkIds.length) {
           await tx.delete(pendingEmbeddings).where(inArray(pendingEmbeddings.chunkId, chunkIds));
           if (deps.capability.mode === "hybrid") await tx.execute(sql`delete from chunk_embeddings where chunk_id in (${sql.join(chunkIds.map((x) => sql`${x}`), sql`, `)})`);
@@ -155,7 +174,9 @@ sourceRoutes.delete("/sources/:id", async (c) => {
     await tx.delete(itemErrors).where(eq(itemErrors.sourceId, s.id));
     await tx.delete(runs).where(eq(runs.sourceId, s.id));
     await tx.delete(sources).where(eq(sources.id, s.id));
+    if (!b.keepItems) pruned = await pruneAfterSourceDelete(tx, { userId: u.id, sourceId: s.id, entityIds: [...touched], textHashes: [...hashes], vectors: deps.capability.mode === "hybrid" });
   });
+  if (pruned.entities || pruned.cache) deps.log(`[search] removed ${pruned.entities} people and companies seen only in that source, and ${pruned.cache} cached vectors`);
   if (!b.keepItems) await recountEntities(deps.db, u.id);
   dropVocab(u.id);
   return c.body(null, 204);

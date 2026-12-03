@@ -67,7 +67,9 @@
         "initial": "{{ settings.backfill }}"
       },
       "deletes": {
-        "when": "item.@removed != null || item.isCancelled == true"
+        "when": "item.@removed != null || item.isCancelled == true",
+        "reconcile": "onFullPass",
+        "fullPassEvery": "7d"
       },
       "fields": {
         "title": {
@@ -115,7 +117,12 @@
           "allDay": {
             "test": "item.isAllDay == true"
           },
-          "timeZone": "item.start.timeZone",
+          "timeZone": {
+            "coalesce": [
+              "item.originalStartTimeZone",
+              "item.start.timeZone"
+            ]
+          },
           "location": "item.location.displayName",
           "joinUrl": {
             "coalesce": [

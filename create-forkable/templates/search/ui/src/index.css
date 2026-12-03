@@ -138,7 +138,8 @@
   kbd { font-feature-settings: "cv11", "ss01", "tnum"; }
   mark { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+    /* nothing loops or slides: a looping animation runs once and lands on its end state (B-22) */
+    *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
   }
 }
 
@@ -149,10 +150,12 @@
   .fade-in { animation: fade-in 120ms var(--ease-out-quart) both; }
   .slide-up { animation: slide-up 140ms var(--ease-out-quart) both; }
   .slide-in-right { animation: slide-in-right 140ms var(--ease-out-quart) both; }
+  .slide-in-left { animation: slide-in-left 160ms var(--ease-out-quart) both; }
   .pop-in { animation: pop-in 120ms var(--ease-out-quart) both; }
   @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
   @keyframes slide-up { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
   @keyframes slide-in-right { from { opacity: 0; transform: translateX(6px) } to { opacity: 1; transform: none } }
+  @keyframes slide-in-left { from { opacity: 0; transform: translateX(-16px) } to { opacity: 1; transform: none } }
   @keyframes pop-in { from { opacity: 0; transform: scale(0.985) } to { opacity: 1; transform: none } }
   @keyframes shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
   .shimmer {
@@ -179,3 +182,11 @@
 
 /* JetBrains Mono's ligatures turn >= into one glyph; operators must read as typed. */
 .font-mono, code, kbd, pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+
+/* a row the sidebar sent her to, marked for a moment (Settings, Sources ?platform=) */
+[data-flash="1"] { background: color-mix(in oklch, var(--accent) 14%, transparent); transition: background 400ms ease; }
+
+/* N13: a phone or tablet has no keyboard shortcuts; key hints would only puzzle (keep them on any device with a mouse) */
+@media (hover: none) and (pointer: coarse) {
+  kbd, [data-key-hint] { display: none !important; }
+}

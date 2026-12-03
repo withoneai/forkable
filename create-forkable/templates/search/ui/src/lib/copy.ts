@@ -93,6 +93,14 @@ export function meaningOffReason(reason: SemanticOffReason | string | null | und
   return "The AI that reads for meaning did not answer.";
 }
 
+/** "1,204 pieces wait to be read for meaning. Search asks again at 3:15 PM, and catches up by itself once it works." */
+export function meaningWaiting(s: { pending?: number; nextTryAt?: string | null }): string {
+  const n = s.pending ?? 0;
+  const waits = n ? `${n.toLocaleString()} ${n === 1 ? "piece waits" : "pieces wait"} to be read for meaning. ` : "";
+  const at = s.nextTryAt ? `Search asks again at ${new Date(s.nextTryAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : "Search asks again soon";
+  return `${waits}${at}, and catches up by itself once it works.`;
+}
+
 /**
  * Whether search by meaning runs, from one place, so Settings, Database and home agree:
  * the database must compare meaning AND an AI must read for meaning (the sample's

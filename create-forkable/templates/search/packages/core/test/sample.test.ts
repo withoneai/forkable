@@ -30,8 +30,9 @@ for (const keyword of [false, true]) {
       const r = await runDemo({ db: b.db, capability: b.capability, root: ROOT, database: { kind: "embedded", version: b.serverVersion, port: b.port } }, (l) => lines.push(l));
       assert.deepEqual(r.failures, [], lines.join("\n"));
       // 198, plus the second Gmail account (dana@acme.dev, 3 threads), the second Google Calendar (3 events,
-      // a fourth 900 days out is not indexed) and Owen Price's second Attio record
-      assert.equal(r.items, 205);
+      // a fourth 900 days out is not indexed), Owen Price's second Attio record, and Lunch w/ Owen on
+      // the personal calendar too (one row: the same invite in two calendars)
+      assert.equal(r.items, 206);
       if (!keyword) assert.equal(r.vectors, r.chunks);
       else assert.equal(r.vectors, 0);
       assert.ok(lines.some((l) => l.includes("Gmail · delete   declined, 403")));
@@ -58,9 +59,9 @@ for (const keyword of [false, true]) {
     });
 
     it("lanes, matches and rerank follow the fixtures (Phase 4)", async () => {
-      assert.deepEqual(Object.fromEntries(await Promise.all(["vip", "needs-you", "waiting", "fyi", "low"].map(async (l) => [l, await q(`lane:${l}`)]))), { vip: 38, "needs-you": 6, waiting: 6, fyi: 133, low: 26 });
+      assert.deepEqual(Object.fromEntries(await Promise.all(["vip", "needs-you", "waiting", "fyi", "low"].map(async (l) => [l, await q(`lane:${l}`)]))), { vip: 30, "needs-you": 6, waiting: 6, fyi: 112, low: 25 }, "meeting notes fold into their events, person records into one row per person, a series and a channel day into one row");
       const st = (await b.db.execute(sql`select status, count(*)::int as n from entity_matches where user_id = ${DEMO_USER} group by status order by status`)).rows;
-      assert.deepEqual(st, [{ status: "merged", n: 1 }, { status: "pending", n: 1 }, { status: "rejected", n: 1 }]);
+      assert.deepEqual(st, [{ status: "merged", n: 1 }, { status: "pending", n: 2 }, { status: "rejected", n: 1 }], "Priya merged; Ravi and Mia's Teams guest record wait; Hooli's Mia rejected");
       const top = lines.findIndex((l) => l.startsWith('Search "globex renewal"'));
       // the deal is first; it is one row for Attio and HubSpot
       assert.ok(lines[top + 1]!.includes("Globex renewal 2027"), lines[top + 1]);

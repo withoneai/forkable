@@ -19,6 +19,9 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { watchRealHome } from "../../packages/core/src/real-home-guard.mjs";
+// fails the run loudly if it touched the real ~/.search; sets SEARCH_SMOKE=1 for every child
+watchRealHome("smoke-plain.mjs");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiDir = resolve(here, "..");
@@ -293,22 +296,22 @@ for (const theme of ["light", "dark"]) {
     await page.waitForURL((u) => u.pathname === "/", { timeout: 15_000 });
     await box().waitFor();
   });
-  await step("[Asia/Qatar] yesterday and today are Doha's days, and the zone is sent", async () => {
+  await step("[Asia/Qatar] yesterday and today are Asia/Qatar's days, and the zone is sent", async () => {
     await searchFor("pricing yesterday");
     await waitUnderstood(1);
     const y = (await understoodLabels())[0];
-    expect(y === `Yesterday, ${dayIn("Asia/Qatar", -1)}`, `got "${y}", Doha's yesterday is ${dayIn("Asia/Qatar", -1)}`);
+    expect(y === `Yesterday, ${dayIn("Asia/Qatar", -1)}`, `got "${y}", Asia/Qatar's yesterday is ${dayIn("Asia/Qatar", -1)}`);
     await searchFor("meetings today");
     await waitUnderstood(2);
     const t = (await understoodLabels())[1];
-    expect(t === `Today, ${dayIn("Asia/Qatar", 0)}`, `got "${t}", Doha's today is ${dayIn("Asia/Qatar", 0)}`);
+    expect(t === `Today, ${dayIn("Asia/Qatar", 0)}`, `got "${t}", Asia/Qatar's today is ${dayIn("Asia/Qatar", 0)}`);
     expect(zones.length > 0 && zones.every((z) => z === "Asia/Qatar"), `tz sent: ${[...new Set(zones)].join(",")}`);
   });
-  await step("[Asia/Qatar] last week starts on Doha's Monday", async () => {
+  await step("[Asia/Qatar] last week starts on Asia/Qatar's Monday", async () => {
     await searchFor("emails last week");
     await waitUnderstood(2);
     const l = (await understoodLabels())[1];
-    // Monday of last week, Doha's calendar
+    // Monday of last week, Asia/Qatar's calendar
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Qatar", year: "numeric", month: "numeric", day: "numeric", weekday: "short" }).formatToParts(new Date()).map((p) => [p.type, p.value]));
     const dow = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
     const today = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));

@@ -1,0 +1,224 @@
+{
+  "$about": "Labeled pairs for consolidation (audit C). Each pair says whether two records or two people are one real thing in the Acme world. The gate: no rule may auto-merge a pair labeled different (wrong-merge rate 0 on this set, precision 99.5% or better on the real set). Recall is reported, not gated, per phase. Refs: {\"email\"} names a person by any address, {\"platform\",\"ext\"} an item by its tool id, {\"platform\",\"title\"} an item by its exact title.",
+  "pairs": [
+    {
+      "kind": "person",
+      "a": {
+        "email": "priya@globex.com"
+      },
+      "b": {
+        "email": "priya.shah@gmail.com"
+      },
+      "same": true,
+      "phase": 2,
+      "why": "Priya S. attends the contract review Priya Shah was invited to (work and personal address)."
+    },
+    {
+      "kind": "person",
+      "a": {
+        "email": "ravi@initech.io"
+      },
+      "b": {
+        "email": "ravi.menon@protonmail.com"
+      },
+      "same": true,
+      "phase": 4,
+      "why": "Ravi M. joins Initech's security review from a personal address. Likely, so it waits for a person's Merge in Review.",
+      "byPerson": true
+    },
+    {
+      "kind": "person",
+      "a": {
+        "email": "mia@acme.com"
+      },
+      "b": {
+        "email": "mia.park@hooli.dev"
+      },
+      "same": false,
+      "phase": 2,
+      "why": "Same name, two people: Acme's engineering lead and Hooli's cofounder."
+    },
+    {
+      "kind": "person",
+      "a": {
+        "platform": "attio",
+        "title": "Owen Price"
+      },
+      "b": {
+        "email": "owen@northwind.vc"
+      },
+      "same": true,
+      "phase": 1,
+      "why": "Owen's two Attio records share owen@northwind.vc."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "title": "Lunch w/ Owen",
+        "account": "dana@acme.com"
+      },
+      "b": {
+        "platform": "google-calendar",
+        "title": "Lunch w/ Owen",
+        "account": "dana@acme.dev"
+      },
+      "same": true,
+      "phase": 1,
+      "why": "The same lunch invite on the work and the personal calendar."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "attio",
+        "title": "Globex renewal 2027"
+      },
+      "b": {
+        "platform": "hubspot",
+        "title": "Globex renewal 2027"
+      },
+      "same": true,
+      "phase": 5,
+      "why": "The same deal kept in two CRMs."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "57719bcba03688bfe4d33b39d7"
+      },
+      "b": {
+        "platform": "granola",
+        "ext": "not_8z8z42c24fd5f3"
+      },
+      "same": true,
+      "phase": 3,
+      "why": "The Globex contract review and its Granola note, same start."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "8c6e7dc6ba76e57aa23523b5e1"
+      },
+      "b": {
+        "platform": "granola",
+        "ext": "not_4eQb42zce95789"
+      },
+      "same": true,
+      "phase": 3,
+      "why": "The Initech pilot kickoff and its note."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "c7a4ec3e73af5e942260800e97"
+      },
+      "b": {
+        "platform": "granola",
+        "ext": "not_3429czbecb6a3Q"
+      },
+      "same": true,
+      "phase": 3,
+      "why": "The Dana / Theo 1:1 and its note."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "c488eb10a038890dbcbc56f374"
+      },
+      "b": {
+        "platform": "granola",
+        "ext": "not_ec5b66Q95f5bd9"
+      },
+      "same": true,
+      "phase": 3,
+      "why": "The Initech security review and its note, 60 days ago."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "7bd75e1ce8437a2461d4a42394"
+      },
+      "b": {
+        "platform": "granola",
+        "ext": "not_Qda6ba6244ecz8"
+      },
+      "same": false,
+      "phase": 3,
+      "why": "Next week's pipeline review and last week's note: same title, another meeting."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "57719bcba03688bfe4d33b39d7"
+      },
+      "b": {
+        "platform": "google-calendar",
+        "ext": "b2a11faf0b2dcb25b13c561ccf"
+      },
+      "same": false,
+      "phase": 3,
+      "why": "Two Globex meetings, a contract review and a signature call."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "google-calendar",
+        "ext": "8c6e7dc6ba76e57aa23523b5e1"
+      },
+      "b": {
+        "platform": "google-calendar",
+        "ext": "aa23ddb9aa509ddb2d6eb835d2"
+      },
+      "same": false,
+      "phase": 3,
+      "why": "The Initech kickoff and the weekly check-in."
+    },
+    {
+      "kind": "item",
+      "a": {
+        "platform": "granola",
+        "ext": "not_3z3z4Q56z8b8cf"
+      },
+      "b": {
+        "platform": "google-calendar",
+        "ext": "742f8b457d6515fab19dfc2c0a"
+      },
+      "same": false,
+      "phase": 3,
+      "why": "A note with no event and an unrelated sync."
+    },
+    {
+      "kind": "person",
+      "a": {
+        "entityDomain": "acme.com"
+      },
+      "b": {
+        "entityDomain": "acme.eu"
+      },
+      "same": true,
+      "phase": 5,
+      "byPerson": true,
+      "why": "Acme on acme.com and on acme.eu (Dana's EU address) is one company: same name, two web addresses, so it waits in Review."
+    },
+    {
+      "kind": "person",
+      "a": {
+        "email": "mia@acme.com"
+      },
+      "b": {
+        "platform": "teams",
+        "teamsGuest": "9b5e4c32-7a3d-4f2c-9e99-acme0guestmia"
+      },
+      "same": true,
+      "phase": 4,
+      "byPerson": true,
+      "why": "Acme's Mia as a Teams guest with no address: one person, but only a person can say so (name only), so it waits in Review."
+    }
+  ]
+}

@@ -95,8 +95,8 @@ Root scripts:
 
 ```json
 {
-  "dev": "concurrently -n server,ui --kill-others-on-fail 'SEARCH_UI_URL=http://localhost:5680 pnpm --filter @search/server dev' 'wait-on -t 60000 http-get://127.0.0.1:52289/api/health && pnpm --filter @search/ui dev'",
-  "dev:server": "pnpm --filter @search/server dev",
+  "dev": "node scripts/dev.mjs",
+  "dev:server": "node scripts/dev.mjs server",
   "dev:ui": "pnpm --filter @search/ui dev",
   "start": "pnpm --filter @withone/search demo",
   "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json",
@@ -148,7 +148,6 @@ writes, which is ids only):
 | `SEARCH_SYNC_CONCURRENCY` | `4` | concurrent source runs |
 | `SEARCH_ONE_RPM` | `300` | per-user cap on One calls a minute |
 | `SEARCH_JEV_MODEL` | `jev-latest` | |
-| `SEARCH_AUTO_UPDATE_BUILTINS` | unset | `1` moves sources to new built-in versions automatically |
 | `SEARCH_LOG` | `info` | `debug` logs call summaries (never bodies, never keys) |
 | `FORKABLE_CREATE` | unset | set by create-forkable; demo skips "Next:" |
 | `ONE_CLIENT_ID`, `ONE_PERMISSION_SET`, `ONE_REDIRECT_URI` | from `pnpm connect` | Connect app ids |
@@ -185,7 +184,9 @@ export const packSchema: z.ZodType<SearchProfilePack>;
 export function profileJsonSchema(): object;            // writes profiles/schema/profile-1.json
 export function hashProfile(p: SearchProfile, versions?: EngineVersions): ProfileHashes;
 export function loadBuiltinPacks(root: string): SearchProfilePack[];
-export function upsertBuiltins(db: Db, packs: SearchProfilePack[]): Promise<{ created: number; updated: number }>;
+export function upsertBuiltins(db: Db, packs: SearchProfilePack[]): Promise<{ created: number; updated: number; moved: string[]; copiesUpdated: number }>;
+// moved: sources now on a newer built-in (the server re-maps them from stored records). builtinUpdateFor(db, source) -> { version, edited, readsAgain, changes } | null
+// feeds ApiSource.profile.update; POST /sources/:id/update-profile { builtin: true } takes it.
 export function validateProfile(p: unknown): ValidationReport;                     // static only
 export function exportPack(db: Db, userId: string, profileId: string): Promise<SearchProfilePack>;
 export function importPack(db: Db, userId: string, pack: unknown): Promise<ImportPreview>;
@@ -966,9 +967,9 @@ GET    /recent-items?limit=8                               [search:read]  -> Res
 GET    /items/:id/raw                                       [account:read] -> { item, detail, children } (cookie only, for the Fields tab)
 GET    /entities?q=&type=person|company&limit=10            [search:read]  -> EntityChip[] (limit 1 to 200; self first, then by item count)
 GET    /entities/:id                                        [search:read]  -> EntityDetail
-POST   /entities/:id/merge     body { otherId }             [sources:write] -> EntityDetail
-POST   /entities/:id/unmerge                                [sources:write] -> EntityDetail
-POST   /entity-matches/:id     body { decision: "merge" | "reject" } [sources:write] -> 204
+POST   /entities/:id/merge     body { otherId }             [browser session only] -> EntityDetail
+POST   /entities/:id/unmerge                                [browser session only] -> EntityDetail
+POST   /entity-matches/:id     body { decision: "merge" | "reject" } [browser session only] -> 204
 
 GET    /chats                                               [search:ask]   -> { id, title, updatedAt }[]
 GET    /chats/:id                                           [search:ask]   -> { id, title, messages: ChatMessage[] }
@@ -1570,3 +1571,131 @@ user (`packages/core/src/one-budget.ts`) before it reaches One.
 - `POST /access/receipt-demo` answers 400 for anyone but the Acme sample.
   `GET /access` reports a real grant's `granted` from the connection's access
   (full, by method, by action), so a write the grant allows reads Allowed.
+
+## 21. Time (2026-12-03, audit D, docs/LAUNCH-CONTRACT.md)
+
+Every row and every list response says when, in whose zone, and how fresh. Field names are the
+same on REST, MCP structuredContent and CLI `--json` (types in `packages/core/src/api-types.ts`).
+
+**Zone.** `tz` on the request (IANA), else the person's saved zone (`settings.timeZone`), else this
+computer's zone on a local install, saved as the person's at first sign-in (or first use); the
+browser's searches update it. A hosted server with neither uses its own zone and says so. `tzFrom`
+(request, saved, computer, server) is on every envelope, and `freshnessLine` names the zone and why.
+Agents: send `tz` whenever you know the person's zone; when you do not, read `tzFrom` and say the zone. Every ISO time in output carries that zone's offset,
+never `Z`; the database stays UTC.
+
+**On every row** (`ResultRow`): `when` `{ at, kind, human, tz, sourceTz, dateOnly }`, where `kind` is
+sent, received, starts, due, closes, created, edited or happened; `times` `{ happened, end, created,
+edited, due, firstSeen, lastSynced }`; `position` `{ in: "thread", n, of, prev, next }` or null;
+`stale` (its tool is not current); `upcoming` (not happened yet). A thing (consolidation) takes the
+`when` of the record it shows. A record with no date of its own reads "date unknown, first seen ...".
+
+**Envelope** on search, timeline, changes, entity and sources: `asOf`, `tz`, `timeFilter`
+`{ phrase, since, until, field }` or null, `sort`, `freshness[]` `{ source, platform, account, state,
+lastSyncedAt, note, sourceIds }` with state current, behind (no update for 3 of its intervals, at
+least an hour), needs_sign_in, failing or never_synced, and `freshnessLine`, one sentence to repeat.
+
+**Search** (`GET /api/v1/search`): `sort` best, newest (newest that has happened, what is ahead after
+it), oldest, upcoming (only what is ahead, soonest first); the words "latest", "newest", "most recent",
+"oldest" and the typed `sort:newest` set it. `since`, `until` (ISO, a date or a date word, read in the
+zone; until is exclusive for a time, the whole day for a date) and `time` (happened, edited, due).
+"this week/month/year" are closed ranges; parts of a day ("yesterday afternoon") are hours. An all-day
+event and a due or close date are calendar dates (`items.local_date`), compared as dates in the zone.
+
+**Timeline** (`GET /api/v1/timeline?entity=|item=|q=`, `limit`, `upcoming`, `asOf`): `upcoming`
+(soonest first) and `past` (newest first), copies of one thing shown once, with totals. `asOf` splits
+at that time and leaves out what was removed after it or made after it. Core `timeline()`.
+
+**Changes** (`GET /api/v1/changes?since=|cursor=`, `limit`): new (by `first_seen_at`), changed (one
+entry per item and sync, its tracked fields with from and to) and removed things, oldest first, and
+`nextCursor`; polling with it never misses or repeats. Core `changes()`. Tracked fields per kind are
+`TRACKED` in `packages/core/src/time/changes.ts`. A re-map from stored records writes no change.
+
+**History** (`GET /api/v1/items/:id/history`): each tracked field's values as intervals (valid from,
+valid to, learned when, basis source, sync, first_seen or unknown). Core `history()`, `valueAt()`.
+
+**Migrations.** 0006 named times (nullable columns, `first_seen_at` defaulted for new rows only),
+0008 `item_changes` (new empty table). Both are catalog changes, safe at any size. `normalize: 3`
+re-maps every source once from stored records, with no API calls, to fill the new columns.
+
+**Anchors** (round 2). "before the renewal", "after the kickoff", "since my last meeting with Priya"
+are read before the rest of the sentence and become `before:`/`after:` an instant (operators accept an
+ISO instant). The search response carries `timeAnchor` `{ phrase, state: resolved | ambiguous |
+not_found, note, thing, choices[] }`. A resolved anchor fills `timeFilter.anchor`. An ambiguous one is
+never applied; each choice carries the filter that would apply it. The thing is named in a meeting's,
+deal's or task's title; a deal stands for its close date, a meeting for its start (after: its end).
+
+**Ranking** (round 2). Recency weighs by kind (`RECENCY_HALF_LIFE` in `search/hybrid.ts`): messages
+and threads halve in 14 days, events in 7 around their day, deals in 180, docs and notes in 120;
+people, companies and titles that name an agreement never fade. Distance from now counts either way.
+
+**Story** (`GET /api/v1/items/:id/story`, core `story()`, CLI `search story`). For a meeting: the
+mail threads that prepared it (started up to 72 hours before) and followed it up (up to 48 hours
+after), each with `relation` `{ to, kind: prep | follow_up, basis: rule | probably, detail }`. Its
+notes are members of the meeting thing (consolidation) and never rows here.
+
+**Platform history** (round 2). A profile's `history` (value series or from/to events) writes the
+source's own past of tracked fields into `item_changes` (basis `source_history`, dated by the source,
+written once, never into the live feed). HubSpot deals and Linear issues have it; verified on
+fixtures only. `deletes.reconcileWindow` lets a costly source (Slack) re-read a recent window on its
+scheduled pass and remove what vanished there.
+
+**Migration 0009.** Indexes for the change feed: `items (user_id, first_seen_at, id)` and
+`item_changes (user_id, observed_at, id)`. On 200k synthetic items the feed answers in under 1 ms
+a query and the index builds in 0.3 s. A re-map resumes where it stopped (records already on the
+current map are skipped) and costs about 2.9 ms an item.
+
+**CLI.** A time column with the kind on every row, the as-of line first, `--sort`, `--since`,
+`--until`, `--time`, `--tz`; `search timeline <name or words> [--as-of T]`, `search changes [--since
+1d | --cursor C]`, `search history <itemId>`, `search story <meetingId>`. Every read sentence's
+anchor note prints under the results.
+
+## 22. One thing, many records (consolidation, 2026-12-03, audit C)
+
+Migration 0005: `identity_keys`, `things`, `thing_members`, `consolidation_links`,
+`consolidation_vetoes`, `items.keyed_hash` (with the partial index `items_unkeyed_idx`, the
+work queue). Additive; the backfill runs in batches of 500 after each run and in the scheduler's
+worker pass (2,000 a pass), resumable, no calls to any tool.
+
+- **Things.** Items stay as synced. An item with no `thing_members` row is a thing on its own.
+  Exact keys (`copy:`, `ical:`, `msgid:`, profile `identity`), meeting links (`title_time`) and
+  deal links (`deal_title`) cluster incrementally around changed items (union-find, never two
+  items of one source, a veto always wins). Code: `packages/core/src/consolidate/`.
+- **Rows** (LAUNCH-CONTRACT Thing): every search row has `thingId`, `best`, `sources`,
+  `members` (each with `mergedBecause`), `confidence`, `conflicts`. A folded row's `id` is the
+  thing id (`thg_...`); `GET /items/:id` and `/items/:id/raw` accept it and open the record the
+  thing shows. `?consolidate=0` (CLI `--raw`) returns one row per record, each with `thingId`
+  and its own `mergedBecause`. Rerank orders map item ids back to row ids.
+- **People.** Shared inboxes (role addresses, rotating reply addresses) are `attributes.mailbox`
+  people: first name kept, never a person's key, never name-matched. Name merges: Jev 0.92 or
+  more with a strong signal (same company, or a personal address beside a work one) and no veto
+  (both on one item; both busy in one month at two companies); else 0.5 and up is pending.
+  Every merge writes a `consolidation_links` row (rule `email`, `ext_id`, `name`, `user`).
+  `POST /entities/:id/unmerge` restores through chains and writes a veto by keys;
+  `?undo=1` (Undo right after a Merge) puts the question back instead. `POST
+  /entities/:id/keep-merged` answers a merge check. The one-time audit (`auditPastMerges`, once
+  per process) adds `audit` links (pending) for doubtful past merges; it never separates.
+- **Review.** `GET /review?limit&offset` -> `ReviewResponse` (`possible_match` and
+  `merge_check` items with both sides, reason, confidence, impact). `POST /review/:id`
+  `{ decision: "merge" | "not_same" | "keep" | "separate" }` (a person only). CLI `search
+  review` lists it read only.
+- **Lookup.** `GET /entities/lookup?q=` -> `EntityLookup`: `{ entityId }` or `{ ambiguous: [...] }`
+  (never a silent pick). Core: `lookupEntity(ctx, userId, q)`.
+- **For the MCP server** (core exports, the agents builder renders them): `thingViews`,
+  `thingIdsOf`, `canonicalItemOf`, `withThings`, `reviewMatches`, `lookupEntity`, and the types
+  `ThingSource`, `ThingMember`, `MergedBecause`, `ReviewItem`, `ReviewResponse`, `EntityLookup`.
+- **The gate.** `fixtures/sample/consolidation-pairs.json` (labeled pairs) and
+  `evaluatePairs()`; `test/consolidate-gate.test.ts` fails on any wrong merge.
+
+- **Round 2 (2026-12-03).** Rows also carry `grouped` (`series` or `channel_day`, with a count)
+  and `mentionedIn` (`count` and up to 5 records). Exact keys add a record's own link
+  (`url:gdrive:`, `url:notion:`, `url:linear-doc:`, `url:gh:`, `url:figma:`) and issue key
+  (`issue:ACME-311`); weak keys (`series:`, `mention:`) never cluster. Profiles' `identity` takes
+  `ns: "series"` too, and the New source flow proposes a block from the sample records
+  (`proposeIdentity`). Shared fields survive by event time (`survive()`, `item_changes`), and
+  `conflicts` items are `{ field, values: [{ platform, account, value, since, basis }], current }`.
+  `EntityDetail.companyHistory` (`CompanySpan[]`), and the entity's `company` is the current one.
+  Review: `ReviewResponse.groups` (`ReviewGroup`), `POST /review/groups/:id { decision }` ->
+  `{ batchId, done }`, `POST /review/batches/:id/undo` -> `{ undone }`. Company references given
+  by a tool id resolve to that company; a deal with no company links to the one its title names.
+  Filter-only lists fold a person's records into one row.

@@ -1,6 +1,8 @@
 // Mock routes for the New profile flow and profile sharing (CONTRACT 6.2):
 // catalog, connections, the /profile-drafts lifecycle on the Zendesk sample,
 // profile import, export, fork, PUT and validate, and POST /sources.
+import { timeOf } from "@search/core/time/when";
+import { mockZone } from "./search";
 import type {
   ApiProfile, CatalogModel, DraftPreview, Expr, GrantedConnection, ImportPreview, ItemFacets, NormalizedItem, ProfileDraft, ResultRow,
   SearchProfile, SearchProfilePack, SourceHealth, ValidationIssue, ValidationReport,
@@ -78,6 +80,7 @@ function normalize(p: SearchProfile, item: unknown): { item: NormalizedItem; row
     title, titleHighlights: [], context: n.status, snippet: n.snippet, snippetHighlights: [], occurredAt, updatedAt: n.updatedAt, url,
     people: refs.filter((r) => r.name).map((r, i) => ({ entityId: `ent_zd_${i}`, name: r.name!, role: r.role, avatarUrl: null })),
     facets, lane: null, importance: null, groupCount: 1, score: 0, ranks: { kw: null, vec: null, title: null, rerank: null },
+    ...timeOf({ kind: p.kind, occurred_at: occurredAt, updated_at: n.updatedAt, facets }, { tz: mockZone(), now: Date.now() }), position: null, stale: false,
   };
   return { item: n, row };
 }

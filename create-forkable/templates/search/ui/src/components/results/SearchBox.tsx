@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { CornerDownLeft, Search as SearchIcon, X } from "lucide-react";
+import { CornerDownLeft, Search as SearchIcon, Sparkles, X } from "lucide-react";
 import type { SuggestResponse } from "@/contract/api-types";
 import { partialOperator } from "@/contract/query";
 import { api } from "@/lib/api";
-import { cn, MOD, useDebounced } from "@/lib/utils";
+import { cn, MOD, useDebounced, useTouch } from "@/lib/utils";
 import { SourceLogo } from "@/components/SourceLogo";
 import { Avatar } from "@/components/ui/Avatar";
 import { Kbd } from "@/components/ui/Kbd";
@@ -39,6 +39,7 @@ export const SearchBox = forwardRef<SearchBoxHandle, {
 }>(function SearchBox({ value, onCommit, onAsk, onDown, size = "bar", autoFocus, placeholder = "Search everything, or ask a question", onTab }, ref) {
   const [text, setText] = useState(value);
   const [focused, setFocused] = useState(false);
+  const touch = useTouch();
   const [sug, setSug] = useState<SuggestResponse | null>(null);
   const [si, setSi] = useState(0);
   // Enter or Esc closes the list for the text as it stands; a late answer must not reopen it.
@@ -168,10 +169,18 @@ export const SearchBox = forwardRef<SearchBoxHandle, {
             <X className="size-3.5" />
           </button>
         )}
+        {touch ? (
+          // no keyboard on a phone: asking is a button, never a key to press (B-20e)
+          <button type="button" data-testid="ask-button" onMouseDown={(e) => e.preventDefault()} onClick={() => onAsk(text.trim())}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground transition-colors hover:bg-card-hover">
+            <Sparkles className="size-3.5" />Ask
+          </button>
+        ) : (
         <span className="flex shrink-0 items-center gap-1.5 text-11 text-muted-foreground">
           {/* one hint for asking, whatever Tab does at the moment (Tab moves to the chips when there are some) */}
           {focused ? (<><Kbd>{MOD}</Kbd><Kbd>Enter</Kbd><span>Ask</span></>) : (<><Kbd>/</Kbd>{home && <span className="ml-1.5 flex items-center gap-1"><Kbd>{MOD}</Kbd><Kbd>K</Kbd></span>}</>)}
         </span>
+        )}
       </div>
       {showSug && (
         <div role="listbox" aria-label="Suggestions" className="pop-in absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-border bg-card p-1 shadow-pop">

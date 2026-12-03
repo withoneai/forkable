@@ -18,7 +18,7 @@ const SURFACES = [
   {
     icon: Plug,
     title: "MCP",
-    body: "An MCP server with OAuth, Sign in with One behind it. Point Claude Code, Codex or Claude Desktop at it and ask.",
+    body: "An MCP server with OAuth, Sign in with One behind it. Connect Claude Code, Codex, Cursor or Claude Desktop from Settings in one click, and ask.",
     code: "$ search mcp-config --client claude-code",
   },
 ];

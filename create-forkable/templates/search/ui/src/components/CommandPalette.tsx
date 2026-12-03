@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { keys, useRecent, useSaved, useSources } from "@/lib/queries";
 import { toast } from "@/lib/toast";
 import { cn, fmtRelative, KIND_LABEL, MOD, platformName, useDebounced } from "@/lib/utils";
+import { whenText } from "@/lib/when";
 import { useWorkspace } from "@/lib/workspace";
 import { SourceLogo } from "./SourceLogo";
 import { Keys, Kbd } from "./ui/Kbd";
@@ -47,12 +48,13 @@ export function CommandPalette({ open, onClose, onToggleTheme, onCheatsheet }: {
     const match = (s: string) => !ql || s.toLowerCase().includes(ql);
     const out: Item[] = [];
     for (const r of (jump.data?.results ?? []).slice(0, 6)) {
-      out.push({ id: `j-${r.id}`, group: "Jump to", label: r.title, detail: `${KIND_LABEL[r.kind]} · ${r.sourceName} · ${fmtRelative(r.occurredAt)}`, icon: <SourceLogo platform={r.platform} size={14} />, url: r.url,
+      out.push({ id: `j-${r.id}`, group: "Jump to", label: r.title, detail: `${KIND_LABEL[r.kind]} · ${r.sourceName} · ${r.when?.at ? whenText(r.when) : fmtRelative(r.occurredAt)}`, icon: <SourceLogo platform={r.platform} size={14} />, url: r.url,
         run: () => { nav(`/item/${r.id}?q=${encodeURIComponent(q.trim())}`); } });
     }
     const searches = [
       ...(saved.data ?? []).map((s, n) => ({ id: `s-${s.id}`, group: "Searches" as const, label: s.name, detail: s.query, icon: <Bookmark />, keys: n < 9 ? `G ${n + 1}` : undefined, run: () => ws.setQuery(s.query) })),
-      ...(recent.data ?? []).slice(0, 5).map((r) => ({ id: `r-${r.query}`, group: "Searches" as const, label: r.query, mono: /\w:/.test(r.query), detail: `${r.resultCount} results`, icon: <Clock />, run: () => ws.setQuery(r.query) })),
+      // a search that found nothing is not worth going back to (B-43; the home Recent filters the same way)
+      ...(recent.data ?? []).filter((r) => r.resultCount > 0).slice(0, 5).map((r) => ({ id: `r-${r.query}`, group: "Searches" as const, label: r.query, mono: /\w:/.test(r.query), detail: `${r.resultCount} results`, icon: <Clock />, run: () => ws.setQuery(r.query) })),
     ].filter((s) => match(s.label) || match(s.detail ?? ""));
     out.push(...(ql ? searches.slice(0, 4) : searches.slice(0, 6)));
     const plats = new Map<string, string>();

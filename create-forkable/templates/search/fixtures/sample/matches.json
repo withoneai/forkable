@@ -25,6 +25,14 @@
       "reason": "name_only",
       "expect": "rejected",
       "why": "Same name, different companies: Acme's engineering lead and Hooli's cofounder."
+    },
+    {
+      "a": "email:mia@acme.com",
+      "b": "ext:teams:9b5e4c32-7a3d-4f2c-9e99-acme0guestmia",
+      "same": 0.66,
+      "reason": "name_only",
+      "expect": "pending",
+      "why": "Mia joins Teams as a guest with no address: the same name and the same people around her, but no address to prove it. It waits for a person in Review."
     }
   ]
 }

@@ -75,6 +75,20 @@ export function resolveDateValue(v: string, now: Date = new Date(), tz?: string 
     const ms = m[2] === "d" ? n * DAY : m[2] === "w" ? n * 7 * DAY : m[2] === "m" ? n * 30 * DAY : n * 365 * DAY;
     return { from: new Date(now.getTime() - ms).toISOString(), to: now.toISOString() };
   }
+  // an instant with its zone ("2026-12-07t17:00:00.000z", "2026-12-07t20:00:00+03:00"): that moment (an event anchor, audit D-21)
+  m = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})$/.exec(s);
+  if (m) {
+    const t = Date.parse(s.toUpperCase());
+    return Number.isNaN(t) ? null : { from: new Date(t).toISOString(), to: new Date(t + 60_000).toISOString() };
+  }
+  // a wall time in the zone ("2026-12-02t12:00"): that minute, so after: and before: can take a part of a day (audit D-21)
+  m = /^(\d{4})-(\d{2})-(\d{2})t(\d{2}):(\d{2})$/.exec(s);
+  if (m) {
+    const w = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])));
+    if (Number.isNaN(w.getTime()) || Number(m[4]) > 24) return null;
+    const a = fromWall(w, zone);
+    return { from: a.toISOString(), to: new Date(a.getTime() + 60_000).toISOString() };
+  }
   m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (m) {
     const a = wallYmd(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
@@ -141,6 +155,26 @@ export function findDates(text: string, now: Date = new Date(), tz?: string | nu
       if (r) out.push({ start, end, phrase: text.slice(start, end), ...r });
     }
   };
+  // a part of a day: "yesterday afternoon", "this morning", "tonight", "Monday evening" (audit D-21)
+  const PARTS: Record<string, [number, number, string]> = { morning: [5, 12, "morning"], afternoon: [12, 17, "afternoon"], evening: [17, 22, "evening"], night: [22, 29, "night"], tonight: [17, 29, "tonight"] };
+  const hm = (d: Date, h: number) => `${ymd(addDays(d, Math.floor(h / 24)))}T${String(h % 24).padStart(2, "0")}:00`;
+  take(new RegExp(`\\b(?:(yesterday|today|tomorrow|this|last (?:${WEEKDAYS.join("|")})|${WEEKDAYS.join("|")}) (morning|afternoon|evening|night)|(tonight))\\b`), (m) => {
+    const part = PARTS[m[3] ?? m[2]!]!;
+    const which = m[1] ?? "today";
+    let d = today;
+    if (which === "yesterday") d = addDays(today, -1);
+    else if (which === "tomorrow") d = addDays(today, 1);
+    else if (which !== "today" && which !== "this") {
+      const want = WEEKDAYS.indexOf(which.replace(/^last /, ""));
+      const dow = (today.getUTCDay() + 6) % 7;
+      let back = (dow - want + 7) % 7;
+      if (which.startsWith("last ") && back === 0) back = 7;
+      d = addDays(today, -back);
+    }
+    const named = which.replace(new RegExp(WEEKDAYS.join("|")), (w) => WEEKDAY_NAMES[WEEKDAYS.indexOf(w)]!);
+    const word = which === "today" || which === "this" ? (part[2] === "tonight" ? "Tonight" : `This ${part[2]}`) : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${part[2]}`;
+    return { insert: `after:${hm(d, part[0])} before:${hm(d, part[1])}`, label: `${word}, ${dayLabel(d)} ${String(part[0]).padStart(2, "0")}:00 to ${String(part[1] % 24).padStart(2, "0")}:00` };
+  });
   // "between Oct 1 and Oct 15", "from Oct 1 to Oct 15" (both ends count)
   take(new RegExp(`\\b(?:between|from) ${MONTH_RE} (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))? (?:and|to|until|through|-) (?:${MONTH_RE} )?(\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?\\b`), (m) => {
     const m1 = MONTHS.findIndex((x) => x.startsWith(m[1]!.slice(0, 3)));
@@ -191,20 +225,21 @@ export function findDates(text: string, now: Date = new Date(), tz?: string | nu
     const unit = m[2]!, which = m[1]!;
     if (unit === "week") {
       const a = startOfWeek(wnow);
-      if (which === "this") return { insert: `after:${ymd(a)}`, label: `This week, since ${dayLabel(a)}`, until: ymd(addDays(a, 6)) };
+      // a closed range: "this week" is Monday to Sunday, never every week after it (audit D-08)
+      if (which === "this") return { insert: span(a, addDays(a, 7)), label: `This week, ${dayLabel(a)} to ${dayLabel(addDays(a, 6))}`, until: ymd(addDays(a, 6)) };
       if (which === "past") { const p = addDays(today, -7); return { insert: `after:${ymd(p)}`, label: `Past 7 days, since ${dayLabel(p)}` }; }
       if (which === "next") { const s = addDays(a, 7); return { insert: span(s, addDays(s, 7)), label: `Next week, ${dayLabel(s)} to ${dayLabel(addDays(s, 6))}` }; }
       const s = addDays(a, -7); return { insert: span(s, a), label: `Last week, ${dayLabel(s)} to ${dayLabel(addDays(a, -1))}` };
     }
     if (unit === "month") {
       const a = startOfMonth(wnow);
-      if (which === "this") return { insert: `after:${ymd(a)}`, label: monthLabel(a), until: ymd(addDays(addMonths(a, 1), -1)) };
+      if (which === "this") return { insert: span(a, addMonths(a, 1)), label: monthLabel(a), until: ymd(addDays(addMonths(a, 1), -1)) };
       if (which === "past") { const p = addDays(today, -30); return { insert: `after:${ymd(p)}`, label: `Past 30 days, since ${dayLabel(p)}` }; }
       if (which === "next") { const s = addMonths(a, 1); return { insert: span(s, addMonths(s, 1)), label: monthLabel(s) }; }
       const s = addMonths(a, -1); return { insert: span(s, a), label: monthLabel(s) };
     }
     const y = wnow.getUTCFullYear();
-    if (which === "this") return { insert: `after:${y}-01-01`, label: String(y), until: `${y}-12-31` };
+    if (which === "this") return { insert: `after:${y}-01-01 before:${y + 1}-01-01`, label: String(y), until: `${y}-12-31` };
     if (which === "past") { const p = addDays(today, -365); return { insert: `after:${ymd(p)}`, label: `Past year, since ${p.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}` }; }
     if (which === "next") return { insert: `after:${y + 1}-01-01 before:${y + 2}-01-01`, label: String(y + 1) };
     return { insert: `after:${y - 1}-01-01 before:${y}-01-01`, label: String(y - 1) };

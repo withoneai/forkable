@@ -64,7 +64,7 @@ describe("search quality on the Acme sample", () => {
       assert.equal(r.embedder.semantic, false);
       assert.equal(r.embedder.reason, "not_in_grant");
       assert.equal(r.embedder.platform, "openai");
-      assert.equal(r.embedder.message, "Search has no access to OpenAI.");
+      assert.equal(r.embedder.message, "Search has no access to OpenAI. Connect OpenAI in One and allow it for Search.");
       const st = await semanticStatus(real, "usr_real");
       assert.equal(st.reason, "not_in_grant", "the status (sources, banner) remembers it without calling anything");
     });
@@ -141,13 +141,16 @@ describe("search quality on the Acme sample", () => {
       assert.equal(titleBonus("Contracts reviewed", "contract review"), 0);
       const r = await top('"contract review"');
       assert.match(r.results[0]!.title.toLowerCase(), /contract review/);
-      assert.match(r.results[1]!.title.toLowerCase(), /contract review/);
+      // the review event and its Granola note are one meeting now: one row holding both
+      const meeting = r.results.find((x) => (x.members ?? []).some((m) => m.platform === "granola"));
+      assert.ok(meeting && meeting.members!.some((m) => /contract review/i.test(m.title) && m.platform === "google-calendar"), "the note sits inside the meeting row");
     });
 
     it("sorting by date ignores the exact lane", async () => {
       const r = await hybridSearch(ctx, DEMO_USER, { q: "priya@globex.com", sort: "newest", limit: 10 });
-      const dates = r.results.map((x) => x.occurredAt);
-      assert.deepEqual(dates, [...dates].sort().reverse());
+      // newest by the time each row shows (a contact by its last edit, audit D); plans by when they happened
+      const dates = r.results.filter((x) => !x.upcoming && x.when.kind !== "due" && x.when.kind !== "closes").map((x) => Date.parse(x.when.at));
+      assert.deepEqual(dates, [...dates].sort((a, b) => b - a));
     });
   });
 
@@ -155,7 +158,7 @@ describe("search quality on the Acme sample", () => {
 
   describe("dates", () => {
     it("an endless series is not indexed 900 days out", async () => {
-      const far = await b.db.execute(sql`select count(*)::int as n from items where user_id = ${DEMO_USER} and deleted_at is null and occurred_at > now() + interval '730 days'`);
+      const far = await b.db.execute(sql`select count(*)::int as n from items where user_id = ${DEMO_USER} and deleted_at is null and occurred_at > ${new Date(Date.now() + 730 * 86_400_000).toISOString()}::timestamptz`); // the engine's clock, as the demo ran on it
       assert.equal((far.rows[0] as { n: number }).n, 0);
       const climbing = (await top("climbing type:event")).results;
       assert.equal(climbing.length, 1);
@@ -318,7 +321,7 @@ describe("search quality on the Acme sample", () => {
       assert.deepEqual(proposeDates("who did I talk to about pricing last month", now).map((d) => d.insert), ["after:2026-09-01 before:2026-10-01"]);
       assert.deepEqual(proposeDates("pricing in October", now).map((d) => d.insert), ["after:2026-10-01 before:2026-11-01"]);
       assert.deepEqual(proposeDates("board deck in december", now).map((d) => d.insert), ["after:2025-12-01 before:2026-01-01"]);
-      assert.deepEqual(proposeDates("standup this week", now).map((d) => d.insert), ["after:2026-10-26"]);
+      assert.deepEqual(proposeDates("standup this week", now).map((d) => d.insert), ["after:2026-10-26 before:2026-11-02"]);
       assert.deepEqual(proposeDates("invoices past 2 weeks", now).map((d) => d.insert), ["after:2026-10-16"]);
       assert.equal(proposeDates("globex renewal", now).length, 0);
       assert.equal(proposeDates("pricing last month", now)[0]!.remove, "last month");

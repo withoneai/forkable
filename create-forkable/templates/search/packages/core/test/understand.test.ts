@@ -39,7 +39,7 @@ const TABLE: Row[] = [
   ["sent by Priya", ["from:priya@globex.com"], [], ""],
   ["with Lena", ["with:lena@acme.eu"], [], ""],
   ["to Lena", ["to:lena@acme.eu"], [], ""],
-  ["meetings with Lena this month", ["type:meeting", "with:lena@acme.eu", "after:2026-11-01"], [], ""],
+  ["meetings with Lena this month", ["type:meeting", "with:lena@acme.eu", "after:2026-11-01 before:2026-12-01"], [], ""],
   ["Priya's emails", ["from:priya@globex.com", "type:mail"], [], ""],
   ["Priya Shah's notes", ["from:priya@globex.com", "type:note,meeting_note"], [], ""],
   ["from priya shah", ["from:priya@globex.com"], [], ""],
@@ -238,7 +238,7 @@ describe("understanding plain sentences (D48)", () => {
 });
 
 describe("dates in a time zone (D48)", () => {
-  // 2026-11-12 22:30 UTC is already Friday 2026-11-13 01:30 in Doha (UTC+3)
+  // 2026-11-12 22:30 UTC is already Friday 2026-11-13 01:30 in Asia/Qatar (UTC+3)
   const late = new Date("2026-11-12T22:30:00Z");
   it("today and yesterday follow the browser's zone, not the server's", () => {
     const qa = resolveDateValue("today", late, "Asia/Qatar")!;
@@ -253,7 +253,7 @@ describe("dates in a time zone (D48)", () => {
     assert.equal(resolveDateValue("2026-11-02", late, "Asia/Qatar")!.from, "2026-11-01T21:00:00.000Z");
     assert.equal(parseQuery("after:2026-11-02", late, "Asia/Qatar").clauses[0]!.kind, "op");
   });
-  it("last week in Doha on a Friday morning", () => {
+  it("last week in Asia/Qatar on a Friday morning", () => {
     const r = understandQuery("emails from Priya last week", vocab, { now: late, tz: "Asia/Qatar" });
     assert.equal(r.understood[2]!.filter, "after:2026-11-02 before:2026-11-09");
     assert.equal(r.understood[2]!.label, "Last week, Nov 2 to Nov 8");

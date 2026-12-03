@@ -1,12 +1,14 @@
 import { attendeesOf, eventWhen, eventZoneNote, RSVP_LABEL, selfRsvp } from "./eventTime";
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import { CircleDashed, CircleDot, CircleCheck, CircleX, Circle, Paperclip, Users, Video } from "lucide-react";
 import type { ResultRow as Row } from "@/contract/api-types";
-import { cn, fmtMoney, fmtRelative, fmtTime, KIND_LABEL, enumLabel, nameForAddress, ownerName, platformName, splitHighlights, stageLabel } from "@/lib/utils";
+import { cn, fmtMoney, KIND_LABEL, enumLabel, nameForAddress, ownerName, platformName, splitHighlights, stageLabel } from "@/lib/utils";
 import { SourceLogo } from "@/components/SourceLogo";
 import { AccountChip } from "@/components/AccountChip";
 import { useAccounts } from "@/lib/accounts";
 import { Avatar } from "@/components/ui/Avatar";
+import { MemberList, ThingSources } from "./Members";
+import { TimeCell } from "./TimeCell";
 
 export function Highlighted({ text, ranges, className }: { text: string; ranges: [number, number][]; className?: string }) {
   return (
@@ -19,11 +21,11 @@ export function Highlighted({ text, ranges, className }: { text: string; ranges:
 
 export function StateIcon({ type, className }: { type?: string; className?: string }) {
   const c = cn("size-3.5 shrink-0 stroke-[1.75]", className);
-  if (type === "completed") return <CircleCheck className={cn(c, "text-success-text")} aria-label="Done" />;
-  if (type === "canceled") return <CircleX className={cn(c, "text-muted-foreground")} aria-label="Canceled" />;
-  if (type === "started") return <CircleDot className={cn(c, "text-warning-text")} aria-label="In progress" />;
-  if (type === "backlog") return <CircleDashed className={cn(c, "text-muted-foreground")} aria-label="Backlog" />;
-  return <Circle className={cn(c, "text-muted-foreground")} aria-label="Todo" />;
+  if (type === "completed") return <CircleCheck className={cn(c, "text-success-text")} aria-label="Done" role="img"><title>Done</title></CircleCheck>;
+  if (type === "canceled") return <CircleX className={cn(c, "text-muted-foreground")} aria-label="Canceled" role="img"><title>Canceled</title></CircleX>;
+  if (type === "started") return <CircleDot className={cn(c, "text-warning-text")} aria-label="In progress" role="img"><title>In progress</title></CircleDot>;
+  if (type === "backlog") return <CircleDashed className={cn(c, "text-muted-foreground")} aria-label="Backlog" role="img"><title>Backlog</title></CircleDashed>;
+  return <Circle className={cn(c, "text-muted-foreground")} aria-label="Todo" role="img"><title>Todo</title></Circle>;
 }
 
 export function PriorityBars({ p }: { p?: number }) {
@@ -55,7 +57,8 @@ function parts(r: Row): { type: ReactNode; title: ReactNode; context: ReactNode;
   const f = r.facets;
   const title = <Highlighted text={r.title} ranges={r.titleHighlights} />;
   const snippet = r.snippet && r.snippetHighlights.length ? <Highlighted text={r.snippet} ranges={r.snippetHighlights} /> : null;
-  const when = <span className="tnum">{fmtRelative(r.occurredAt)}</span>;
+  // the one time that matters, named ("sent 12h", "due Dec 22"), the whole time on hover
+  const when = <TimeCell row={r} />;
   const typeText = (t: string) => <span className="truncate">{t}</span>;
   switch (f.kind) {
     case "email_thread": {
@@ -76,8 +79,8 @@ function parts(r: Row): { type: ReactNode; title: ReactNode; context: ReactNode;
         title,
         // the time sits on the second line, so a narrow list never cuts the title to make room for it
         context: null,
-        meta: <span className={cn("rounded-sm px-1.5 py-0.5 text-11 font-medium leading-none", resp === "invited" ? "border border-dashed border-border-strong text-foreground" : resp === "no" ? "bg-muted text-muted-foreground line-through" : "bg-muted text-foreground")}>{RSVP_LABEL[resp]}</span>,
-        second: <span className="inline-flex min-w-0 items-center gap-1.5"><span className="tnum shrink-0" title={eventZoneNote(f) ?? undefined}>{eventWhen(f)}</span>{names.length > 0 && <span className="truncate">· {names.slice(0, 2).join(", ")}{names.length > 2 ? ` +${names.length - 2}` : ""}</span>}{f.joinUrl && <Video className="size-3 shrink-0" aria-label="Has a meeting link" />}</span>,
+        meta: <>{when}<span className={cn("rounded-sm px-1.5 py-0.5 text-11 font-medium leading-none", resp === "invited" ? "border border-dashed border-border-strong text-foreground" : resp === "no" ? "bg-muted text-muted-foreground line-through" : "bg-muted text-foreground")}>{RSVP_LABEL[resp]}</span></>,
+        second: <span className="inline-flex min-w-0 items-center gap-1.5"><span className="tnum shrink-0" title={eventZoneNote(f) ?? undefined}>{eventWhen(f)}</span>{names.length > 0 && <span className="truncate">· {names.slice(0, 2).join(", ")}{names.length > 2 ? ` +${names.length - 2}` : ""}</span>}{f.joinUrl && <span title="Has a meeting link" className="inline-flex"><Video className="size-3 shrink-0" aria-label="Has a meeting link" /></span>}</span>,
       };
     }
     case "person":
@@ -85,7 +88,7 @@ function parts(r: Row): { type: ReactNode; title: ReactNode; context: ReactNode;
         type: <Avatar name={r.title} size="sm" />,
         title,
         context: [f.jobTitle, f.companyName].filter(Boolean).join(" at "),
-        meta: <span>Updated {fmtRelative(r.updatedAt ?? r.occurredAt)}</span>,
+        meta: when,
         second: f.email ? <span>{f.email}</span> : null,
       };
     case "company":
@@ -93,17 +96,18 @@ function parts(r: Row): { type: ReactNode; title: ReactNode; context: ReactNode;
         type: <Avatar name={r.title} size="sm" className="rounded-sm" />,
         title,
         context: f.domain,
-        meta: ownerName(f.owner) ? <span>{ownerName(f.owner)}</span> : when,
+        meta: <>{ownerName(f.owner) && <span>{ownerName(f.owner)}</span>}{when}</>,
         second: [enumLabel(f.industry), f.size ? `${f.size} people` : null].filter(Boolean).join(" · ") || null,
       };
     case "doc":
       return { type: typeText("Doc"), title, context: f.parentTitle ? <span>› {f.parentTitle}</span> : null, meta: <>{ownerName(f.editedBy) && <Avatar name={ownerName(f.editedBy)!} size="xs" />}{when}</>, second: snippet };
     case "task":
       return {
-        type: <span className="font-mono text-11 text-muted-foreground">{f.key ?? "Issue"}</span>,
+        // the type column always says the type; the issue key moves next to its state (design critic 13)
+        type: typeText(KIND_LABEL.task ?? "Issue"),
         title: <span className="inline-flex min-w-0 items-center gap-1.5"><StateIcon type={f.stateType} />{title}</span>,
-        context: f.state,
-        meta: <><PriorityBars p={f.priority} />{f.assignee && <Avatar name={f.assignee} size="xs" />}{f.due ? <span className="tnum">due {fmtRelative(f.due)}</span> : when}</>,
+        context: [f.key, f.state].filter(Boolean).join(" · "),
+        meta: <><PriorityBars p={f.priority} />{f.assignee && <Avatar name={f.assignee} size="xs" />}{when}</>,
         second: snippet,
       };
     case "message": {
@@ -130,7 +134,7 @@ function parts(r: Row): { type: ReactNode; title: ReactNode; context: ReactNode;
         type: typeText("Meeting"),
         title,
         context: <span className="tnum">{new Date(r.occurredAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}{f.durationMin ? ` · ${f.durationMin} min` : ""}</span>,
-        meta: <span className="inline-flex items-center gap-1"><Users className="size-3" />{f.attendees?.length ?? 0}</span>,
+        meta: <><span className="inline-flex items-center gap-1"><Users className="size-3" />{f.attendees?.length ?? 0}</span>{when}</>,
         second: f.takeaways?.[0] ? <span>{f.takeaways[0]}</span> : snippet,
       };
     case "deal":
@@ -138,8 +142,9 @@ function parts(r: Row): { type: ReactNode; title: ReactNode; context: ReactNode;
         type: typeText("Deal"),
         title,
         context: f.companyName,
-        meta: <><span className="tnum font-medium text-foreground">{fmtMoney(f.amount, f.currency)}</span>{f.stage && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-11 leading-none text-foreground">{stageLabel(f.stage)}</span>}</>,
-        second: [f.closeDate ? `Closes ${new Date(f.closeDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : null, ownerName(f.owner)].filter(Boolean).join(" · ") || null,
+        meta: <><span className="tnum font-medium text-foreground">{fmtMoney(f.amount, f.currency)}</span>{f.stage && <span className="rounded-sm bg-muted px-1.5 py-0.5 text-11 leading-none text-foreground">{stageLabel(f.stage)}</span>}{when}</>,
+        // the close date sits in the time cell when it is the row's time; else it stays on the second line
+        second: [f.closeDate && r.when?.kind !== "closes" ? `Closes ${new Date(f.closeDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : null, ownerName(f.owner)].filter(Boolean).join(" · ") || null,
       };
     case "note":
       return { type: typeText("Note"), title, context: f.parentTitle ? `on ${f.parentTitle}` : null, meta: when, second: snippet };
@@ -157,6 +162,9 @@ export const ResultRowView = forwardRef<HTMLDivElement, { row: Row; selected: bo
     const acctLabel = row.sourceName.includes(" · ") ? row.sourceName.split(" · ").slice(1).join(" · ") : null;
     const acct = acctLabel ? accounts.find(row.platform, acctLabel) : undefined;
     const calColor = row.facets.kind === "event" ? row.facets.calendarColor : null;
+    // one real thing kept in several places: its other tools, and the records on demand
+    const [expanded, setExpanded] = useState(false);
+    const folded = (row.members?.length ?? 0) > 1;
     return (
       <div
         ref={ref}
@@ -170,33 +178,44 @@ export const ResultRowView = forwardRef<HTMLDivElement, { row: Row; selected: bo
         onDoubleClick={onOpen}
         className={cn(
           "group relative flex shrink-0 cursor-default select-none flex-col justify-center gap-1.5 px-3 transition-colors duration-75",
-          two ? "h-14" : "h-9",
+          // a phone lets the meta drop under the title instead of squeezing it (design critic N3)
+          folded && expanded ? "py-2" : two ? "min-h-14 py-1.5 sm:h-14 sm:py-0" : "min-h-9 py-1.5 sm:h-9 sm:py-0",
           selected ? "bg-muted" : "hover:bg-card-hover",
         )}
       >
         {selected && <span aria-hidden className="absolute inset-y-1 left-0 w-[2px] rounded-full bg-accent" />}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 sm:flex-nowrap">
           <span className="relative flex shrink-0">
             <SourceLogo platform={row.platform} size={16} />
-            {calColor && <span aria-hidden className="absolute -left-1.5 top-0 h-4 w-[3px] rounded-full" style={{ background: calColor }} />}
+            {calColor && <span aria-hidden title="The calendar's own colour" className="absolute -left-1.5 top-0 h-4 w-[3px] rounded-full" style={{ background: calColor }} />}
           </span>
-          <span className="flex w-16 shrink-0 items-center text-11 text-muted-foreground">{p.type}</span>
-          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="hidden w-16 shrink-0 items-center text-11 text-muted-foreground sm:flex">{p.type}</span>
+          <span className="flex min-w-[60%] flex-1 items-baseline gap-2 sm:min-w-0">
             {/* a narrow list keeps the title readable first; the context gives way, never cut to a stub */}
-            <span className={cn("truncate text-13 text-foreground", p.context ? "min-w-[min(45%,max-content)]" : "min-w-0")}>{p.title}</span>
+            <span className={cn("min-w-[40%] truncate text-13 text-foreground sm:min-w-0", p.context && "sm:min-w-[min(45%,max-content)]")}>{p.title}</span>
             {p.context && <span className="hidden min-w-0 shrink truncate text-xs text-muted-foreground sm:inline">{p.context}</span>}
           </span>
           {/* one row per person or company: the other tools that hold a record for them */}
-          {row.alsoIn?.length ? (
+          {folded ? (
+            <ThingSources row={row} expanded={expanded} onToggle={() => setExpanded((x) => !x)} />
+          ) : row.alsoIn?.length ? (
             <span className="flex shrink-0 items-center gap-1" title={`Also in ${row.alsoIn.map(platformName).join(", ")}`} aria-label={`Also in ${row.alsoIn.map(platformName).join(", ")}`} data-testid="also-in">
               {row.alsoIn.map((pl) => <SourceLogo key={pl} platform={pl} size={12} />)}
             </span>
-          ) : row.groupCount > 1 && <span className="tnum shrink-0 rounded-sm bg-muted px-1 text-11 text-muted-foreground">+{row.groupCount - 1}</span>}
+          ) : row.grouped ? (
+            <span data-testid="grouped" className="tnum shrink-0 rounded-sm bg-muted px-1 text-11 text-muted-foreground">{row.grouped.by === "series" ? `Repeats, ${row.grouped.count} times` : `${row.grouped.count} threads that day`}</span>
+          ) : row.groupCount > 1 && (
+            // B-12: the same thing kept more than once in her own tools, shown once; said in words, never a bare "+1"
+            <span className="tnum shrink-0 rounded-sm bg-muted px-1 text-11 text-muted-foreground" data-testid="copies"
+              title={`You have ${row.groupCount} copies of this ${KIND_LABEL[row.kind]?.toLowerCase() ?? "item"}, for example in two of your accounts. Shown once.`}
+              aria-label={`${row.groupCount} copies, shown once`}>{row.groupCount} copies</span>
+          )}
           {/* two accounts on one platform: which one ("Gmail · dana@acme.dev" from the server) */}
           {acctLabel && <AccountChip short={acct?.short ?? acctLabel} mark={acct?.mark} label={acctLabel} className="hidden md:inline-flex" />}
           <span className="flex shrink-0 items-center gap-2 text-11 text-muted-foreground">{p.meta}</span>
         </div>
-        {two && <div className="min-w-0 truncate pl-[calc(16px+5.25rem)] text-xs text-muted-foreground">{p.second}</div>}
+        {two && <div className="min-w-0 truncate pl-[calc(16px+0.625rem)] text-xs text-muted-foreground sm:pl-[calc(16px+5.25rem)]">{p.second}</div>}
+        {folded && expanded && <MemberList row={row} dense className="pl-[calc(16px+0.25rem)]" />}
       </div>
     );
   },

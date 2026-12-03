@@ -7,11 +7,15 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchRealHome } from "./real-home-guard.mjs";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 export const GUARDED_FILES = ["connect.extra.json", "connect.manifest.json", ".env", ".env.local", "one.connect.ts"];
 
 process.env.SEARCH_SMOKE = "1";
+// The person's real ~/.search too: core refuses it under SEARCH_SMOKE, and this fails the run loudly
+// if anything there still appeared or changed (real-home-guard.mjs).
+watchRealHome(process.argv[1] ? `this run (${process.argv[1].split("/").slice(-2).join("/")})` : "this run");
 
 const before = new Map(GUARDED_FILES.map((f) => {
   const p = resolve(REPO_ROOT, f);

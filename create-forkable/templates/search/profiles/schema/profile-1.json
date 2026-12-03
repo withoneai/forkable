@@ -516,6 +516,9 @@
         },
         "fullPassEvery": {
           "$ref": "#/$defs/__schema12"
+        },
+        "reconcileWindow": {
+          "$ref": "#/$defs/__schema12"
         }
       },
       "additionalProperties": false
@@ -540,6 +543,29 @@
         },
         "updatedAt": {
           "$ref": "#/$defs/__schema13"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/__schema13"
+        },
+        "endAt": {
+          "$ref": "#/$defs/__schema13"
+        },
+        "dueAt": {
+          "$ref": "#/$defs/__schema13"
+        },
+        "timeZone": {
+          "$ref": "#/$defs/__schema13"
+        },
+        "dateKind": {
+          "type": "string",
+          "enum": [
+            "sent",
+            "received",
+            "starts",
+            "created",
+            "edited",
+            "happened"
+          ]
         },
         "url": {
           "$ref": "#/$defs/__schema3"
@@ -672,6 +698,95 @@
       },
       "additionalProperties": false
     },
+    "codes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "request": {},
+          "each": {
+            "$ref": "#/$defs/__schema7"
+          },
+          "id": {
+            "$ref": "#/$defs/__schema7"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema7"
+              },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema7"
+                }
+              }
+            ]
+          },
+          "fields": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema15"
+            }
+          },
+          "fallback": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "unknown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "each": {
+            "$ref": "#/$defs/__schema7"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "$ref": "#/$defs/__schema13"
+          },
+          "value": {
+            "$ref": "#/$defs/__schema13"
+          },
+          "from": {
+            "$ref": "#/$defs/__schema13"
+          },
+          "to": {
+            "$ref": "#/$defs/__schema13"
+          }
+        },
+        "required": [
+          "each",
+          "field",
+          "at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "identity": {
+      "description": "How records are recognized in other tools (one thing, many records)",
+      "$ref": "#/$defs/__schema16"
+    },
     "chunk": {
       "type": "object",
       "properties": {
@@ -688,6 +803,12 @@
           "$ref": "#/$defs/__schema7"
         },
         "unitBody": {
+          "$ref": "#/$defs/__schema13"
+        },
+        "unitAt": {
+          "$ref": "#/$defs/__schema13"
+        },
+        "unitFrom": {
           "$ref": "#/$defs/__schema13"
         },
         "maxTokens": {
@@ -1305,6 +1426,22 @@
         {
           "type": "object",
           "properties": {
+            "latest": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema13"
+              }
+            }
+          },
+          "required": [
+            "latest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "test": {
               "type": "string",
               "minLength": 1
@@ -1323,6 +1460,73 @@
         "person",
         "company"
       ]
+    },
+    "__schema15": {
+      "type": "string",
+      "minLength": 1
+    },
+    "__schema16": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema17"
+          }
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "additionalProperties": false
+    },
+    "__schema17": {
+      "type": "object",
+      "properties": {
+        "ns": {
+          "type": "string",
+          "enum": [
+            "ical",
+            "msgid",
+            "url",
+            "issue"
+          ],
+          "description": "ical: calendar invite id; msgid: email Message-ID; url: a link to the record; issue: an issue key"
+        },
+        "paths": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema7"
+          }
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "strong",
+            "weak"
+          ]
+        },
+        "withStart": {
+          "description": "Add the record's start (one invite id covers every instance of a series)",
+          "$ref": "#/$defs/__schema18"
+        },
+        "lower": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ns",
+        "paths"
+      ],
+      "additionalProperties": false
+    },
+    "__schema18": {
+      "type": "boolean"
     }
   }
 }

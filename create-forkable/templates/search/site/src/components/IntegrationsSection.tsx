@@ -18,6 +18,7 @@ const SOURCES: SourceSlug[] = [
   "slack",
   "teams",
   "granola",
+  "intercom",
 ];
 
 const STEPS = [
@@ -53,7 +54,7 @@ export function IntegrationsSection() {
             <h3 className="text-15 font-medium">Add any other tool in One</h3>
           </div>
           <p className="mt-2 max-w-xl text-13 text-muted-foreground">
-            The eleven above ship built in. For anything else in One's {platformCount.platforms} platforms,
+            The twelve above ship built in. For anything else in One's {platformCount.platforms} platforms,
             Settings turns it into a mapping profile without a line of code.
           </p>
           <ol className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

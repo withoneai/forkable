@@ -65,7 +65,7 @@ describe("final review: dates (item 2)", () => {
   ];
   for (const [q, insert] of rows) it(`"${q}"`, () => assert.deepEqual(findDates(q, now, "UTC").map((d) => d.insert), [insert]));
 
-  it("dates follow the zone: 23:30 UTC on Thursday is already Friday in Doha", () => {
+  it("dates follow the zone: 23:30 UTC on Thursday is already Friday in Asia/Qatar", () => {
     const late = new Date("2026-11-12T23:30:00Z");
     assert.deepEqual(findDates("3 days ago", late, "UTC").map((d) => d.insert), ["on:2026-11-09"]);
     assert.deepEqual(findDates("3 days ago", late, "Asia/Qatar").map((d) => d.insert), ["on:2026-11-10"]);
@@ -120,8 +120,8 @@ describe("final review: the comparison against main", () => {
     assert.deepEqual(filters("Ravi's email about the data import"), ['from:"Ravi Menon"', "type:mail"]);
   });
   it("pages are docs and edited points at the last change", () => {
-    assert.deepEqual(filters("notion pages edited this week"), ["in:notion", "updated:>=2026-11-09"]);
-    assert.equal(U("notion pages edited this week").understood[1]!.label, "Changed this week, since Nov 9");
+    assert.deepEqual(filters("notion pages edited this week"), ["in:notion", "updated:2026-11-09..2026-11-15"]);
+    assert.equal(U("notion pages edited this week").understood[1]!.label, "Changed this week, Nov 9 to Nov 15");
   });
   it("a Teams chat is In Teams", () => {
     assert.deepEqual(filters("Teams chat with Lena about the 12% ask"), ["in:teams", "with:lena@acme.eu"]);

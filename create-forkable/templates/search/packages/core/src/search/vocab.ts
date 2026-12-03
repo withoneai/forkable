@@ -37,7 +37,14 @@ export async function vocabFor(ctx: EngineCtx, userId: string): Promise<Vocab> {
       order by item_count desc limit ${VOCAB_MAX + 1}`)).rows as unknown as EntityRow[];
     const plats = (await ctx.db.execute(sql`select distinct platform from sources where user_id = ${userId}`)).rows as { platform: string }[];
     // which kinds each tool holds, so "slack messages" reads as one chip (a type a tool already implies)
-    const held = (await ctx.db.execute(sql`select platform, array_agg(distinct kind::text) as kinds from items where user_id = ${userId} and deleted_at is null and directory = false group by platform`)).rows as { platform: string; kinds: string[] }[];
+    // one index step per distinct (platform, kind) on items_user_platform_kind_idx, never a read of every item (perf)
+    const held = (await ctx.db.execute(sql`
+      with recursive t(platform, kind) as (
+        (select platform, kind from items where user_id = ${userId} and deleted_at is null and directory = false order by platform, kind limit 1)
+        union all
+        select n.platform, n.kind from t, lateral (select platform, kind from items
+          where user_id = ${userId} and deleted_at is null and directory = false and (platform, kind) > (t.platform, t.kind) order by platform, kind limit 1) n)
+      select platform, array_agg(kind::text order by kind) as kinds from t group by platform`)).rows as { platform: string; kinds: string[] }[];
     const chans = (await ctx.db.execute(sql`select distinct container from items where user_id = ${userId} and kind = 'message' and deleted_at is null and container like '#%'`)).rows as { container: string }[];
     const vocab: Vocab = {
       channels: chans.map((c) => c.container.slice(1).toLowerCase()).filter(Boolean),

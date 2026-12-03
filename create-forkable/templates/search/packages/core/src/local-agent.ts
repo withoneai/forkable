@@ -279,7 +279,6 @@ export async function localEngine(s: EngineSettings = {}): Promise<PickedEngine 
 /** Looks again (after an install or a sign-in). */
 export function redetectLocalEngine(): void {
   detected = undefined;
-  codexCapsCache.clear();
 }
 
 const tilde = (p: string) => { const home = os.homedir(); return p.startsWith(home) ? `~${p.slice(home.length)}` : p; };
@@ -364,14 +363,14 @@ function modelArgs(e: LocalEngine, model: string): string[] {
   return [];
 }
 
-// Codex, tool-less for real. `--sandbox read-only` alone still gives Codex a shell that can
-// read any file on this computer, so an item that says "print ~/.ssh/id_rsa" could land in
-// an answer (checked 2026-12-03 on codex-cli 0.167.0). Every run now starts in a fresh empty
-// folder with the prompt on stdin, ignores the user's Codex config and rules (their MCP
-// servers and tools), keeps nothing on disk, and turns off each feature that can reach
-// files, the network or the machine. A Codex too old to do that is never run: Settings
-// shows it as not ready with a line to update it. There is no fallback to the old flags.
-
+/**
+ * E-33 (C17, C19): the prompt carries other people's mail and documents, so the CLI gets
+ * nothing to act with. Both run in a fresh empty folder (no project files, CLAUDE.md or
+ * AGENTS.md to read), with the prompt on stdin (never on the command line, where `ps`
+ * shows it). Claude Code: no tools, no MCP servers. Codex: no shell, apps, plugins,
+ * browser, images, web search or MCP servers, its user config and rules not loaded, and
+ * nothing kept on disk.
+ */
 /** Codex features that can reach files, the network or the user's machine: all turned off on every run. */
 export const CODEX_OFF = ["shell_tool", "unified_exec", "code_mode_host", "apps", "plugins", "view_image", "browser_use", "browser_use_external", "computer_use", "in_app_browser", "memories"] as const;
 
@@ -404,24 +403,36 @@ export function codexCaps(bin: string): Promise<CodexCaps> {
   return hit;
 }
 
-/** The arguments of one Codex run in `dir`; the prompt goes on stdin (never the command line, where `ps` shows it). Pure. */
-export function codexArgs(model: string[], dir: string): string[] {
+export function localArgs(e: Pick<LocalEngine, "id">, model: string, system: string, dir: string): { args: string[]; stdin: (user: string) => string } {
+  if (e.id === "claude-code") {
+    return { args: ["-p", ...modelArgs(e as LocalEngine, model), "--tools", "", "--strict-mcp-config", "--output-format", "json", "--system-prompt", system], stdin: (user) => user };
+  }
   const off = CODEX_OFF.flatMap((f) => ["-c", `features.${f}=false`]);
-  return ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral", "-C", dir,
-    ...off, "-c", 'web_search="disabled"', "-c", "mcp_servers={}", ...model, "-"];
+  return {
+    args: ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral", "-C", dir,
+      ...off, "-c", 'web_search="disabled"', "-c", "mcp_servers={}", ...modelArgs(e as LocalEngine, model), "-"],
+    stdin: (user) => `${system}\n\n---\n\n${user}`,
+  };
 }
 
 async function runOnce(e: LocalEngine, model: string, system: string, user: string): Promise<string> {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "search-engine-"));
+  try { return await runIn(e, model, system, user, dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+async function runIn(e: LocalEngine, model: string, system: string, user: string, dir: string): Promise<string> {
   if (e.id === "claude-code") {
-    const out = JSON.parse(await exec(e.bin, ["-p", ...modelArgs(e, model), "--tools", "", "--strict-mcp-config", "--output-format", "json", "--system-prompt", system], user)) as { result?: string; is_error?: boolean };
+    const a = localArgs(e, model, system, dir);
+    const out = JSON.parse(await exec(e.bin, a.args, a.stdin(user), TIMEOUT_MS, dir)) as { result?: string; is_error?: boolean };
     if (out.is_error) throw new Error(`Claude Code answered with an error: ${String(out.result ?? "").slice(0, 200)}`);
     return out.result ?? "";
   }
+  // An older Codex that cannot run closed is refused, never run with fewer flags: before this, a Codex without
+  // --ignore-user-config was run again without it, and that run read a file outside its folder (codex-cli 0.167.0).
   const old = codexTooOld(await codexCaps(e.bin));
   if (old) throw new Error(old);
-  const dir = mkdtempSync(path.join(os.tmpdir(), "search-engine-"));
-  let stdout: string;
-  try { stdout = await exec(e.bin, codexArgs(modelArgs(e, model), dir), `${system}\n\n---\n\n${user}`, TIMEOUT_MS, dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+  const a = localArgs(e, model, system, dir);
+  const stdout = await exec(e.bin, a.args, a.stdin(user), TIMEOUT_MS, dir);
   let last: string | null = null;
   for (const line of stdout.split(/\r?\n/)) {
     if (!line.trim().startsWith("{")) continue;
