@@ -807,6 +807,8 @@ The design, the states and every rule are in `docs/HANDOFF.md`; this is what the
 
 ## Writer (packages/core/src/writer)
 
+Local engines are tool-less for real (`docs/ENGINES.md`). Codex runs `codexArgs(model, prompt, codexCaps(bin))`: read-only sandbox, `--ignore-user-config`, `--ephemeral`, and `--disable` for each of `CODEX_OFF` this Codex knows (`codex features list`, `codex exec --help`). `codexTooOld(caps)` (no `--disable`, no `--ignore-user-config`, or no `shell_tool` feature) makes `codexArgs` throw and the engine list show `status: "blocked"` with the line to update; there is no fallback to the old flags. The Gemini CLI is `blocked` (`GEMINI_OFF`) and `runGemini` refuses. `EngineOption.status` gained `blocked`.
+
 ```ts
 interface Writer { engine: WriterEngine; provider: string; model: string;
   complete(input: { system: string; user: string; json?: boolean; maxTokens?: number }): Promise<{ text: string; model: string; costUsd: number | null }> }
@@ -817,9 +819,9 @@ draft(mail, thread, me, person, goal) -> { body, validator }  // sonnet-class; v
 brief(...)-> BriefResponse, ask(...) -> AskResponse, judgeFallback(...) -> JevAnswers
 ```
 Local engine commands (never a bypass-permissions flag, never tools):
-- `claude -p --model <sonnet|haiku> --tools "" --output-format json --system-prompt <s> <user>` -> parse `.result`
-- `codex exec --json --sandbox read-only <prompt>` -> last `item.completed` agent message
-- `gemini -p <prompt> --output-format json` -> `.response`
+- `claude -p --model <sonnet|haiku> --tools "" --strict-mcp-config --output-format json --system-prompt <s> <user>` -> parse `.result`
+- `codex exec --json --sandbox read-only --skip-git-repo-check --ignore-user-config --ephemeral --disable <each CODEX_OFF feature it has> <prompt>` -> last `item.completed` agent message (an old Codex is refused)
+- the Gemini CLI is not run as a writer (`GEMINI_OFF`)
 Sign-in probe: a one-token call with a 20s timeout; cache the result for the process.
 Every writer call writes a ledger row (platform claude-code|codex|gemini-cli|anthropic|…, mode local|key|connect, level read, engine, model, cost).
 

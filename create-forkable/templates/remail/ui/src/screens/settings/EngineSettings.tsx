@@ -33,6 +33,7 @@ function statusLine(o: EngineOption): { text: string; badge?: { label: string; t
     case "signed_out": return { text: "Sign in to it, then come back.", badge: { label: "Not signed in", tone: "warning" } };
     case "missing": return { text: "Not on this computer yet.", badge: { label: "Not installed", tone: "neutral" } };
     case "unavailable": return { text: detail || "Connect it in One to use it here.", badge: { label: "Not connected", tone: "neutral" } };
+    case "blocked": return { text: detail, badge: { label: "Off", tone: "neutral" } };
   }
 }
 const whereOf = (o: EngineOption) => [o.binPath, o.version ? `version ${o.version}` : null].filter(Boolean).join(", ") || undefined;

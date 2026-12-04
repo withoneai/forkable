@@ -40,7 +40,7 @@ export const LOCAL_MODELS: Record<DetectedCli["id"], { draft: string; fast: stri
 interface RunResult { text: string; costUsd: number | null; model: string }
 
 async function runClaude(bin: string, model: string, system: string, user: string): Promise<RunResult> {
-  const args = ["-p", "--tools", "", "--output-format", "json", "--system-prompt", system];
+  const args = ["-p", "--tools", "", "--strict-mcp-config", "--output-format", "json", "--system-prompt", system];
   if (model !== "default") args.splice(1, 0, "--model", model);
   const { stdout } = await exec(bin, args, user);
   const out = JSON.parse(stdout) as { result?: string; is_error?: boolean; total_cost_usd?: number; model?: string; modelUsage?: Record<string, unknown> };
@@ -53,7 +53,7 @@ interface ResultLine { result?: string; is_error?: boolean; total_cost_usd?: num
 
 /** Same contract as runClaude, but reads the NDJSON stream line by line and hands text deltas to `onDelta` as they arrive. Still tool-less, still no bypass flag. */
 async function runClaudeStream(bin: string, model: string, system: string, user: string, onDelta: (text: string) => void): Promise<RunResult> {
-  const args = ["-p", "--tools", "", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt", system];
+  const args = ["-p", "--tools", "", "--strict-mcp-config", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt", system];
   if (model !== "default") args.splice(1, 0, "--model", model);
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { timeout: TIMEOUT_MS, cwd: os.tmpdir(), env: cleanEnv(), killSignal: "SIGKILL" });
@@ -97,11 +97,62 @@ async function runClaudeStream(bin: string, model: string, system: string, user:
   });
 }
 
-async function runCodex(bin: string, model: string, system: string, user: string): Promise<RunResult> {
-  const prompt = `${system}\n\n---\n\n${user}`;
-  const args = ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"];
+// ---- Codex, tool-less for real --------------------------------------------------------
+// `--sandbox read-only` alone does NOT make Codex tool-less: it keeps a shell that can read any file on this computer
+// (checked 2026-12-03 on codex-cli 0.167.0: an email could make a draft print a file by its absolute path). With the
+// shell off it reached for a tool from the user's own config instead. So every Codex run turns off each tool that can
+// reach files, ignores the user's config (its MCP servers, tools and profiles) and keeps no session. A Codex too old to
+// do that is never run as a writer: it shows as unavailable with a line to update it. Never the open flags.
+
+/** Codex features that can reach files or the network, turned off when this Codex has them (an unknown name is an error). */
+export const CODEX_OFF = ["shell_tool", "unified_exec", "code_mode_host", "apps", "plugins", "browser_use", "browser_use_external", "computer_use", "in_app_browser", "memories"] as const;
+
+export interface CodexCaps { features: Set<string>; flags: Set<string> }
+
+/**
+ * Why this Codex cannot run closed, in plain words, or null when it can. It needs `--disable` and `--ignore-user-config`
+ * and must know the shell feature by name, or there is no way to be sure the shell is off. Pure.
+ */
+export function codexTooOld(caps: CodexCaps): string | null {
+  if (!caps.flags.has("--disable") || !caps.flags.has("--ignore-user-config") || !caps.features.has("shell_tool")) {
+    return "This Codex is too old for Remail to turn its shell off. Update Codex to use it.";
+  }
+  return null;
+}
+
+/** The arguments of one Codex run, given what this Codex supports. Throws when it cannot run closed. Pure. */
+export function codexArgs(model: string, prompt: string, caps: CodexCaps): string[] {
+  const old = codexTooOld(caps);
+  if (old) throw new Error(old);
+  const off = CODEX_OFF.filter((f) => caps.features.has(f)).flatMap((f) => ["--disable", f]);
+  const args = ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", ...(caps.flags.has("--ephemeral") ? ["--ephemeral"] : []), ...off];
   if (model !== "default") args.push("-m", model);
   args.push(prompt);
+  return args;
+}
+
+const codexCapsCache = new Map<string, Promise<CodexCaps>>();
+/** What this Codex supports: its feature names (`codex features list`) and exec flags (`codex exec --help`). Cached per program. */
+export function codexCaps(bin: string): Promise<CodexCaps> {
+  let hit = codexCapsCache.get(bin);
+  if (!hit) {
+    const run = (args: string[]) => new Promise<string>((resolve) => {
+      execFile(bin, args, { timeout: 15_000, maxBuffer: 2e6, cwd: os.tmpdir(), env: cleanEnv() }, (_err, stdout) => resolve(String(stdout ?? "")));
+    });
+    hit = (async () => {
+      const features = new Set((await run(["features", "list"])).split(/\r?\n/).map((l) => l.trim().split(/\s+/)[0] ?? "").filter(Boolean));
+      const help = await run(["exec", "--help"]);
+      const flags = new Set(["--disable", "--ignore-user-config", "--ephemeral"].filter((f) => help.includes(f)));
+      return { features, flags };
+    })();
+    codexCapsCache.set(bin, hit);
+  }
+  return hit;
+}
+
+async function runCodex(bin: string, model: string, system: string, user: string): Promise<RunResult> {
+  const prompt = `${system}\n\n---\n\n${user}`;
+  const args = codexArgs(model, prompt, await codexCaps(bin));
   const { stdout } = await exec(bin, args);
   let last: string | null = null;
   for (const line of stdout.split(/\r?\n/)) {
@@ -118,14 +169,16 @@ async function runCodex(bin: string, model: string, system: string, user: string
   return { text: last, costUsd: null, model };
 }
 
-async function runGemini(bin: string, model: string, system: string, user: string): Promise<RunResult> {
-  const prompt = `${system}\n\n---\n\n${user}`;
-  const args = ["-p", prompt, "--output-format", "json"];
-  if (model !== "default") args.push("--model", model);
-  const { stdout } = await exec(bin, args);
-  const out = JSON.parse(stdout) as { response?: string };
-  if (typeof out.response !== "string") throw new Error("Gemini CLI produced no response");
-  return { text: out.response, costUsd: null, model };
+/**
+ * The Gemini CLI is not run as a writer. Version 0.59 has no flag that turns its file tools off, and in a prompt run its
+ * read tools may not ask first, so an email could make it read a file. It could not be tested on this computer (not
+ * signed in), so it stays off until a run shows it can be closed. See docs.
+ */
+export const GEMINI_OFF = "Remail cannot keep the Gemini CLI from reading files on this computer yet, so it does not use it.";
+
+async function runGemini(_bin: string, _model: string, _system: string, _user: string): Promise<RunResult> {
+  // Kept as a refusal, so nothing can reach the old `gemini -p <prompt> --output-format json` call by mistake.
+  throw new Error(GEMINI_OFF);
 }
 
 export function localWriter(cli: { id: DetectedCli["id"]; bin: string }, model?: string): Writer {

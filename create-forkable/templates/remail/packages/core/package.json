@@ -11,7 +11,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "generate": "drizzle-kit generate",
-    "test": "tsx scripts/test-policy.ts && tsx scripts/test-pass2.ts && tsx scripts/test-pass3.ts && tsx scripts/test-pass4.ts && tsx scripts/test-order.ts && tsx scripts/test-next.ts && tsx scripts/test-handoff.ts && tsx scripts/test-onboarding.ts && tsx scripts/test-images.ts"
+    "test": "tsx scripts/test-policy.ts && tsx scripts/test-pass2.ts && tsx scripts/test-pass3.ts && tsx scripts/test-pass4.ts && tsx scripts/test-order.ts && tsx scripts/test-next.ts && tsx scripts/test-handoff.ts && tsx scripts/test-onboarding.ts && tsx scripts/test-images.ts && tsx scripts/test-engines.ts"
   },
   "dependencies": {
     "@withone/connect": "^0.19.0",

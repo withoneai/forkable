@@ -150,7 +150,7 @@ export function cleanEnv(): NodeJS.ProcessEnv {
 export async function probeSignIn(id: DetectedCli["id"], bin: string): Promise<boolean | null> {
   try {
     if (id === "claude-code") {
-      await execFileP(bin, ["-p", "--model", "haiku", "--tools", "", "--output-format", "json", "Reply with the word ready"], {
+      await execFileP(bin, ["-p", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--output-format", "json", "Reply with the word ready"], {
         timeout: 30_000,
         maxBuffer: 4e6,
         cwd: os.tmpdir(),

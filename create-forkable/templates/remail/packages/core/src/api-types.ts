@@ -943,7 +943,8 @@ export interface EngineOption {
    * file path or a version number; those are `binPath` and `version`.
    */
   detail: string;
-  status: "ready" | "signed_out" | "missing" | "available" | "unavailable";
+  /** `blocked`: installed, but Remail will not run it because it cannot keep it from reading files (an old Codex, the Gemini CLI); `detail` says why. */
+  status: "ready" | "signed_out" | "missing" | "available" | "unavailable" | "blocked";
   cost: string;
   /** What to run in a terminal to install the engine ("missing") or to sign in to it ("signed_out"). */
   install?: string;

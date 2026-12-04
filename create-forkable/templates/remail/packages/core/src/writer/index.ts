@@ -6,7 +6,7 @@ import { fixtures } from "../fixtures.js";
 import { one } from "../one.js";
 import { BALLS, KINDS, THREAD_PHASES, type Ball, type JevAnswers, type Kind, type ThreadPhase, type WriterEngine } from "../types.js";
 import { fixtureWriter, isCanned } from "./engines/fixture.js";
-import { localWriter, LOCAL_MODELS } from "./engines/local.js";
+import { codexCaps, codexTooOld, GEMINI_OFF, localWriter, LOCAL_MODELS } from "./engines/local.js";
 import { ONE_MODELS, oneWriter } from "./engines/one.js";
 import { localModels, oneModels } from "./models.js";
 import { askPrompt, briefPrompt, draftPrompt, draftTwoPrompt, jevFallbackPrompt, parseJsonObject, prepPrompt, summaryPrompt } from "./prompts.js";
@@ -37,16 +37,25 @@ type OneProvider = keyof typeof ONE_META;
  * for a tooltip or a debug line. `models` lists what it can be asked for (`models` can read the program, so it
  * is injectable for tests). Pure apart from that.
  */
-export function localEngineOption(id: DetectedCli["id"], cli: DetectedCli | undefined, models: (id: DetectedCli["id"], bin: string) => EngineOption["models"] = localModels): EngineOption {
+export function localEngineOption(id: DetectedCli["id"], cli: DetectedCli | undefined, models: (id: DetectedCli["id"], bin: string) => EngineOption["models"] = localModels, blocked: string | null = null): EngineOption {
   const meta = LOCAL_META[id];
   const base = { id, group: "local" as const, name: meta.name, cost: "Your subscription" };
   if (!cli?.bin) return { ...base, detail: "Not installed on this machine", status: "missing", install: meta.install };
   const where = { binPath: prettyPath(cli.bin), ...(cli.version ? { version: cli.version } : {}) };
+  // Installed but never run as a writer: it cannot be kept from reading files (docs/ENGINES.md).
+  if (blocked) return { ...base, detail: blocked, status: "blocked", ...(id === "codex" ? { install: "npm install -g @openai/codex@latest" } : {}), ...where };
   if (cli.signedIn === false) return { ...base, detail: "Installed, not signed in", status: "signed_out", install: meta.signIn, ...where };
   // `signedIn: null` means Remail could not tell (it has no way to ask this program), so it does not claim it.
   return { ...base, detail: cli.signedIn === true ? "Installed and signed in" : "Installed", status: "ready", model: LOCAL_MODELS[id].draft, models: models(id, cli.bin), ...where };
 }
 const ONE_PROVIDERS = Object.keys(ONE_META) as OneProvider[];
+
+/** Why an installed local engine is never run as a writer, or null: an old Codex that cannot turn its shell off, or the Gemini CLI. */
+export async function localBlocked(id: DetectedCli["id"], bin: string): Promise<string | null> {
+  if (id === "gemini-cli") return GEMINI_OFF;
+  if (id === "codex") return codexTooOld(await codexCaps(bin));
+  return null;
+}
 
 export const connectConfigured = (env: RemailEnv) => Boolean(env.ONE_CLIENT_ID && env.ONE_CLIENT_SECRET && env.ONE_CONNECT_KEY);
 const oneAvailable = (granted: string[] | undefined, p: OneProvider) => Boolean(granted?.includes(p));
@@ -89,7 +98,8 @@ export const writer: WriterLayer = {
     if (env.LOCAL) {
       const clis = await agents.detect();
       for (const id of Object.keys(LOCAL_META) as DetectedCli["id"][]) {
-        options.push(localEngineOption(id, clis.find((c) => c.id === id)));
+        const cli = clis.find((c) => c.id === id);
+        options.push(localEngineOption(id, cli, localModels, cli?.bin ? await localBlocked(id, cli.bin) : null));
       }
     }
     const claudeBin = env.LOCAL ? ((await agents.detect()).find((c) => c.id === "claude-code")?.bin ?? null) : null;

@@ -11,7 +11,7 @@
 // and writes text, so an item that says "run this command" has nothing to run.
 
 import { execFile, spawnSync } from "node:child_process";
-import { accessSync, constants, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CallCtx } from "./ctx.js";
@@ -145,11 +145,11 @@ function cleanEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-function exec(bin: string, args: string[], stdin?: string, timeout = TIMEOUT_MS): Promise<string> {
+function exec(bin: string, args: string[], stdin?: string, timeout = TIMEOUT_MS, cwd = os.tmpdir()): Promise<string> {
   return new Promise((resolve, reject) => {
     // Windows (unverified): an npm .cmd shim only runs through the shell.
     const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
-    const child = execFile(bin, args, { timeout, maxBuffer: 8e6, cwd: os.tmpdir(), env: cleanEnv(), killSignal: "SIGKILL", shell }, (err, stdout, stderr) => {
+    const child = execFile(bin, args, { timeout, maxBuffer: 8e6, cwd, env: cleanEnv(), killSignal: "SIGKILL", shell }, (err, stdout, stderr) => {
       if (err) {
         const detail = String(stderr ?? "").trim().split(/\r?\n/).pop() ?? "";
         reject(new Error(`${err.message.split("\n")[0]}${detail ? `: ${detail}` : ""}`.slice(0, 400)));
@@ -201,7 +201,7 @@ export interface EngineStatus {
   clis: CliStatus[];
 }
 
-interface Detected { id: LocalCliId; name: string; bin: string | null; signedIn: boolean | null }
+interface Detected { id: LocalCliId; name: string; bin: string | null; signedIn: boolean | null; blocked: string | null }
 
 let detected: Promise<Detected[]> | undefined;
 
@@ -221,7 +221,9 @@ async function signedInOf(id: LocalCliId, bin: string): Promise<boolean | null> 
 async function detectAll(): Promise<Detected[]> {
   return Promise.all(CLIS.map(async (c) => {
     const bin = discover(c.bin);
-    return { id: c.id, name: c.name, bin, signedIn: bin ? await signedInOf(c.id, bin) : null };
+    // A Codex that cannot run closed is never run (codexTooOld).
+    const blocked = bin && c.id === "codex" ? codexTooOld(await codexCaps(bin)) : null;
+    return { id: c.id, name: c.name, bin, signedIn: bin ? await signedInOf(c.id, bin) : null, blocked };
   }));
 }
 
@@ -254,7 +256,7 @@ export function resolveEngine(o: { choice: EngineChoice | undefined; override: E
   return o.ready.includes(effective) ? { effective, run: effective, reason: null } : { effective, run: null, reason: "unavailable" };
 }
 
-const isReady = (d: Detected) => !!d.bin && d.signedIn !== false;
+const isReady = (d: Detected) => !!d.bin && d.signedIn !== false && !d.blocked;
 
 /** The local engine plus the models to ask it for, from the user's settings. */
 export interface PickedEngine extends LocalEngine { chatModel: string; proposalModel: string }
@@ -277,6 +279,7 @@ export async function localEngine(s: EngineSettings = {}): Promise<PickedEngine 
 /** Looks again (after an install or a sign-in). */
 export function redetectLocalEngine(): void {
   detected = undefined;
+  codexCapsCache.clear();
 }
 
 const tilde = (p: string) => { const home = os.homedir(); return p.startsWith(home) ? `~${p.slice(home.length)}` : p; };
@@ -297,7 +300,7 @@ export async function engineStatus(s: EngineSettings = {}): Promise<EngineStatus
     reason: r.reason,
     clis: clis.map((c) => ({
       id: c.id, name: c.name, installed: !!c.bin, path: c.bin ? tilde(c.bin) : null, signedIn: c.signedIn, ready: isReady(c),
-      reason: !c.bin ? "Not installed" : c.signedIn === false ? `Not signed in (run ${c.id === "codex" ? "codex login" : "claude"})` : null,
+      reason: !c.bin ? "Not installed" : c.blocked ? c.blocked : c.signedIn === false ? `Not signed in (run ${c.id === "codex" ? "codex login" : "claude"})` : null,
       models: c.id === "claude-code" ? [{ value: "default", label: "Claude Code default" }, ...claudeModels(c.bin)] : [{ value: "default", label: "Codex default" }],
     })),
   };
@@ -361,13 +364,64 @@ function modelArgs(e: LocalEngine, model: string): string[] {
   return [];
 }
 
+// Codex, tool-less for real. `--sandbox read-only` alone still gives Codex a shell that can
+// read any file on this computer, so an item that says "print ~/.ssh/id_rsa" could land in
+// an answer (checked 2026-12-03 on codex-cli 0.167.0). Every run now starts in a fresh empty
+// folder with the prompt on stdin, ignores the user's Codex config and rules (their MCP
+// servers and tools), keeps nothing on disk, and turns off each feature that can reach
+// files, the network or the machine. A Codex too old to do that is never run: Settings
+// shows it as not ready with a line to update it. There is no fallback to the old flags.
+
+/** Codex features that can reach files, the network or the user's machine: all turned off on every run. */
+export const CODEX_OFF = ["shell_tool", "unified_exec", "code_mode_host", "apps", "plugins", "view_image", "browser_use", "browser_use_external", "computer_use", "in_app_browser", "memories"] as const;
+
+export interface CodexCaps { features: Set<string>; flags: Set<string> }
+
+/**
+ * Why this Codex cannot run closed, in plain words, or null. It needs --ignore-user-config, --ignore-rules and
+ * --ephemeral, and must know the shell feature by name (an override for a name it does not know is silently ignored,
+ * which would leave the shell on). Pure.
+ */
+export function codexTooOld(caps: CodexCaps): string | null {
+  const flags = ["--ignore-user-config", "--ignore-rules", "--ephemeral"];
+  if (!flags.every((f) => caps.flags.has(f)) || !caps.features.has("shell_tool")) return "This Codex is too old to run without its shell. Update Codex to use it.";
+  return null;
+}
+
+const codexCapsCache = new Map<string, Promise<CodexCaps>>();
+/** What this Codex supports: its feature names (`codex features list`) and exec flags (`codex exec --help`). Cached per program. */
+export function codexCaps(bin: string): Promise<CodexCaps> {
+  let hit = codexCapsCache.get(bin);
+  if (!hit) {
+    hit = (async () => {
+      const features = new Set((await exec(bin, ["features", "list"], undefined, 15_000).catch(() => "")).split(/\r?\n/).map((l) => l.trim().split(/\s+/)[0] ?? "").filter(Boolean));
+      const help = await exec(bin, ["exec", "--help"], undefined, 15_000).catch(() => "");
+      const flags = new Set(["--ignore-user-config", "--ignore-rules", "--ephemeral"].filter((f) => help.includes(f)));
+      return { features, flags };
+    })();
+    codexCapsCache.set(bin, hit);
+  }
+  return hit;
+}
+
+/** The arguments of one Codex run in `dir`; the prompt goes on stdin (never the command line, where `ps` shows it). Pure. */
+export function codexArgs(model: string[], dir: string): string[] {
+  const off = CODEX_OFF.flatMap((f) => ["-c", `features.${f}=false`]);
+  return ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral", "-C", dir,
+    ...off, "-c", 'web_search="disabled"', "-c", "mcp_servers={}", ...model, "-"];
+}
+
 async function runOnce(e: LocalEngine, model: string, system: string, user: string): Promise<string> {
   if (e.id === "claude-code") {
-    const out = JSON.parse(await exec(e.bin, ["-p", ...modelArgs(e, model), "--tools", "", "--output-format", "json", "--system-prompt", system], user)) as { result?: string; is_error?: boolean };
+    const out = JSON.parse(await exec(e.bin, ["-p", ...modelArgs(e, model), "--tools", "", "--strict-mcp-config", "--output-format", "json", "--system-prompt", system], user)) as { result?: string; is_error?: boolean };
     if (out.is_error) throw new Error(`Claude Code answered with an error: ${String(out.result ?? "").slice(0, 200)}`);
     return out.result ?? "";
   }
-  const stdout = await exec(e.bin, ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", ...modelArgs(e, model), `${system}\n\n---\n\n${user}`]);
+  const old = codexTooOld(await codexCaps(e.bin));
+  if (old) throw new Error(old);
+  const dir = mkdtempSync(path.join(os.tmpdir(), "search-engine-"));
+  let stdout: string;
+  try { stdout = await exec(e.bin, codexArgs(modelArgs(e, model), dir), `${system}\n\n---\n\n${user}`, TIMEOUT_MS, dir); } finally { rmSync(dir, { recursive: true, force: true }); }
   let last: string | null = null;
   for (const line of stdout.split(/\r?\n/)) {
     if (!line.trim().startsWith("{")) continue;
