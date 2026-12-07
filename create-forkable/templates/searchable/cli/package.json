@@ -1,0 +1,33 @@
+{
+  "name": "@withone/searchable",
+  "version": "0.3.0",
+  "description": "Searchable, one search box for everything you connect.",
+  "license": "MIT",
+  "author": "One Systems, Inc.",
+  "type": "module",
+  "bin": {
+    "searchable": "./bin/searchable.mjs",
+    "search": "./bin/search.mjs"
+  },
+  "scripts": {
+    "demo": "tsx src/index.ts demo",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/index.ts start",
+    "smoke": "tsx scripts/smoke-cli.ts",
+    "stress:refresh": "tsx scripts/stress-refresh.ts"
+  },
+  "dependencies": {
+    "@searchable/core": "workspace:*",
+    "@searchable/pgvector": "workspace:*",
+    "embedded-postgres": "18.4.0-beta.17",
+    "pg": "^8.16.0",
+    "tsx": "^4.20.0",
+    "@searchable/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/node": "^22.15.0",
+    "@types/pg": "^8.15.0",
+    "typescript": "^5.9.3"
+  }
+}

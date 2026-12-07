@@ -1,0 +1,3 @@
+#!/bin/sh
+# AI apps connected before the rename to Searchable start this path; it runs the new launcher.
+exec "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/searchable-mcp" "$@"

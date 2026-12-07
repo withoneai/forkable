@@ -1,0 +1,147 @@
+// Scheduler smoke: every run waits for one of SYNC_CONCURRENCY slots (kicks
+// included, not just the tick), and a restart closes runs a previous process left
+// "running" and queues their sources again. On the Acme sample, tmp home, own ports.
+//
+//   pnpm --filter @searchable/server smoke:scheduler
+
+// Must stay the first import: fails the run if it touches the repo's Connect ask or .env.
+import "@searchable/core/test-guard";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import pg from "pg";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq, sql } from "drizzle-orm";
+import { bootDatabase, dbSchema, runSource } from "@searchable/core";
+import { installCrashGuard, startServer } from "../src/node.js";
+
+const { runs, sources } = dbSchema;
+const PORT = Number(process.env.SMOKE_PORT ?? 52378);
+const PG_PORT = Number(process.env.SMOKE_PG_PORT ?? 55458);
+const home = mkdtempSync(join(tmpdir(), "search-smoke-sched-"));
+let failures = 0, passed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++; else failures++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${JSON.stringify(detail).slice(0, 300)})` : ""}`);
+};
+const env = { HOME: home, PORT, PG_PORT, SECRETS: "file" as const, ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, SYNC_CONCURRENCY: 2 };
+
+let server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
+try {
+  const res = await fetch(`${server.url}/api/v1/sources/sample`, { method: "POST", headers: { host: `localhost:${PORT}` } });
+  check("the Acme sample signs in and indexes", res.status === 200);
+  const ids = (await server.deps.db.select({ id: sources.id }).from(sources)).map((r) => r.id);
+
+  // 1. kicks share the slots: count runs in progress while every source is kicked at once
+  let peak = 0;
+  const watch = setInterval(() => {
+    void server.deps.db.select({ n: sql<number>`count(*)::int` }).from(runs).where(eq(runs.outcome, "running"))
+      .then(([r]) => { peak = Math.max(peak, r?.n ?? 0); }).catch(() => {});
+  }, 5);
+  await Promise.all(ids.map((id) => server.deps.scheduler.kick(id, { trigger: "manual" })));
+  clearInterval(watch);
+  check(`${ids.length} kicks never ran more than 2 at once (peak ${peak})`, peak > 0 && peak <= 2, peak);
+  const left = await server.deps.db.select({ n: sql<number>`count(*)::int` }).from(runs).where(eq(runs.outcome, "running"));
+  check("every kicked run finished", left[0]?.n === 0, left);
+
+  // 2. live progress: a multi-page run writes its counters to its runs row before it ends
+  const seen: { live: { fetched: number; rowFetched: number; itemCount?: number } | null } = { live: null };
+  for (const id of ids) {
+    await runSource(server.deps.ctx, id, {
+      trigger: "manual", full: true,
+      onProgress: (p) => {
+        if (seen.live) return;
+        void server.deps.db.select({ fetched: runs.fetched, outcome: runs.outcome }).from(runs).where(eq(runs.id, p.runId))
+          .then(([r]) => { if (!seen.live && r?.outcome === "running") seen.live = { fetched: p.fetched, rowFetched: r.fetched, itemCount: p.itemCount }; });
+      },
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    if (seen.live) break;
+  }
+  const live = seen.live as { fetched: number; rowFetched: number } | null;
+  check("a run in progress shows its counters in its runs row", !!live && live.fetched > 0 && live.rowFetched > 0, live);
+
+  // 3. a run a crashed process left behind
+  const victim = ids[0]!;
+  const old = new Date(Date.now() - 60_000);
+  await server.deps.db.insert(runs).values({ id: "run_stale_smoke", sourceId: victim, trigger: "schedule", startedAt: old, outcome: "running" });
+  await server.deps.db.update(sources).set({ status: "syncing", lastAttemptAt: old }).where(eq(sources.id, victim));
+  await server.stop();
+
+  server = await startServer({ env, serveUi: false, startScheduler: true, log: () => {} });
+  let stale: { outcome: string; finishedAt: Date | null } | undefined;
+  for (let i = 0; i < 50; i++) {
+    [stale] = await server.deps.db.select({ outcome: runs.outcome, finishedAt: runs.finishedAt }).from(runs).where(eq(runs.id, "run_stale_smoke"));
+    if (stale?.outcome !== "running") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  check("a restart closes the left-over run as cancelled", stale?.outcome === "cancelled" && !!stale.finishedAt, stale);
+  // recoverInterrupted closes the run first and requeues the source a moment later: wait for both
+  let src: { status: string; nextRunAt: Date | null } | undefined;
+  for (let i = 0; i < 50; i++) {
+    [src] = await server.deps.db.select({ status: sources.status, nextRunAt: sources.nextRunAt }).from(sources).where(eq(sources.id, victim));
+    if (src?.status !== "syncing") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  check("and puts its source back in the queue", src?.status !== "syncing" && !!src?.nextRunAt && src.nextRunAt.getTime() <= Date.now() + 1000, src);
+
+  // 4. E-45: a second server on the same data leaves the runs a live process owns alone,
+  //    and E-46: its clean stop leaves the shared Postgres running for the first
+  const busy = ids[1]!;
+  await server.deps.db.insert(runs).values({ id: "run_live_smoke", sourceId: busy, trigger: "schedule", startedAt: old, outcome: "running" });
+  await server.deps.db.update(sources).set({ status: "syncing", lastAttemptAt: old }).where(eq(sources.id, busy));
+  const owner = new pg.Client({ connectionString: `postgres://search:search@127.0.0.1:${server.deps.dbInfo.port}/search` });
+  await owner.connect();
+  await owner.query("select pg_advisory_lock(hashtext($1))", [busy]);
+  const second = await startServer({ env: { ...env, PORT: PORT + 1 }, serveUi: false, startScheduler: true, log: () => {} });
+  await new Promise((r) => setTimeout(r, 1500));
+  const [liveRun] = await server.deps.db.select({ outcome: runs.outcome }).from(runs).where(eq(runs.id, "run_live_smoke"));
+  const [liveSrc] = await server.deps.db.select({ status: sources.status }).from(sources).where(eq(sources.id, busy));
+  check("a second server leaves a run another live process holds alone (E-45)", liveRun?.outcome === "running" && liveSrc?.status === "syncing", { liveRun, liveSrc });
+  await second.stop();
+  const alive = await server.deps.db.execute(sql`select 1 as one`).then(() => true, () => false);
+  check("the second server's clean stop leaves Postgres running for the first (E-46)", alive);
+  await owner.query("select pg_advisory_unlock_all()");
+  await owner.end();
+  await server.deps.db.update(runs).set({ outcome: "cancelled", finishedAt: new Date() }).where(eq(runs.id, "run_live_smoke"));
+  await server.deps.db.update(sources).set({ status: "healthy" }).where(eq(sources.id, busy));
+  await server.stop();
+
+  // 5. E-46: a Postgres a crashed server left running is adopted and stopped on a clean exit
+  const orphan = await bootDatabase({ home, pgPort: PG_PORT, log: () => {} });
+  await orphan.db.$client.end();
+  // the crashed process: its connections die with it, its Postgres keeps running and nobody stops it
+  const killer = new pg.Client({ connectionString: `postgres://search:search@127.0.0.1:${orphan.port}/postgres` });
+  await killer.connect();
+  await killer.query("select pg_terminate_backend(pid) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend'");
+  await killer.end();
+  const pidFile = join(home, "db", "postmaster.pid");
+  const orphanPid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8").split("\n")[0]) : 0;
+  server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
+  check("a restart reuses the Postgres left running", server.deps.dbInfo.port === orphan.port && orphanPid > 0, { port: server.deps.dbInfo.port, orphanPid });
+  await server.stop();
+  let gone = false;
+  for (let i = 0; i < 50 && !gone; i++) { try { process.kill(orphanPid, 0); await new Promise((r) => setTimeout(r, 100)); } catch { gone = true; } }
+  check("and its clean stop stops that Postgres too (E-46)", gone && !existsSync(pidFile));
+  server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
+
+  // 6. E-50: a stray rejection is logged and Searchable keeps going; an uncaught error stops cleanly, then exits 1
+  const lines: string[] = [];
+  let stopped = 0, exitCode: number | null = null;
+  const off = installCrashGuard({ log: (l) => lines.push(l), stop: async () => { stopped++; }, exit: (c) => { exitCode = c; } });
+  const emit = process.emit.bind(process) as unknown as (event: string, ...args: unknown[]) => boolean;
+  emit("unhandledRejection", new Error("background boom"), Promise.resolve());
+  check("an unhandled rejection is logged, not fatal (E-50)", lines.some((l) => l.includes("background boom")) && exitCode === null && stopped === 0, lines);
+  emit("uncaughtException", new Error("sync boom"), "uncaughtException");
+  await new Promise((r) => setTimeout(r, 50));
+  check("an uncaught error stops Searchable first, then exits 1 (E-50)", stopped === 1 && exitCode === 1, { stopped, exitCode });
+  off();
+} catch (e) {
+  failures++;
+  console.log(`FAIL crashed: ${(e as Error).stack}`);
+} finally {
+  await server.stop();
+  rmSync(home, { recursive: true, force: true });
+}
+
+console.log(failures ? `\n${failures} failed, ${passed} passed` : `\nall ${passed} passed`);
+process.exit(failures ? 1 : 0);

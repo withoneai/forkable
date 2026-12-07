@@ -60,8 +60,11 @@
       ]
     },
     {
-      "id": "search",
-      "name": "Search",
+      "id": "searchable",
+      "name": "Searchable",
+      "aliases": [
+        "search"
+      ],
       "status": "available",
       "kind": "Personal search",
       "tagline": "One search box for everything you connect.",
@@ -87,11 +90,11 @@
         "typesafe"
       ],
       "packageManager": "pnpm",
-      "create": "npm create forkable@latest search",
+      "create": "npm create forkable@latest searchable",
       "demo": "pnpm start",
-      "site": "https://search.forkable.dev",
-      "code": "https://github.com/withoneai/forkable/tree/main/create-forkable/templates/search",
-      "repo": "withoneai/forkable-search",
+      "site": "https://searchable.forkable.dev",
+      "code": "https://github.com/withoneai/forkable/tree/main/create-forkable/templates/searchable",
+      "repo": "withoneai/forkable-searchable",
       "envToGoLive": [
         "ONE_CLIENT_ID",
         "ONE_CLIENT_SECRET",

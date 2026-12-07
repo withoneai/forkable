@@ -25,7 +25,7 @@ Options:
   --for <who>         Who this fork is for, e.g. "real estate agents".
   --in <where>        Where, e.g. "Los Angeles". Written into local/profile.md.
   --template <id>     Template to copy. Default: forkable-starter.
-                      A name that matches a template id (remail, search) picks it.
+                      A name that matches a template id (remail, searchable) picks it.
   --list              Print the template catalog and exit.
   --json              Machine output: one JSON object on stdout.
   --no-json           Force human output.
@@ -59,10 +59,10 @@ installs dependencies after a clean merge (`--no-install` skips that).
 Works on every fork made by create-forkable, old ones included.
 
 Four templates ship in this package: `forkable-starter` (the default, a
-small single-package app), `remail`, a full AI email client, `search`, one
+small single-package app), `remail`, a full AI email client, `searchable`, one
 search box over everything a user connects, with an AI that answers with
 citations, and `builder`, an app builder driven by your own coding agent.
-Remail, Search and Builder each have their own pnpm workspace, database and UI (Search
+Remail, Searchable and Builder each have their own pnpm workspace, database and UI (Searchable
 needs Node 22.12 or newer). A template
 that ships a `pnpm-workspace.yaml` installs and runs with pnpm instead of
 npm; everything else needs nothing beyond Node. More official and
@@ -122,7 +122,7 @@ has a TTY on stdin and keeps the human output. `--no-json` forces it off.
 Remail was called Rill. The old id still works: `npm create forkable@latest rill`
 forks Remail and says so, and `update` inside an older Rill fork merges Remail in.
 
-A template with a `pnpm-workspace.yaml` (Remail, Search) needs pnpm. When pnpm is
+A template with a `pnpm-workspace.yaml` (Remail, Searchable) needs pnpm. When pnpm is
 not on PATH, create-forkable tries `corepack pnpm` and stops with
 `PNPM_MISSING` only if that fails too.
 
@@ -137,9 +137,9 @@ MIT licensed.
 
 The official templates are built in their own repos and copied in here by
 `npm run sync-template` (also run as `prepack`). `node
-scripts/sync-template.mjs --only search` copies one template and leaves the
-rest alone, so syncing Search never re-copies Remail from whatever branch
-its repo has checked out. Search is exported from git (`git archive` of its
+scripts/sync-template.mjs --only searchable` copies one template and leaves the
+rest alone, so syncing Searchable never re-copies Remail from whatever branch
+its repo has checked out. Searchable is exported from git (`git archive` of its
 `public-ready` branch, `--ref <ref>` to pick another), never from its
 working tree, so private or uncommitted files there never ship.
 
@@ -147,7 +147,7 @@ working tree, so private or uncommitted files there never ship.
 
 Replit and Bolt import whole repos, and `gh repo create --template` needs a
 repo marked as a template, so each template here also has a standalone
-mirror (`withoneai/forkable-remail`, `withoneai/forkable-search`,
+mirror (`withoneai/forkable-remail`, `withoneai/forkable-searchable`,
 `withoneai/forkable-starter`).
 `npm run mirror-templates` writes them to `~/projects/forkable-mirrors/<repo>`
 (`--out` to change it), one commit per sync that names the source commit,

@@ -1,0 +1,196 @@
+@import "@fontsource-variable/instrument-sans/index.css";
+@import "@fontsource-variable/roboto-serif/index.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* One's palette, the same tokens as the landing page (site/src/index.css).
+   Light sits on Stone #F7F7F2 with Ink #0B0C0A type; Forest #447D5D is the
+   accent for text, icons, marks and primary buttons (Stone on top).
+   Dark sits on Ink with Stone type; Mint #9BE3BF is the accent and the
+   primary fill, always with Ink on top. Steps between two neutrals are mixed
+   in srgb: an oklch mix of two near neutrals reads pink. */
+:root {
+  --background: #f7f7f2;
+  --foreground: #0b0c0a;
+  --card: #ffffff;
+  --card-hover: color-mix(in srgb, #ffffff 95%, #0b0c0a 5%);
+  --muted: color-mix(in srgb, #f7f7f2 92%, #0b0c0a 8%);
+  --muted-foreground: #4e5a66;
+  --faint: color-mix(in srgb, #f7f7f2 97%, #0b0c0a 3%);
+  --border: #e6e4de;
+  --border-strong: color-mix(in srgb, #f7f7f2 78%, #0b0c0a 22%);
+  --accent: #447d5d;
+  --accent-foreground: #f7f7f2;
+  --primary: #447d5d;
+  --primary-hover: #3b6e51;
+  --primary-pressed: #325f46;
+  --primary-foreground: #f7f7f2;
+  --highlight: color-mix(in srgb, #9be3bf 60%, transparent);
+  --warning-text: oklch(0.56 0.13 70);
+  --destructive-text: oklch(0.52 0.19 27);
+  --success-text: #447d5d;
+  --ring: #447d5d;
+  --shadow-color: 11 12 10;
+  color-scheme: light;
+  --ui-scale: 1;
+}
+
+.dark {
+  --background: #0b0c0a;
+  --foreground: #edede9;
+  --card: color-mix(in srgb, #0b0c0a 92%, #f7f7f2 8%);
+  --card-hover: color-mix(in srgb, #0b0c0a 88%, #f7f7f2 12%);
+  --muted: color-mix(in srgb, #0b0c0a 86%, #f7f7f2 14%);
+  --muted-foreground: #a3a39c;
+  --faint: color-mix(in srgb, #0b0c0a 97%, #f7f7f2 3%);
+  --border: rgb(247 247 242 / 0.1);
+  --border-strong: rgb(247 247 242 / 0.18);
+  --accent: #9be3bf;
+  --accent-foreground: #0b0c0a;
+  --primary: #9be3bf;
+  --primary-hover: #86d6ae;
+  --primary-pressed: #72c99d;
+  --primary-foreground: #0b0c0a;
+  --highlight: color-mix(in srgb, #9be3bf 36%, transparent);
+  --warning-text: oklch(0.80 0.12 75);
+  --destructive-text: oklch(0.74 0.16 27);
+  --success-text: #9be3bf;
+  --ring: #9be3bf;
+  --shadow-color: 0 0 0;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-highlight: var(--highlight);
+  --color-warning-text: var(--warning-text);
+  --color-destructive-text: var(--destructive-text);
+  --color-success-text: var(--success-text);
+  --color-ring: var(--ring);
+
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Roboto Serif Variable", ui-serif, Georgia, serif;
+
+  /* The type ladder (design/SPACING.md). Named for the px size at the default
+     scale, defined in rem so the Size setting reaches everything. 12, 14 and
+     20 are Tailwind's own text-xs, text-sm and text-xl. */
+  --text-8: 0.5rem;
+  --text-8--line-height: 0.75rem;
+  --text-9: 0.5625rem;
+  --text-9--line-height: 0.75rem;
+  --text-10: 0.625rem;
+  --text-10--line-height: 0.875rem;
+  --text-11: 0.6875rem;
+  --text-11--line-height: 1rem;
+  --text-13: 0.8125rem;
+  --text-13--line-height: 1.25rem;
+  --text-15: 0.9375rem;
+  --text-15--line-height: 1.375rem;
+  --text-28: 1.75rem;
+  --text-28--line-height: 2.125rem;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.625rem;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+
+  --shadow-pop: 0 1px 2px rgb(var(--shadow-color) / 0.06), 0 8px 24px -8px rgb(var(--shadow-color) / 0.18);
+  --shadow-float: 0 1px 1px rgb(var(--shadow-color) / 0.04), 0 16px 40px -12px rgb(var(--shadow-color) / 0.25);
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  html { font-size: calc(100% * var(--ui-scale, 1)); }
+  body {
+    @apply bg-background text-foreground font-sans text-13 antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  * { border-color: var(--border); }
+  ::selection { background: var(--highlight); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: default; }
+  a { cursor: default; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: var(--radius-sm); }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--foreground); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--muted-foreground) 30%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklch, var(--muted-foreground) 50%, transparent); border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  kbd { font-feature-settings: "tnum"; }
+  mark { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
+  @media (prefers-reduced-motion: reduce) {
+    /* nothing loops or slides: a looping animation runs once and lands on its end state (B-22) */
+    *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer utilities {
+  .tnum { font-variant-numeric: tabular-nums; }
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+  .fade-in { animation: fade-in 120ms var(--ease-out-quart) both; }
+  .slide-up { animation: slide-up 140ms var(--ease-out-quart) both; }
+  .slide-in-right { animation: slide-in-right 140ms var(--ease-out-quart) both; }
+  .slide-in-left { animation: slide-in-left 160ms var(--ease-out-quart) both; }
+  .pop-in { animation: pop-in 120ms var(--ease-out-quart) both; }
+  @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes slide-up { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+  @keyframes slide-in-right { from { opacity: 0; transform: translateX(6px) } to { opacity: 1; transform: none } }
+  @keyframes slide-in-left { from { opacity: 0; transform: translateX(-16px) } to { opacity: 1; transform: none } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.985) } to { opacity: 1; transform: none } }
+  @keyframes shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+  .shimmer {
+    background: linear-gradient(90deg, var(--muted) 25%, var(--card-hover) 50%, var(--muted) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  @keyframes pulse-dot { 0%, 100% { opacity: 1 } 50% { opacity: 0.35 } }
+  .pulse-dot { animation: pulse-dot 1.2s ease-in-out infinite; }
+  .shadow-pop { box-shadow: var(--shadow-pop); }
+  .shadow-float { box-shadow: var(--shadow-float); }
+  .hairline-b { box-shadow: inset 0 -1px 0 var(--border); }
+  .hairline-t { box-shadow: inset 0 1px 0 var(--border); }
+  .label-caps { font-size: var(--text-11); line-height: var(--text-11--line-height); font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted-foreground); }
+  .squircle { border-radius: 28%; }
+  @supports (corner-shape: squircle) { .squircle { corner-shape: squircle; border-radius: 50%; } }
+}
+
+.one-connect::part(button) {
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  border-radius: var(--radius-md);
+}
+
+/* JetBrains Mono's ligatures turn >= into one glyph; operators must read as typed. */
+.font-mono, code, kbd, pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+
+/* a row the sidebar sent her to, marked for a moment (Settings, Sources ?platform=) */
+[data-flash="1"] { background: color-mix(in oklch, var(--accent) 14%, transparent); transition: background 400ms ease; }
+
+/* N13: a phone or tablet has no keyboard shortcuts; key hints would only puzzle (keep them on any device with a mouse) */
+@media (hover: none) and (pointer: coarse) {
+  kbd, [data-key-hint] { display: none !important; }
+}
+
+/* The brand shapes drift a few pixels, very slowly; the reduced-motion rule above stops them. */
+@keyframes shape-drift { from { transform: translate3d(0, -4px, 0) } to { transform: translate3d(0, 5px, 0) } }
+.shape-drift { animation: shape-drift 16s ease-in-out infinite alternate; }

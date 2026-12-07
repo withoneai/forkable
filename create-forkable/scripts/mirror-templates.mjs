@@ -9,7 +9,7 @@
 //   node scripts/mirror-templates.mjs --out <dir>      where the mirrors live (default ~/projects/forkable-mirrors)
 //   node scripts/mirror-templates.mjs --source <sha>   source commit named in the commit message (default: git HEAD)
 //
-// Each mirror is <out>/<repo> (forkable-remail, forkable-search,
+// Each mirror is <out>/<repo> (forkable-remail, forkable-searchable,
 // forkable-starter), its own git repo. The files are what `npm create forkable` would hand a fork
 // (package.json and forkable.json renamed and given lineage,
 // local/profile.md with {{FOR}} and {{IN}} left as placeholders), plus a
@@ -127,23 +127,23 @@ externalPort = 80
 - **Lovable** builds from a prompt, not a repo import. Point the prompt at
   this repo.`,
   },
-  search: {
-    repo: "forkable-search",
-    title: "Search",
+  searchable: {
+    repo: "forkable-searchable",
+    title: "Searchable",
     pm: "pnpm",
     // Same shape as Remail: pnpm pinned through npx, Replit hosts allowed for
-    // Vite. Search wants Node 22.12 or newer, hence nodejs-22.
-    replit: `# Replit config for the Search mirror.
-# Import: https://replit.com/github.com/${MIRROR_OWNER}/forkable-search
+    // Vite. Searchable wants Node 22.12 or newer, hence nodejs-22.
+    replit: `# Replit config for the Searchable mirror.
+# Import: https://replit.com/github.com/${MIRROR_OWNER}/forkable-searchable
 # The run button installs with pnpm and starts \`pnpm dev\`: the API on
 # 127.0.0.1:52289 (internal only) and the Vite UI on 0.0.0.0:5680, mapped
 # to 80. Click "Try the Acme sample" for the full app on sample data. No
 # keys needed.
 # Database: embedded Postgres with pgvector by default (native binaries in
-# node_modules, data in ~/.search). If it will not start here, add
-# Replit's PostgreSQL database and set SEARCH_DATABASE_URL to its URL.
+# node_modules, data in ~/.searchable). If it will not start here, add
+# Replit's PostgreSQL database and set SEARCHABLE_DATABASE_URL to its URL.
 # Sign in with One needs a Connect app whose redirect URI matches this
-# Repl's URL, which Search does not support yet (it pins
+# Repl's URL, which Searchable does not support yet (it pins
 # http://localhost:52289/api/one/callback), so on Replit it runs on the
 # sample only.
 modules = ["nodejs-22"]
@@ -156,11 +156,11 @@ externalPort = 80
     builders: `- **Replit**: the \`.replit\` here installs with pnpm and starts \`pnpm dev\`,
   the UI on port 5680 (mapped to 80). Click Try the Acme sample. If the
   embedded Postgres will not start, add Replit's PostgreSQL database and
-  set \`SEARCH_DATABASE_URL\` (it needs the pgvector extension for
-  semantic search; without it Search runs keyword-only). Sign in with One
+  set \`SEARCHABLE_DATABASE_URL\` (it needs the pgvector extension for
+  semantic search; without it Searchable runs keyword-only). Sign in with One
   does not work there yet (the callback is pinned to localhost).
 - **Bolt** runs in a browser sandbox that cannot start Postgres or open a
-  raw database connection, so Search does not run there today.
+  raw database connection, so Searchable does not run there today.
 - **Lovable** builds from a prompt, not a repo import. Point the prompt at
   this repo.`,
   },

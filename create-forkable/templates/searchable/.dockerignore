@@ -1,0 +1,12 @@
+**/node_modules
+.git
+.github
+**/dist
+**/.vite
+**/*.log
+**/*.tsbuildinfo
+.env
+.env.*
+packages/pgvector/.build
+gtm/out
+.DS_Store

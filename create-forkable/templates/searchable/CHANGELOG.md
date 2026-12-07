@@ -1,0 +1,77 @@
+# Changelog
+
+Each release of the Searchable template (called Search before 2026-12-07). To take one into your fork, run
+`npm create forkable@latest update` in the fork's folder (README, "Update your fork").
+The version is in `forkable.json` (`starter`) and every `package.json`.
+
+## 0.3.0, Search is now Searchable (2026-12-07)
+
+The product has a new name. Nothing you set up stops working.
+
+- Packages are `@searchable/*`, and the CLI package is `@withone/searchable`.
+- Settings are `SEARCHABLE_*`. The old `SEARCH_*` names are still read.
+- The data folder is `~/.searchable`. An existing `~/.search` moves there once, on the first start when nothing is using it, and the log says so. Until then it is used where it is. Nothing is read again.
+- The command is `searchable`. `search` still works.
+- The MCP launcher is `cli/bin/searchable-mcp`. AI apps connected before keep working on the old path; connect them again on the Agents screen to move them.
+- Fork it with `npm create forkable@latest searchable` (`search` still works). The site is https://searchable.forkable.dev and the template repo is withoneai/forkable-searchable.
+- Merging, unmerging and marking yourself now wait for the same writers' lock as indexing, so two of them never cross.
+
+## 0.2.0 (launch)
+
+Run `pnpm connect` once after this update if your fork made its Connect app before
+2026-11-13: the app now asks for everything, so adding a source never needs another
+app update.
+
+Results
+- One row per real thing. The same meeting in two calendars, a mail and its copies, a
+  deal in two CRMs and a meeting with its notes fold into one row that lists each source
+  and says why they were joined. Unsure matches go to a review screen with Undo.
+- Every row says what its time is (sent, starts, due, closes, created) in your own time
+  zone, with Coming up and Earlier, a sort menu, a time chip and an As of line that says
+  how fresh each tool is.
+- Times in plain words: "yesterday afternoon", "since my last meeting with Priya",
+  "before the renewal", "closed this week".
+- A change feed and timelines: what changed since a time, a record's history (HubSpot deal
+  stages, Linear issues), a meeting's story (prep mail, the notes, the follow-ups).
+- Coded fields read as words (HubSpot deal stages, lifecycle stages, Linear priorities).
+- Search suggests what to try next: a spelling from your own words, a close name, a filter
+  that hides results, a wider time, a tool that is behind.
+- One row per chat conversation.
+
+Agents
+- Connect writes Search into your agent's own settings and reads it back. Codex connects
+  in one click through the bridge. A moved Search folder shows on its card and Connect
+  repairs it.
+- New MCP tools: timeline, changes, calendar, review_matches, with output schemas, the
+  catch_up and meeting_prep prompts, and search://sources and search://entity resources.
+- A limit on calls a minute per signed-in app and a time limit on every tool.
+- REST: OpenAPI at `/api/openapi.json`, and a plain answer with `WWW-Authenticate` when a
+  program is not signed in.
+
+App
+- Small screens: the list first, a full-width preview, a phone menu, no sideways scroll.
+- Getting started checklist, plain error messages, a screen when the server is down,
+  "Turn on sign-in for your Search" as three steps that tick themselves.
+- Keyboard and reduced-motion fixes, a Skip to results link.
+
+Setup, privacy and licenses
+- `pnpm connect` explains each step, installs the One CLI into the project (never
+  global) after asking, checks Node, logs you in, then makes or updates the Connect app.
+- `pnpm dev` runs without shell syntax, so it no longer needs bash.
+- What leaves your computer is listed in README and `docs/privacy.md`, and Settings,
+  Database says it too.
+- `@withone/connect` 1.1.0 (MIT). pgvector's license ships with its binaries, and
+  `THIRD_PARTY_NOTICES.md` lists what Search ships with.
+- Node: the One CLI's range (22.23.4 or later on 22, 24.22.1 or later on 24, 26.12.1 or
+  later). macOS and Linux are supported; Windows is untested.
+- New: `CHANGELOG.md`, `SECURITY.md`, a Help link in README.
+
+Database: migrations 0005 to 0009 (and any later ones in this release) run on start.
+They only add tables, columns and indexes.
+
+## 0.1.1
+
+The first public Search template: hybrid keyword and meaning search over 11 built-in
+sources, people and companies across tools, priority lanes, an assistant that cites its
+sources, the CLI, the REST API and MCP behind OAuth, agent connect, plain-language
+queries and the One plan budget.

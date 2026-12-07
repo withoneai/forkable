@@ -6,7 +6,7 @@
 //   node scripts/sync-template.mjs              every template
 //   node scripts/sync-template.mjs --only <id>  one template (repeatable); the
 //                                               rest are left alone
-//   node scripts/sync-template.mjs --only search --ref <ref>
+//   node scripts/sync-template.mjs --only searchable --ref <ref>
 //                                               export another git ref of the
 //                                               git-sourced templates
 //
@@ -32,7 +32,7 @@ const SKIP_PATHS = ["docs/qa", "site/docs/qa", "scripts/release", "packages/core
 const TEMPLATES = [
   { id: "forkable-starter", src: join(here, "..", "..", "starter") },
   { id: "remail", src: join(homedir(), "projects", "connect-usecases", "rill"), ref: "remail-public" },
-  { id: "search", src: join(homedir(), "projects", "connect-usecases", "search"), ref: "public-ready" },
+  { id: "searchable", src: join(homedir(), "projects", "connect-usecases", "search"), ref: "searchable-public" },
   { id: "builder", src: join(homedir(), "projects", "connect-usecases", "builder"), ref: "public-ready" },
 ];
 
