@@ -13,6 +13,7 @@ import { lockEntityWrites, markSelf, PARTICIPANT_ROLES, recountEntities, unplus 
 import { dropVocab } from "../search/vocab.js";
 import { retireStaleMatches } from "./match.js";
 import { isFreeMail } from "../decode/address.js";
+import { repairSlackMentions } from "./mentions.js";
 
 export { likeEscape } from "../like.js";
 
@@ -191,10 +192,27 @@ export async function repairCompanies(ctx: Pick<EngineCtx, "db">, userId: string
  * renamed and taken off meetings. Each is idempotent and stores its own result, so a stop half way resumes on
  * the next start; run in the background at start.
  */
-export async function repairIndex(ctx: Pick<EngineCtx, "db">, userId: string): Promise<{ self: { added: number; merged: number }; services: { renamed: number; unlinked: number }; staleMatches: number; companies: { cleared: number; moved: number } }> {
+export async function repairIndex(ctx: Pick<EngineCtx, "db">, userId: string): Promise<{ self: { added: number; merged: number }; services: { renamed: number; unlinked: number }; staleMatches: number; companies: { cleared: number; moved: number }; ownerName: boolean; mentions: number }> {
   const self = await repairSelf(ctx, userId);
+  const ownerName = await repairOwnerName(ctx, userId);
   const services = await repairServiceSenders(ctx, userId);
   const staleMatches = await retireStaleMatches(ctx.db, userId);
   const companies = await repairCompanies(ctx, userId);
-  return { self, services, staleMatches, companies };
+  const mentions = await repairSlackMentions(ctx.db, userId);
+  return { self, services, staleMatches, companies, ownerName, mentions };
+}
+
+/**
+ * The owner by one name everywhere (round 3, I2): the self record takes the One account's name, the one
+ * `ownerIdentity` and the sources list use, so rows never say "Dana Oyelaran (Dana)" beside "Dana Oyelaran".
+ * Idempotent; true when it renamed.
+ */
+export async function repairOwnerName(ctx: Pick<EngineCtx, "db">, userId: string): Promise<boolean> {
+  const [u] = await ctx.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  const name = u?.name?.trim();
+  if (!name) return false;
+  const r = await ctx.db.execute(sql`update entities set name = ${name} where user_id = ${userId} and is_self and type = 'person' and merged_into_id is null and name <> ${name}`);
+  if (!r.rowCount) return false;
+  dropVocab(userId);
+  return true;
 }

@@ -39,7 +39,9 @@ export function sha256(s: string): string {
  */
 export function callHash(p: SearchProfile): string {
   const d = p.deletes ? { when: p.deletes.when } : undefined;
-  return sha16(canonicalJson({ list: p.list, partitions: p.partitions, incremental: p.incremental, hydrate: p.hydrate, keep: p.keep, deletes: d, account: p.account }));
+  // the account call (who the person is in the tool) reads no records: adding or changing it never reads everything
+  // again; the next update asks it once (round 3, A2: Linear's own "viewer" proves which assignee is the person)
+  return sha16(canonicalJson({ list: p.list, partitions: p.partitions, incremental: p.incremental, hydrate: p.hydrate, keep: p.keep, deletes: d }));
 }
 
 export function hashProfile(p: SearchProfile, versions: EngineVersions = ENGINE_VERSIONS, embeddingModel = ""): ProfileHashes {

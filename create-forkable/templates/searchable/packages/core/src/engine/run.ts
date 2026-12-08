@@ -22,6 +22,7 @@ import { canonicalJson, effectiveFetchHash, fetchIsStale, fetchSettingsKeys, has
 import { markLateRefs, retireSelfCompanies } from "../entities/late-keys.js";
 import { isTransientDbError, lockEntityWrites, markSelf, recountEntities, resolveItemEntities, type ResolveEnv } from "../entities/resolve.js";
 import { consolidateAll } from "../consolidate/cluster.js";
+import { nameMentions, slackNames, SLACK_MENTION } from "../entities/mentions.js";
 import { dealLinksAdded } from "../consolidate/deals.js";
 import { chunkItem } from "./chunk.js";
 import { fetchWithPolicy, RunStop, type Limiter } from "./fetch.js";
@@ -101,6 +102,8 @@ interface RunState {
   grantRefused?: RunStop;
   /** A re-map from stored records (a map or engine change): not a change at the source, so no change rows. */
   remapping?: boolean;
+  /** Slack user ids to names, read once per run when a message holds a mention (round 3, A7). */
+  slackNames?: Map<string, string>;
   /** A re-map left records another writer's lock refused: the source keeps its old map hash so the next run finishes them. */
   remapPending?: boolean;
   /** The person asked to read everything again ("Update from start"): never resume a saved page. */
@@ -198,6 +201,12 @@ export async function upsertNormalized(tx: Tx, st: RunState, rawId: string, raw:
   const contentHash = sha16(canonicalJson(hashed) + st.versionHashes.mapHash);
   // a record marked to be read again (someone it names became known later, markLateRefs) resolves its links again
   if (existing && existing.contentHash === contentHash && !existing.deletedAt && existing.mapHash !== "stale") return "unchanged";
+  // a Slack mention ("@U01ABCDEF") is stored with the person's name when the index knows them (round 3, A7);
+  // the content hash above stays on the record as read, so learning a name later is never a change
+  if (st.source.platform === "slack" && [n.title, n.body, n.snippet].some((t) => t && new RegExp(SLACK_MENTION.source).test(t))) {
+    st.slackNames ??= await slackNames(tx, st.source.userId);
+    n.title = nameMentions(n.title, st.slackNames); n.body = nameMentions(n.body, st.slackNames); n.snippet = nameMentions(n.snippet, st.slackNames);
+  }
   const directory = !!st.profile.entities?.directory && !n.is?.email;
   const values = {
     userId: st.source.userId, sourceId: st.source.id, rawItemId: rawId, externalId: n.externalId, platform: st.source.platform,

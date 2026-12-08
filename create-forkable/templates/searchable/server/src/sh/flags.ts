@@ -8,7 +8,7 @@ import { IS_VALUES } from "@searchable/core/query/parse";
 export const SEARCH_FLAGS: Record<string, string> = { source: "source", type: "type", container: "container", in: "container", from: "from", with: "with", since: "since", until: "until", window: "window", time: "time", status: "status", amount: "amount", sort: "sort", tz: "tz", understand: "understand", exact: "", raw: "consolidate", group: "group", debug: "debug", limit: "limit", offset: "offset" };
 export const FLAGS: Record<string, Record<string, string>> = {
   find: SEARCH_FLAGS,
-  cat: { offset: "offset", "max-chars": "max_chars", tz: "tz" },
+  cat: { offset: "offset", "max-chars": "max_chars", last: "last", tz: "tz" },
   timeline: { limit: "limit", upcoming: "upcoming", tz: "tz", entity: "entity", query: "query", item: "item" },
   calendar: { window: "window", with: "with", query: "query", others: "others", tz: "tz", limit: "limit", offset: "offset" },
   changes: { since: "since", entity: "entity", query: "query", source: "source", cursor: "cursor", tz: "tz", limit: "limit", offset: "offset" },
@@ -42,10 +42,11 @@ export const FLAG_ABOUT: Record<string, string> = {
   limit: "how many rows (find and ls up to 50, ls /changes up to 100)",
   offset: "where a page starts; every cut answer prints the exact next command",
   "max-chars": "how much text cat reads (up to 15000)",
+  last: "a thread: start at its newest N messages (cat /items/<id> --last 2)",
   upcoming: "how many coming-up rows a timeline shows (up to 20)",
-  entity: "a person or company: a name, email, domain or id",
-  query: "words about a topic",
-  item: "an item id: its thread",
+  entity: "a person or company: a name, email, domain or id (instead of the subject: timeline --entity Priya)",
+  query: "words about a topic (instead of the subject: timeline --query \"pilot launch\")",
+  item: "an item id: its thread (instead of the subject: timeline --item itm_...)",
   others: "add colleagues' calendars the person can see but is not invited to",
   cursor: "the cursor an earlier ls /changes printed: only what came after it",
   in: "same as --container",

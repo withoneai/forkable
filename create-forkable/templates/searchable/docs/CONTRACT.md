@@ -1220,7 +1220,7 @@ search:       { query?: string (max 500), source?, type?, container?, from?, wit
                    results: { id: string; title: string; url: string; source: string; kind: ItemKind; date: string; snippet: string | null;
                               people: { name: string; email: string | null; role: EntityRole }[] }[];
                    understood?: { phrase: string; filter: string; label: string }[]; searchedAs?: string; suggestions?: { phrase: string; choices: string[] }[] }  // the last three only when understand is true
-fetch:        { id: string, offset: int >= 0 (0), max_chars: 100..15000 (12000) }   // fix round 2026-12-07: text once, see LAUNCH-CONTRACT "MCP list rows"
+fetch:        { id: string, offset: int >= 0 (0), max_chars: 100..15000 (12000), last?: 1..500 }   // fix round 2026-12-07: text once, see LAUNCH-CONTRACT "MCP list rows"
               -> { id: string; title: string; url: string; text: string; truncated: boolean; offset: number; totalChars: number; nextOffset: number | null;
                    metadata: { source: string; kind: ItemKind; date: string; people: string[]; facets: ItemFacets } }
 get_entity:   { query: z.string().min(1) }

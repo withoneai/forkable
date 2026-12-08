@@ -38,7 +38,11 @@ export function describeProfileChange(from: SearchProfile, to: SearchProfile): s
   const a = hashProfile(from), b = hashProfile(to);
   const out: string[] = [];
   if (callHash(from) !== callHash(to)) out.push("Reads the tool in a new way, so it reads everything again");
-  else if (a.fetchHash !== b.fetchHash) out.push("Checks for deleted records on a new schedule");
+  else if (a.fetchHash !== b.fetchHash) {
+    const da = from.deletes, db = to.deletes;
+    if (canonicalJson(from.account) !== canonicalJson(to.account)) out.push("Asks the tool who you are there, so your own records are known as yours");
+    if (canonicalJson(da) !== canonicalJson(db)) out.push("Checks for deleted records on a new schedule");
+  }
   const fa = (from.fields ?? {}) as unknown as Record<string, unknown>, fb = (to.fields ?? {}) as unknown as Record<string, unknown>;
   const changed = [...new Set([...Object.keys(fa), ...Object.keys(fb)])].filter((k) => canonicalJson(fa[k]) !== canonicalJson(fb[k]));
   if (changed.length) out.push(`Reads the ${[...new Set(changed.map((k) => FIELD_WORDS[k] ?? k))].join(", ")} differently`);

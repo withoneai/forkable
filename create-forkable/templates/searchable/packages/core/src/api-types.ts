@@ -217,6 +217,8 @@ export interface ChangesRequest {
   order?: "oldest" | "newest";
   /** newest only: rows to skip. */
   offset?: number;
+  /** newest only: also count the whole window by tool, kind and new or changed (`breakdown`). */
+  breakdown?: boolean;
   /** Only items from these platforms (slugs). */
   platforms?: string[];
   /** Only items that involve this person or company (linked to it, someone at the company, or naming it). */
@@ -245,6 +247,8 @@ export interface ChangesResponse extends TimeEnvelope {
   nextOffset?: number | null;
   /** New-to-Searchable items left out as first reads of older things (leaveOutFirstRead). */
   firstReadLeftOut?: number;
+  /** breakdown: the window's rows counted by platform, kind and change ("new", or "changed" which includes removed). */
+  breakdown?: { platform: string; kind: string; change: "new" | "changed"; n: number }[];
   /** Pass it back as cursor to get what happened after these. */
   nextCursor: string;
   /** More are waiting after this page. */

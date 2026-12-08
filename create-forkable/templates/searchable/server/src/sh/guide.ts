@@ -13,6 +13,7 @@ export const EXAMPLES: [string, string][] = [
   ["what changed since yesterday", "ls /changes --since yesterday"],
   ["a person's card, then their timeline", "cat /people/Priya   then   timeline Priya"],
   ["tomorrow's calendar in another zone", "ls /calendar tomorrow --tz America/New_York"],
+  ["issues due this week", 'ls /issues --time due --window "this week"'],
 ];
 const exampleLines = (indent = "  ") => EXAMPLES.map(([q, c]) => `${indent}${q.padEnd(38)}${c}`);
 
@@ -38,10 +39,13 @@ export const HELP = `Searchable's sh: one read-only command per call, over the p
   grep "<words>" /<kind>                 the same as find "<words>" /<kind>
   grep "<words>" /items/<id>             the lines of one long item that have the words
   cat /items/<id> [--offset N] [--max-chars N]   one item in full (a thread's messages, an
-                                         event's attendees and answers, a deal's fields and history)
-  cat /items/<id> /items/<id> ...        up to 10 items in one call, each cut to an even share
+                                         event's attendees and answers, a deal's fields and history;
+                                         a thing kept in several tools, every one's text, notes first)
+  cat /items/<id> --last N               a thread's newest N messages, no offset to guess
+  cat /items/<id> /items/<id> ...        up to 10 items in one call, sharing one answer
   cat /people/<name|email|id>            a person's card; /companies/<name|domain|id> a company's
   timeline <name|email|domain|id|words>  coming up, then earlier, newest first (--limit N --upcoming N)
+  timeline --item <id> | --entity <who> | --query <words>   the same, the flag instead of the subject
   ls /people/<x>/timeline                the same
   ls /calendar [today|tomorrow|this week|next 14d|<date>]   events, soonest first
                                          --with <who> --query <words> --others (colleagues' calendars)
@@ -60,6 +64,8 @@ Flags, by command (help <verb> says what each does):
   ls /review               ${flagNames("review").join(" ")}
 Filters in the words of find: is:unanswered is:open is:overdue is:unread (help find lists every is: word),
 from:priya, in:#deals, "exact phrase".
+Words: every word must be in the item (word forms match: price finds pricing); A OR B finds either;
+-word leaves items with it out. When no item has every word, the answer says it matched any of them.
 
 Examples:
 ${exampleLines().join("\n")}
@@ -87,6 +93,7 @@ Examples:
 ${exampleLines().slice(0, 3).join("\n")}`,
   grep: 'grep "<words>" /items/<id> finds the lines of one item; grep "<words>" /<kind> is find in that kind.',
   timeline: `timeline <who or what>: timeline Priya, timeline globex.com, timeline ent_..., timeline itm_... (its thread), timeline --query "pilot launch".
+--item, --entity and --query replace the subject: give one of them or the subject, not both.
 ${flagLines("timeline").join("\n")}`,
   help: "help [<verb>]: help, help find, help ls, help cat, help timeline, help grep.",
 };
@@ -113,10 +120,16 @@ Every answer starts with an As of line: the time, the time zone and where the zo
 source that is not current may be missing recent items; say so in your answer.
 
 Rows are short: one line with the id, then the snippet. cat an id for the full text, every attendee and
-every field. A long answer stops near 20,000 characters and ends with the exact command for the rest.
+every field. A long answer stops near 20,000 characters and ends with the exact command for the rest;
+a cut thread also prints cat /items/<id> --last N for its newest messages.
 
 Filters (find, grep in a folder, ls /<kind>)
 ${flagLines("find").join("\n")}
+
+How words combine
+  Every word must be in the item, in any form (price finds pricing). A OR B finds either one, "a phrase"
+  finds those words together, -word leaves out items that have it. When no item has every word, the
+  answer says so and matches any of them. With search by meaning on, items close in meaning come too.
 
 is: words go in the words of find, like from:priya, in:#deals and "exact phrase":
 ${isLines().map((l) => `  ${l}`).join("\n")}

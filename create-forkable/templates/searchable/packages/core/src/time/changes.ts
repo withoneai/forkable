@@ -181,6 +181,7 @@ export async function changes(ctx: EngineCtx, userId: string, req: ChangesReques
   let total: number | undefined;
   let nextOffset: number | null | undefined;
   let firstReadLeftOut: number | undefined;
+  let breakdown: ChangesResponse["breakdown"];
   if (newest) {
     // the whole window, newest first by when Searchable saw each change: one row per new item, and one per
     // item and moment a sync saw fields move together; counted whole, so the total is the window's
@@ -199,6 +200,11 @@ export async function changes(ctx: EngineCtx, userId: string, req: ChangesReques
     if (keepNew) {
       firstReadLeftOut = Number(((await ctx.db.execute(sql`select count(*)::int as n from items i where i.user_id = ${userId} and i.directory = false and not i.first_seen_estimated
         and i.first_seen_at >= ${since}::timestamptz and i.first_seen_at <= ${until}::timestamptz ${conds} and not ${keepNew}`)).rows[0] as { n: number }).n);
+    }
+    // the whole window by tool and kind, so one answer says what is in it (round 3, A9)
+    if (req.breakdown) {
+      breakdown = ((await ctx.db.execute(sql`select i.platform, i.kind, e.k, count(*)::int as n from (${ev}) e join items i on i.id = e.item_id and i.user_id = ${userId} group by 1, 2, 3 order by 4 desc`)).rows as { platform: string; kind: string; k: string; n: number }[])
+        .map((r) => ({ platform: r.platform, kind: r.kind, change: r.k === "n" ? "new" as const : "changed" as const, n: r.n }));
     }
     const changed = got.filter((g) => g.k === "c");
     if (changed.length) {
@@ -261,6 +267,7 @@ export async function changes(ctx: EngineCtx, userId: string, req: ChangesReques
     changes: out, nextCursor, more,
     ...(total !== undefined ? { total, nextOffset: nextOffset ?? null } : {}),
     ...(firstReadLeftOut !== undefined ? { firstReadLeftOut } : {}),
+    ...(breakdown ? { breakdown } : {}),
   };
 }
 

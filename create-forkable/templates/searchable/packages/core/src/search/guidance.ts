@@ -52,7 +52,7 @@ async function wordsOf(ctx: EngineCtx, userId: string): Promise<Map<string, numb
 }
 
 /** The query's plain words that no item holds anywhere (title, body or labels). A common word ("about", "what") is never unknown: the text search leaves it out of every item (round 2, N6). */
-async function unknownWords(ctx: EngineCtx, userId: string, words: string[]): Promise<string[]> {
+export async function unknownWords(ctx: EngineCtx, userId: string, words: string[]): Promise<string[]> {
   if (!words.length) return [];
   // one exists per word, read from the GIN index: an `exists` invites a scan that stops at the first hit, which
   // for a word no item holds reads every item (0.26 s at 200k); the index answers either way in a few ms (perf)
@@ -142,7 +142,8 @@ export async function guidanceFor(ctx: EngineCtx, userId: string, g: GuidanceInp
       const words = await wordsOf(ctx, userId);
       const swaps = new Map<string, string>();
       for (const w of unknown) { const c = closestWord(w, words); if (c) swaps.set(w, c); }
-      if (swaps.size) {
+      // every unknown word needs a close word of the person's own: "xyzzy plugh" is not a typo of "xyzzz plugh" (round 3, B13)
+      if (swaps.size && swaps.size === unknown.length) {
         const query = replaceWords(g.q, swaps);
         const n = query !== g.q ? await g.count(query) : 0;
         if (n > 0) {

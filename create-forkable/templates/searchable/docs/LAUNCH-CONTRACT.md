@@ -72,7 +72,11 @@ costs. On MCP, list rows (`search`, `calendar`, `timeline`, `get_entity` upcomin
   narrower call). Every `limit` states its real ceiling in the schema; a larger number is cut to it.
 - `fetch` sends the text once (`text`, the part asked for). `messages` name each message in that part (`n`,
   `author`, `at`, `offset` where it starts in the text, `empty` when it has no text of its own) without
-  repeating it. `max_chars` is 100 to 15,000 (12,000).
+  repeating it. `max_chars` is 100 to 15,000 (12,000); a rest of a quarter of the part or less comes with it
+  (round 3, A4). `last: N` starts at a thread's Nth newest message (A6); a cut thread also prints that call.
+  A thing kept in several tools (a calendar event and its meeting notes) reads as every member's text, notes
+  first, each under a line with its kind, tool, size and id; the event's own "no text" note says so once (A1).
+  A chat message says how many messages its channel keeps and the call that reads the conversation (A3).
 - `freshness` is in the structured form only when a source is not current; `message` always has the line.
 - Events read from someone else's calendar (a colleague's, named by their address) carry `otherCalendar`
   and `invited`; their `selfResponse` is the person's own answer as an attendee or absent, never the calendar
@@ -93,7 +97,7 @@ Order since the MCP test run (2026-12-07): spelling; `nearest` (a from/to/with v
 
 ## changes (catching up and polling)
 `GET /changes` and the MCP `changes` tool. Two modes:
-- **Catching up** (`order=newest`; the MCP default): everything in the window from `since` (default 7d on MCP, 24 h on REST) to now, newest first by when Searchable saw each change (`at`, never an event's own start), with `total` and `nextOffset` (page with `offset`). New items that happened before `since` (a first read of old mail) are left out and counted (`firstReadLeftOut`) on MCP. Filters: `source`, `entity` (items that involve the person or company: linked to them, someone at the company, or naming them), `query` (MCP: what was new or edited about the words).
+- **Catching up** (`order=newest`; the MCP default): everything in the window from `since` (default 7d on MCP, 24 h on REST) to now, newest first by when Searchable saw each change (`at`, never an event's own start), with `total` and `nextOffset` (page with `offset`). New items that happened before `since` (a first read of old mail) are left out and counted (`firstReadLeftOut`) on MCP. On MCP the first page (no `offset`, no cursor) also carries `breakdown`, the whole window counted by platform, kind and new or changed (core `changes({ breakdown: true })`), printed as one "By tool:" line. Two tracked fields that say the same sentence (a tracker's state and status) print once. Filters: `source`, `entity` (items that involve the person or company: linked to them, someone at the company, or naming them), `query` (MCP: what was new or edited about the words).
 - **Polling** (`cursor`, or REST `order=oldest`): what came after the cursor, oldest first, nothing missed or repeated. Every answer carries `nextCursor`; a catching-up answer's cursor starts at its as-of time.
 `changedAt` is the source's own change time only when it is not after Searchable saw the change; history intervals use the same rule. An unreadable `since` is an error that names `since`. MCP rows are small: `id`, `kind`, `title`, `change`, `what`, `fields` (`field`, `from`, `to`), `seen`, `changedAt`, `source`; fetch the id for the rest.
 

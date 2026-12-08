@@ -32,6 +32,8 @@ export interface ShCtx {
   oneLine: (s: string) => string;
   /** "5 days ago, Tue 1 Dec 10:02" in a zone. */
   human: (iso: string, tz: string, dateOnly?: boolean) => string;
+  /** "started" for an event already begun, else the kind word as given (A8). */
+  whenWord: (kind: string, at: string) => string;
   platformName: (p: string) => string;
 }
 
@@ -140,7 +142,7 @@ const ELSEWHERE: Record<string, Record<string, string>> = {
   calendar: { since: 'Use the window: ls /calendar "2026-12-01..2026-12-08", or ls /calendar next 14d.', until: 'Use the window: ls /calendar "2026-12-01..2026-12-08".', from: "Use --with <who>.", sort: "ls /calendar is always soonest first." },
   cat: { limit: "cat takes --max-chars N for how much text and --offset N for where to start." },
 };
-const NUMERIC = new Set(["limit", "offset", "max_chars", "upcoming"]);
+const NUMERIC = new Set(["limit", "offset", "max_chars", "upcoming", "last"]);
 
 /** Flags into tool arguments, or the one-line fix for a flag this verb does not take. */
 function toArgs(verb: keyof typeof FLAGS, flags: Flags, shown: string): Record<string, unknown> | { error: string } {
@@ -178,7 +180,7 @@ const noSuchPath = (path: string) => `No such path: ${path}. Paths have no ..: u
 const quoteArg = (a: string) => (/^[\w./:@>=<+-]+$/.test(a) && !a.startsWith("--") ? a : /^--/.test(a) ? a : `"${a.replace(/(["\\])/g, "\\$1")}"`);
 
 /** The same command with --offset (or --cursor) set to a new value: the exact next command an answer prints. */
-export function nextCommand(args: string[], flag: "offset" | "cursor", value: string | number, drop: string[] = []): string {
+export function nextCommand(args: string[], flag: "offset" | "cursor" | "group", value: string | number, drop: string[] = []): string {
   const out: string[] = [];
   const gone = new Set([flag, ...drop]);
   for (let i = 0; i < args.length; i++) {
@@ -199,6 +201,19 @@ export function nextCommand(args: string[], flag: "offset" | "cursor", value: st
 }
 /** The command a "More" line runs, alone on its line so it can be copied whole (N1, N8). */
 const nextLine = (lead: string, cmd: string) => `${lead}\n${cmd}`;
+/** The flags as typed, less some, ready to append to a command. */
+function flagArgs(flags: Map<string, string | true>, drop: string[]): string[] {
+  const out: string[] = [];
+  for (const [k, v] of flags) { if (drop.includes(k) || k === "help") continue; out.push(`--${k}`); if (v !== true) out.push(quoteArg(v)); }
+  return out;
+}
+/** is: words that cover one kind or a few, and what to call them (A5). */
+const IS_SCOPE: Record<string, { kinds: string[]; about: string }> = {
+  unanswered: { kinds: ["mail"], about: "mail threads" },
+  "awaiting-reply": { kinds: ["mail"], about: "mail threads" },
+  overdue: { kinds: ["issues", "deals"], about: "issues, tasks and deals" },
+  upcoming: { kinds: ["events"], about: "calendar events" },
+};
 
 function distance(a: string, b: string) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -235,6 +250,8 @@ export function toShellWords(t: string, o: { args?: string[]; entityId?: string;
     .replace(/More: call changes again with cursor (\S+?)\.?$/gm, (_m, c: string) => nextLine("Next page:", nextCommand(o.pollArgs ?? ["ls", "/changes"], "cursor", c)))
     .replace(/^To poll for what comes next: changes with cursor (\S+)$/gm, (_m, c: string) => nextLine("Later, for only what comes after this:", nextCommand(o.pollArgs ?? ["ls", "/changes"], "cursor", c)))
     .replace(/Truncated: call fetch with id (\S+) and offset (\d+) for the rest\./g, (_m, id: string, n: string) => nextLine("Truncated. For the rest:", `cat /items/${id} --offset ${n}`))
+    .replace(/ The conversation, newest first: call search with container ("(?:[^"\\]|\\.)*"), group message, sort newest\./g, (_m, c: string) => nextLine(" The conversation, newest first:", `find --container ${c} --group message --sort newest`))
+    .replace(/^Newest messages: call fetch with id (\S+) and last (\d+)\.$/gm, (_m, id: string, n: string) => nextLine("Or only the newest messages:", `cat /items/${id} --last ${n}`))
     .replace(/ More after these: call changes again with cursor\./g, o.nextCursor ? ` More after these: ls /changes --cursor ${o.nextCursor}` : " More after these: ls /changes --cursor <nextCursor>.")
     .replace(/To run it: search \{ query: ("(?:[^"\\]|\\.)*") \}\./g, (_m, q: string) => `To run it: find ${q}`)
     .replace(/For the full history in order, call timeline with this id\./g, o.entityId ? `For the full history in order: timeline ${o.entityId}` : "For the full history in order: timeline <id>")
@@ -263,7 +280,7 @@ export function toShellWords(t: string, o: { args?: string[]; entityId?: string;
     .replace(/^Item not found\.$/m, "Item not found. Ids come from find, ls /<kind> and timeline; cat /items/<id> reads one.")
     .replace(/^nextCursor: .*$/m, "");
   // the tool's own field names in its errors read as the flags they came from
-  s = s.replace(/^(max_chars|limit|offset|upcoming|window|since|until|tz|with|from|source|type|query|cursor|entity|status|amount|container|time|sort|group): /m, (_m, k: string) => `--${k.replace(/_/g, "-")}: `);
+  s = s.replace(/^(max_chars|last|limit|offset|upcoming|window|since|until|tz|with|from|source|type|query|cursor|entity|status|amount|container|time|sort|group): /m, (_m, k: string) => `--${k.replace(/_/g, "-")}: `);
   return s;
 }
 
@@ -273,18 +290,22 @@ function errorOut(r: CallToolResult, o: Parameters<typeof toShellWords>[1] = {})
 }
 
 /** One compact line (and a snippet line) per list row, laid out from the row the tool returned. */
-function rowLines(rows: any[], start: number, tz: string, ctx: ShCtx, withSnippet: boolean): string[] {
+function rowLines(rows: any[], start: number, tz: string, ctx: ShCtx, withSnippet: boolean, eachMessage = false): string[] {
   return rows.map((r, i) => {
     const w = r.when ?? {};
-    const when = w.at ? `${w.kind ? `${w.kind} ` : ""}${ctx.human(w.at, tz, !!w.dateOnly)}` : "date unknown";
+    // A8: the same words cat and timeline use: one relative rule, and "started" for an event already begun
+    const when = w.at ? `${w.kind ? `${ctx.whenWord(w.kind, w.at)} ` : ""}${ctx.human(w.at, tz, !!w.dateOnly)}` : "date unknown";
     const kind = FOLDERS_BY_KIND[r.kind] ?? r.kind;
-    const where = `${ctx.platformName(r.source ?? "")} ${kind}${Array.isArray(r.also) && r.also.length ? `; also in ${r.also.map(ctx.platformName).join(", ")}` : ""}`;
-    const fx0 = r.facets ?? {};
-    // a task's assignee is said once, in its facet (N3)
+    // A12: a copy in another account of the same tool is not "also in" that tool (it named the tool the row is from)
+    const also = Array.isArray(r.also) ? [...new Set((r.also as string[]).filter((p) => p !== r.source))] : [];
+    const where = `${ctx.platformName(r.source ?? "")} ${kind}${also.length ? `; also in ${also.map(ctx.platformName).join(", ")}` : ""}`;
     const strip = (p: string) => p.replace(/\s*<[^>]*>/, "");
-    const names = (r.people ?? []).map(strip).filter((p: string) => !(r.kind === "task" && fx0.assignee && p.replace(/^\w+ /, "") === String(fx0.assignee))).slice(0, 2).join(", ");
+    // a task's assignee is said once (N3, A12): the person's name when the row links them, else the tool's own value
+    const linked = r.kind === "task" ? (r.people ?? []).map(strip).find((p: string) => /^assignee /.test(p)) : undefined;
+    const fx0 = { ...(r.facets ?? {}), ...(linked && r.facets?.assignee ? { assignee: linked.replace(/^assignee /, "") } : {}) };
+    const names = (r.people ?? []).map(strip).filter((p: string) => !(r.kind === "task" && fx0.assignee && (/^assignee /.test(p) || p.replace(/^\w+ /, "") === String(fx0.assignee)))).slice(0, 2).join(", ");
     // a due date already said as the row's time is not said twice
-    const fx = facetBits(r.kind, w.kind === "due" ? { ...fx0, due: undefined } : fx0, tz, ctx);
+    const fx = facetBits(r.kind, { ...fx0, ...(w.kind === "due" ? { due: undefined } : {}), ...(eachMessage ? { conversationMatches: undefined } : {}) }, tz, ctx);
     const head = ctx.oneLine(`${start + i + 1}. ${r.title} [${where}] ${when}${names ? ` · ${names}` : ""}${fx ? ` · ${fx}` : ""}${r.stale ? " (source not current)" : ""} · ${r.id}`);
     const snip = withSnippet && r.snippet ? `\n   ${ctx.oneLine(String(r.snippet)).slice(0, SNIPPET)}` : "";
     return head + snip + (r.debug ? `\n   debug: ${debugText(r.debug)}` : "");
@@ -310,6 +331,9 @@ function facetBits(kind: string, x: Record<string, unknown>, tz: string, ctx: Sh
     if (x.state) p.push(String(x.state));
     if (x.assignee) p.push(`assignee ${x.assignee}`);
     if (typeof x.due === "string") p.push(`due ${ctx.human(x.due, tz, true)}`);
+  } else if (kind === "message") {
+    // A3: a row standing for its conversation says how many messages it stands for
+    if (typeof x.conversationMatches === "number" && x.conversationMatches > 1) p.push(`stands for ${x.conversationMatches} matching messages and replies`);
   } else if (kind === "email_thread") {
     if (typeof x.messageCount === "number" && x.messageCount > 1) p.push(`${x.messageCount} messages`);
     if (x.unread) p.push("unread");
@@ -507,8 +531,13 @@ async function cat(pos: string[], flags: Flags, ctx: ShCtx): Promise<ShOut> {
   return fail(notFound(s));
 }
 
-/** Up to CAT_MAX items in one call: each gets an even share of the answer, with its own command for the rest. */
+/**
+ * Up to CAT_MAX items in one call, sharing one answer: each first gets an even share, then what the short
+ * ones left unused goes to the long ones (A4), and an item whose rest would be small (a quarter of what it
+ * shows or less) comes whole. Each cut item keeps its own command for the rest.
+ */
 const CAT_MAX = 10;
+const FETCH_CAP = 15_000;
 async function catMany(paths: string[], flags: Flags, ctx: ShCtx): Promise<ShOut> {
   if (paths.length > CAT_MAX) return fail(`cat reads up to ${CAT_MAX} items at a time; split them over two calls.`);
   const idsIn = paths.map((x) => { const seg = segments(/^(itm|thg)_/i.test(x) ? `/items/${x}` : x); return seg[0] === "items" && seg[1] && seg.length === 2 ? seg[1] : null; });
@@ -517,18 +546,43 @@ async function catMany(paths: string[], flags: Flags, ctx: ShCtx): Promise<ShOut
   if (flags.has("offset")) return fail("--offset is for one item: cat /items/<id> --offset N.");
   const a = toArgs("cat", flags, "cat");
   if ("error" in a) return fail(String(a.error));
-  const share = Math.max(500, Math.min(Number(a.max_chars ?? 15_000), Math.floor((SH_CAP - 1_000) / paths.length) - 400));
+  const budget = SH_CAP - 700;
+  const sep = "\n\n----------\n\n";
+  const asked = a.max_chars !== undefined ? Math.min(Number(a.max_chars), FETCH_CAP) : FETCH_CAP;
+  const share = Math.max(500, Math.min(asked, Math.floor(budget / paths.length) - 400));
+  const read = async (id: string, max: number) => {
+    const r = await ctx.call("fetch", { ...a, id, max_chars: max, _exact: true });
+    const x = sc(r);
+    const shown = typeof x.text === "string" ? x.text.length : 0;
+    const start = typeof x.offset === "number" ? x.offset : 0;
+    return { r, body: toShellWords(textOf(r)).replace(ctx.dataNote, "").trimEnd(), shown, start, total: typeof x.totalChars === "number" ? x.totalChars : shown };
+  };
+  const got: Awaited<ReturnType<typeof read>>[] = [];
+  for (const id of idsIn as string[]) got.push(await read(id, share));
+  // what each cut item still has after its start, and what it could take
+  const want = got.map((g) => (g.r.isError ? 0 : Math.max(0, Math.min(g.total - g.start, asked) - g.shown)));
+  // every part after the first loses its As of line, so it is not counted
+  const firstLine = (t: string) => (t.indexOf("\n") >= 0 ? t.indexOf("\n") + 1 : 0);
+  let spare = budget - got.reduce((n, g, i) => n + g.body.length - (i && !g.r.isError ? firstLine(g.body) : 0), 0) - sep.length * (got.length - 1);
+  const give = got.map(() => 0);
+  // water-fill: the smallest needs first, each taking at most an even part of what is left
+  const order = want.map((w, i) => i).filter((i) => want[i]! > 0).sort((x, y) => want[x]! - want[y]!);
+  order.forEach((i, k) => { const g = Math.max(0, Math.min(want[i]!, Math.floor(spare / (order.length - k)))); give[i] = g; spare -= g; });
+  // a rest of a quarter or less of what is shown comes whole, while the answer still fits
+  for (const i of order) {
+    const now = got[i]!.shown + give[i]!, rest = want[i]! - give[i]!;
+    if (rest > 0 && rest <= now / 4 && rest <= spare + 1_000) { give[i] = want[i]!; spare -= rest; }
+  }
+  for (const i of order) if (give[i]! > 0) got[i] = await read(idsIn[i]!, got[i]!.shown + give[i]!);
   const parts: string[] = [];
   let haveHead = false;
-  for (const id of idsIn as string[]) {
-    const r = await ctx.call("fetch", { ...a, id, max_chars: share });
-    const body = toShellWords(textOf(r)).replace(ctx.dataNote, "").trimEnd();
+  got.forEach((g, i) => {
+    if (g.r.isError) { parts.push(`${idsIn[i]}: ${g.body}`); return; }
     // the As of line once, at the top
-    if (r.isError) { parts.push(`${id}: ${body}`); continue; }
-    parts.push(haveHead ? body.split("\n").slice(1).join("\n") : body);
+    parts.push(haveHead ? g.body.split("\n").slice(1).join("\n") : g.body);
     haveHead = true;
-  }
-  return done(parts.join("\n\n----------\n\n"), ctx);
+  });
+  return done(parts.join(sep), ctx);
 }
 
 /** find "<words>" [in] [/<kind>] [--flags]: search, laid out one line per row with a snippet. */
@@ -563,6 +617,16 @@ async function find(pos: string[], flags: Flags, raw: string[], ctx: ShCtx, fold
   if (!query && !Object.keys(a).some((k) => !["limit", "offset", "sort", "tz", "consolidate", "group", "understand"].includes(k))) {
     return fail('find needs words or a filter: find "globex renewal", find /mail --since 7d, find --from me --sort newest.');
   }
+  // A5: an is: word that covers one kind, asked of another kind, says so instead of "nothing matches"
+  const kindAsked = folder ?? (a.type ? Object.keys(FOLDERS).find((k) => FOLDERS[k]!.type === String(a.type).toLowerCase()) ?? folderOf(String(a.type)) : null);
+  if (kindAsked) {
+    for (const m of query.matchAll(/(?:^|\s)is:([a-z-]+)/gi)) {
+      const scope = IS_SCOPE[m[1]!.toLowerCase()];
+      if (!scope || scope.kinds.includes(kindAsked)) continue;
+      const cmd = ["find", ...words.map(quoteArg), ...flagArgs(flags, ["type", "offset"])].join(" ");
+      return fail(nextLine(`is:${m[1]} covers ${scope.about} only, so it never matches in /${kindAsked} (${FOLDERS[kindAsked]!.about}). Searchable cannot tell which ${FOLDERS[kindAsked]!.about} wait on the person. For ${scope.about}:`, cmd));
+    }
+  }
   const r = await ctx.call("search", a);
   if (r.isError) return errorOut(r);
   const s = sc(r);
@@ -575,25 +639,37 @@ async function find(pos: string[], flags: Flags, raw: string[], ctx: ShCtx, fold
   // the paging lines are sh's own, from what this answer really shows (N8)
   const msg = toShellWords(String(s.message ?? ""), {}).split("\n")
     .filter((l) => !/^More: |^That is every match\.$|left out to keep this answer under/.test(l))
-    .map((l) => l.replace(/ Showing \d+ to \d+ of \d+[.:]?$/, ""));
+    .map((l) => l.replace(/ Showing \d+ to \d+ of \d+[.:]?$/, "").replace(/ To run it: find (?:"(?:[^"\\]|\\.)*"|\S+)\.?/, ""));
+  // A5: the suggested search is the exact command, alone on its line, keeping every flag it was counted with
+  // (--since stays unless the time is what it drops), so its count is true for the command printed
+  const sug = s.suggestion as { kind?: string; query?: string | null; n?: number | null } | undefined;
+  const tryLine = sug?.query
+    ? nextLine("To run the suggested search:", ["find", quoteArg(sug.query), ...flagArgs(flags, ["offset", "understand", "debug", "source", "type", "container", "in", "from", "with", "status", "amount", ...(sug.kind === "widen_time" ? ["since", "until", "window", "time"] : [])])].join(" "))
+    : "";
   // an empty kind folder: the index holds none of that kind, said plainly (I8)
   const onlyPaging = ![...flags.keys()].some((k) => !["sort", "limit", "offset", "tz"].includes(k));
   if (folderIn && !query && !rows.length && offset === 0 && onlyPaging) {
     const head = [msg[0] ?? "", ...msg.slice(1, 3).filter((l) => /catching up/i.test(l))].join("\n");
     return done(`${head}\nThere are no ${FOLDERS[folderIn]!.about} in this index. ls / lists the kinds it holds.`, ctx);
   }
-  const lines = rowLines(rows, offset, tz, ctx, true);
+  const lines = rowLines(rows, offset, tz, ctx, true, a.group === "message");
   const headText = msg.join("\n");
   const kept = fit(lines, headText.length + 600);
   const nextOffset = kept < rows.length ? offset + kept : s.nextOffset ?? null;
   const cut = rows.length - kept;
   const asked = Number(flags.get("limit"));
+  // A13: with more than two pages still to go at this size, say --limit goes up to 50, so fewer calls read the rest
+  const left = nextOffset !== null ? total - nextOffset : 0;
+  const raise = !cut && kept < 50 && left > kept * 2 ? ` ${left.toLocaleString("en-US")} more: --limit takes up to 50 a page.` : "";
   const status = rows.length
-    ? `Showing ${offset + 1} to ${offset + kept} of ${total.toLocaleString("en-US")}.${cut ? ` The rest of this page did not fit in ${SH_CAP.toLocaleString("en-US")} characters.` : ""}${asked > 50 ? " --limit goes up to 50 a page." : ""}`
+    ? `Showing ${offset + 1} to ${offset + kept} of ${total.toLocaleString("en-US")}.${cut ? ` The rest of this page did not fit in ${SH_CAP.toLocaleString("en-US")} characters.` : ""}${asked > 50 ? " --limit goes up to 50 a page." : raise}`
     : "";
   const tail = rows.length ? "Read one: cat /items/<id>." : "";
+  // A3: chat rows folded into one per conversation: how many messages they stand for, and the exact command for each
+  const folded = a.group === "message" ? [] : rows.slice(0, kept).filter((r) => r.kind === "message" && Number(r.facets?.conversationMatches) > 1);
+  const each = folded.length ? nextLine(`${folded.length === 1 ? "A chat row stands" : "Chat rows stand"} for a whole conversation (${folded.reduce((n, r) => n + Number(r.facets.conversationMatches), 0)} matching messages and replies in ${folded.length === 1 ? "the one" : "the ones"} above). Each message, with its replies (add --raw for every reply on its own row):`, nextCommand(raw, "group", "message", ["offset"])) : "";
   const next = nextOffset !== null ? nextLine("Next page:", nextCommand(raw, "offset", nextOffset)) : rows.length ? "That is every match." : "";
-  return done([headText, ...lines.slice(0, kept), "", tail, status, next].filter((x, i) => x || i === 0).join("\n"), ctx);
+  return done([headText, ...lines.slice(0, kept), "", tail, each, status, tryLine, next].filter((x, i) => x || i === 0).join("\n"), ctx);
 }
 
 /** grep "<words>" /items/<id>: the lines of one item that have every word; grep in a kind folder is find. */
@@ -653,7 +729,14 @@ async function timelineCmd(subject: string, flags: Flags, ctx: ShCtx, fromPath =
   if ("error" in a) return fail(String(a.error));
   const x = subject.trim();
   const given = (["entity", "query", "item"] as const).filter((k) => a[k]);
-  if (x && given.length) return fail(`Give the subject once: timeline ${quoteArg(x)}, or --${given[0]}.`);
+  // run 11: --item, --entity and --query replace the subject; given with words too, the flag wins and the answer says so
+  if (x && given.length > 1) return fail(`Give one subject: timeline ${quoteArg(x)}, or one of --item, --entity, --query.`);
+  if (x && given.length) {
+    const r = await ctx.call("timeline", a);
+    if (r.isError) return errorOut(r);
+    const [first = "", ...restLines] = toShellWords(textOf(r)).split("\n");
+    return done([first, `This follows --${given[0]} ${quoteArg(String(a[given[0]!]))}; --${given[0]} replaces the subject, so "${x}" was left out.`, ...restLines].join("\n"), ctx);
+  }
   if (!x && !given.length) return fail('timeline needs a subject: timeline Priya, timeline globex.com, timeline itm_..., or timeline --query "pilot launch".');
   if (given.length) return passThrough(await ctx.call("timeline", a), ctx);
   if (/^(itm|thg)_/i.test(x)) return passThrough(await ctx.call("timeline", { ...a, item: x }), ctx);

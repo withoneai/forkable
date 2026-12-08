@@ -25,7 +25,7 @@ import { isoInZone, ymdInZone } from "../time/format.js";
 import { sortMoment, timeOf } from "../time/when.js";
 import type { SortOrder } from "../api-types.js";
 import { survive, thingIdsOf, thingViews, type ThingView as ThingViewT } from "../consolidate/view.js";
-import { guidanceFor } from "./guidance.js";
+import { guidanceFor, unknownWords } from "./guidance.js";
 
 export const RRF_K = 60;
 /** Cosine distance past which a vector neighbour is not a match (similarity under 0.25). */
@@ -58,6 +58,12 @@ export const RELEVANCE = {
   textlessClose: 0.3,
   /** A title alone (no word of the query in the item) counts when it is at least this like the words: "globx" for Globex, never "the" for "the-praxs". */
   titleClose: 0.5,
+  /**
+   * In a time sort (newest first) a meaning-only match joins the items that have the words only this close
+   * (similarity 0.65 and up): a near miss dated today would otherwise lead the list ahead of the thing asked
+   * for (round 3, N2). With no item holding the words, `vecClose` decides as usual.
+   */
+  timeVecClose: 0.35,
   /** When nothing matches well, this many of the nearest are shown, said to be loosely related. */
   looseKeep: 10,
   /** Bulk mail (newsletters, promotions, automated senders) found by meaning only weighs this much against mail a person wrote. */
@@ -112,6 +118,23 @@ export function relevanceFloor(rows: FloorRow[], opts: { meaning?: boolean; phra
   const kept = [...near, ...titled].slice(0, R.looseKeep);
   for (const r of kept) why.set(r.id, "loose");
   return { keep: new Set(kept.map((r) => r.id)), loose: kept.length > 0, matched: 0, why };
+}
+
+/**
+ * The meaning matches a time sort keeps (N2, round 3): none from a words-only model (sample vectors measure the
+ * words); beside items that have the words, only the very close (`timeVecClose`); alone, the close (`vecClose`).
+ * With nothing close and nothing with the words, the meaning matches stay as they are for the relevance floor.
+ */
+export function timeSortMeaning<T extends { d: number }>(vec: T[], kwCount: number, semantic: boolean): T[] {
+  const cut = kwCount > 0 ? RELEVANCE.timeVecClose : RELEVANCE.vecClose;
+  const strong = vec.filter((v) => semantic && v.d <= cut);
+  return strong.length || kwCount ? strong : vec;
+}
+
+/** The query's plain words (three letters or more, no digits) include one that no item holds: the nearest rows are noise (round 3, B13). */
+export async function looseIsNoise(ctx: EngineCtx, userId: string, text: string): Promise<boolean> {
+  const words = [...new Set((text.match(/[\p{L}][\p{L}\p{N}'-]{2,}/gu) ?? []).map((w) => w.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()).filter((w) => !/\d/.test(w)))].slice(0, 8);
+  return words.length > 0 && (await unknownWords(ctx, userId, words)).length > 0;
 }
 
 /** Mail nobody wrote to the person: a newsletter, a promotion, an automated sender (B13: under person-written mail by meaning). */
@@ -1306,10 +1329,7 @@ export async function hybridSearch(ctx: EngineCtx, userId: string, req: SearchRe
     if (qv.vector) vec = await vectorIds(ctx, userId, embedder.id, qv.vector, filters.where, filters.extra);
     // in time order a meaning match counts only when it is close on its own: a near miss dated today would
     // otherwise come first (N2). Words-only sample vectors measure the words, so there the words decide.
-    if (timeSort && vec.length) {
-      const strong = vec.filter((v) => status.semantic && !embedder.local && v.d <= VEC_CLOSE);
-      if (strong.length || kw.length) vec = strong;
-    }
+    if (timeSort && vec.length) vec = timeSortMeaning(vec, kw.length, status.semantic && !embedder.local);
     for (const v of vec) vecD.set(v.id, v.d);
     mark("vector");
     // every word together found nothing and no semantic arm can stand in: any of the words (D44).
@@ -1364,13 +1384,16 @@ export async function hybridSearch(ctx: EngineCtx, userId: string, req: SearchRe
   }
 
   let LIST_ROWS = Infinity;
+  // raw lists every record as it is (consolidate: false), in plain time order
+  const consolidateList = req.consolidate !== false;
   // items for the candidates (text) or the newest N (filters only)
   let ordered = hasText
     ? fused.length ? await rows<ItemRowLite>(ctx, sql`select i.* from items i where ${candidateWhere}`) : []
     : noWords ? [] : await (async () => {
       const { where } = await listed(filters);
       // the rows a page needs and more, so a deep page is never empty while the total says there are more
-      return rows<ItemRowLite>(ctx, sql`select i.* from items i where ${where} ${timeOrderSql(sort, ctx.now())} limit ${LIST_ROWS = Math.min(PLAN_OPTS.listingRead, Math.max(PLAN_OPTS.listRows, offset + limit + Math.min(100, PLAN_OPTS.listRows)))}`);
+      // a listing by time puts calendar answers sent as mail after the rest, as a search with words does (round 3, I6)
+      return rows<ItemRowLite>(ctx, sql`select i.* from items i where ${where} ${timeOrderSql(sort, ctx.now(), consolidateList)} limit ${LIST_ROWS = Math.min(PLAN_OPTS.listingRead, Math.max(PLAN_OPTS.listRows, offset + limit + Math.min(100, PLAN_OPTS.listRows)))}`);
     })();
 
   mark("rows");
@@ -1386,6 +1409,9 @@ export async function hybridSearch(ctx: EngineCtx, userId: string, req: SearchRe
       return { id: it.id, kw: f?.kw != null, title: f?.title != null, titleSim: titleSim.get(it.id) ?? null, exact: exact.itemIds.includes(it.id), d: vecD.get(it.id) ?? null,
         textless: ["person", "company", "record"].includes(it.kind) && (it.body ?? "").trim().length < TEXTLESS_BODY };
     }), { meaning: status.semantic && !embedder.local, phrase: phraseOnly });
+    // nothing matched, and a word of the query is in no item at all ("xyzzy plugh"): the nearest few are not
+    // loosely related, they are noise; gibberish finds nothing (round 3, B13)
+    if (fl.loose && await looseIsNoise(ctx, userId, text)) { fl.keep.clear(); fl.why.clear(); fl.loose = false; }
     keptBy = fl.why;
     if (fl.keep.size < ordered.length) {
       ordered = ordered.filter((it) => fl.keep.has(it.id));
@@ -1757,12 +1783,14 @@ export function timeOrder(sort: Exclude<SortOrder, "best">, now: number): (a: It
 
 /** The same order in SQL, for a page of filters only. */
 export const MOMENT_SQL = sql`coalesce(case when i.kind in ('event', 'meeting_note') then (i.facets->>'start')::timestamptz when i.kind in ('doc', 'person', 'company', 'record') then i.updated_at end, i.occurred_at)`;
-function timeOrderSql(sort: SortOrder, at: Date): SQL {
+function timeOrderSql(sort: SortOrder, at: Date, repliesLast = false): SQL {
   const now = sql`${at.toISOString()}::timestamptz`;
+  // calendar answers and invitations sent as mail after the rest (round 3, I6): in SQL, so every page agrees
+  const first = repliesLast ? sql`(i.kind = 'email_thread' and i.title ~* ${CALENDAR_REPLY_RE}) asc, ` : sql``;
   // ties end on the id, so a page is the same whichever plan read it (perf round 3)
-  if (sort === "oldest") return sql`order by ${MOMENT_SQL} asc, i.id`;
-  if (sort === "upcoming") return sql`and ${MOMENT_SQL} > ${now} order by ${MOMENT_SQL} asc, i.id`;
-  return sql`order by (${MOMENT_SQL} > ${now}) asc, case when ${MOMENT_SQL} <= ${now} then ${MOMENT_SQL} end desc, ${MOMENT_SQL} asc, i.id`;
+  if (sort === "oldest") return sql`order by ${first}${MOMENT_SQL} asc, i.id`;
+  if (sort === "upcoming") return sql`and ${MOMENT_SQL} > ${now} order by ${first}${MOMENT_SQL} asc, i.id`;
+  return sql`order by ${first}(${MOMENT_SQL} > ${now}) asc, case when ${MOMENT_SQL} <= ${now} then ${MOMENT_SQL} end desc, ${MOMENT_SQL} asc, i.id`;
 }
 
 /** since / until / time on the request (REST, MCP, CLI): the same range a typed filter would make, in the reader's zone. */

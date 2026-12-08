@@ -111,7 +111,7 @@ export async function mergeInto(tx: Tx, userId: string, keepId: string, mergeId:
     attributes: { ...(gone.attributes ?? {}), mergedKeys: keys.map((k) => k.key), mergedLinks: links.map((l) => [l.itemId, l.role, l.sourceId]), ...(movedPeople.length ? { mergedPeople: movedPeople } : {}), keptName: keep.name },
   }).where(eq(entities.id, mergeId));
   await tx.update(entities).set({
-    name: betterName(keep.name, gone.name),
+    name: keep.isSelf ? keep.name : betterName(keep.name, gone.name),
     primaryEmail: keep.primaryEmail ?? gone.primaryEmail,
     domain: keep.domain ?? gone.domain,
     title: keep.title ?? gone.title,
@@ -165,6 +165,11 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
   let id: string;
   if (unique.length === 0) {
     if (!w.name && !w.email && !w.domain) return null;
+    // the owner goes by one name everywhere: their One account's, when it has one (round 3, I2)
+    if (w.self) {
+      const own = ((await tx.execute(sql`select name from users where id = ${env.userId}`)).rows[0] as { name: string | null } | undefined)?.name?.trim();
+      if (own) w.name = own;
+    }
     id = newId("ent");
     await tx.insert(entities).values({
       id, userId: env.userId, type: w.type,
@@ -188,7 +193,8 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
     const [cur] = await tx.select().from(entities).where(eq(entities.id, id));
     if (cur) {
       const isMailbox = !!(cur.attributes as { mailbox?: boolean } | null)?.mailbox;
-      const name = w.service && w.name ? w.name : isMailbox ? cur.name : w.name ? betterName(cur.name, w.name) : cur.name;
+      // the owner keeps the one name they go by (round 3, I2); a mail's display name never renames them
+      const name = cur.isSelf ? cur.name : w.service && w.name ? w.name : isMailbox ? cur.name : w.name ? betterName(cur.name, w.name) : cur.name;
       await tx.update(entities).set({
         name, primaryEmail: cur.primaryEmail ?? w.email ?? null, domain: cur.domain ?? w.domain ?? null,
         title: w.title ?? cur.title, isSelf: cur.isSelf || !!w.self, lastSeenAt: env.now,

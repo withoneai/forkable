@@ -6,7 +6,7 @@
 // tool surface is final and only gets richer when core exports more.
 
 import type { ApiSource, ItemKind, ResultRow } from "@searchable/core";
-import { dayText, dueDayOf, durationMs, PLATFORM_NAMES, platformName as corePlatformName, plainSourceError, relativeDay } from "@searchable/core";
+import { dayText, dueDayOf, durationMs, PLATFORM_NAMES, platformName as corePlatformName, plainSourceError, relativeDay, relativeText } from "@searchable/core";
 
 // ---------- time zones ----------
 
@@ -91,7 +91,13 @@ export function dayOnly(v: unknown, tz: string, now: Date): string | null {
 }
 
 /** "5 days ago, Tue 1 Dec 10:02 GMT+3"; a date-only value is its calendar day ("in 2 days, Tue 8 Dec"), never moved by zone. */
-export const human = (iso: string, tz: string, now: Date, dateOnly = false) => (dateOnly ? dayHuman(iso, tz, now) : null) ?? `${relative(iso, now)}, ${local(iso, tz, now, dateOnly)}`;
+/**
+ * A8: one rule for "N days ago" everywhere an item's time is said (find, cat, timeline, changes): core's
+ * relativeText, which counts calendar days in the reader's zone, the same words core's when.human uses.
+ */
+export const human = (iso: string, tz: string, now: Date, dateOnly = false) => (dateOnly ? dayHuman(iso, tz, now) : null) ?? `${relativeText(Date.parse(iso), now.getTime(), tz)}, ${local(iso, tz, now, dateOnly)}`;
+/** A8: the word before a time: an event that already began "started", never "starts 40 days ago". */
+export const whenWord = (kind: string, at: string | null | undefined, now: Date): string => (kind === "starts" && at && Date.parse(at) <= now.getTime() ? "started" : kind);
 
 // ---------- time words for since / until / time (A-10) ----------
 

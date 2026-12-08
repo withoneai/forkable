@@ -13,17 +13,19 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { contentNotes, findEntity, ownerIdentity, namesMatch, canonicalItemOf, catchingUp, changes, readSince, dbSchema, resolveZone, entityChips, entityItemIds, history, readerZone, staleSourceIds, timeEnvelope, timeline, hybridSearch, parseQuery, PLATFORM_NAMES, runChatTurn, SearchError, TYPE_ALIASES, type ChatEvent, type EntityChip, type OpValue, type ResultRow } from "@searchable/core";
 import { HAS_VALUES, IS_VALUES } from "@searchable/core/query/parse";
 import { MCP_LIMIT, takeCall, tooMany } from "./rate-limit.js";
-import { accountOf, calendarDay, dayOnly, readAttendees, ANSWER_CAP, cleanText, compactFreshness, compactThing, listRow, prune, refThing, human, isoIn, local, platformName, readWindow, ROW_PEOPLE, ROW_SNIPPET, rowsThatFit, TIME_HELP, toThing, validZone, valueText, type Thing } from "./mcp-shape.js";
+import { whenWord, accountOf, calendarDay, dayOnly, readAttendees, ANSWER_CAP, cleanText, compactFreshness, compactThing, listRow, prune, refThing, human, isoIn, local, platformName, readWindow, ROW_PEOPLE, ROW_SNIPPET, rowsThatFit, TIME_HELP, toThing, validZone, valueText, type Thing } from "./mcp-shape.js";
 
 const { settings: settingsTable, entityMatches, items: itemsTable } = dbSchema;
 
+/** A kind as a plural, for counts ("Linear issues 34 new"). */
+const KIND_PLURAL: Partial<Record<string, string>> = { email_thread: "mail", message: "messages", event: "events", meeting_note: "meeting notes", deal: "deals", task: "issues", doc: "docs", note: "notes", person: "people", company: "companies" };
 /** How a kind reads in one word. */
 const KIND_WORD: Partial<Record<string, string>> = { email_thread: "mail", message: "message", event: "event", meeting_note: "meeting notes", deal: "deal", task: "issue", doc: "doc", note: "note", person: "person", company: "company" };
 import type { AppEnv, Deps } from "./deps.js";
 import { ApiError } from "./errors.js";
 import { origins, resolveBearer, TokenProblem, wwwAuthenticate, type Bearer, type PgOAuthProvider } from "./oauth.js";
 import { entityDetail, itemDetail, rowsFor, sourcesResponse } from "./views.js";
-import { runSh, toShellWords } from "./sh/index.js";
+import { nearest as nearestNames, runSh, toShellWords } from "./sh/index.js";
 import { SH_COMMAND_HELP, SH_DESCRIPTION } from "./sh/guide.js";
 
 /**
@@ -235,6 +237,8 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
    * rows itself and fits them to its own cap, so search then hands over the whole page.
    */
   let forShell = false;
+  /** True while sh's multi-item cat asks fetch for exactly max_chars (it shares one budget between the items, A4). */
+  let exactChars = false;
   const fits = (lines: string[], rows: unknown[], fixedText: number, fixedStructured: number) => (forShell ? rowsThatFit(lines, [], fixedText, 0, ANSWER_CAP, Infinity) : rowsThatFit(lines, rows, fixedText, fixedStructured));
   /**
    * Every tool: the scope, the app's calls a minute, and a time limit with a message that says what
@@ -380,7 +384,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
   const thingText = (t: Thing, n: number, f: Frame): string => {
     const where = `${platformName(t.sources[0]!.platform)}${t.sources[0]!.account ? `, ${t.sources[0]!.account}` : ""}`;
     const also = t.sources.length > 1 ? `; also in ${t.sources.slice(1).map((s) => platformName(s.platform)).join(", ")}` : "";
-    const lines = [`${n}. ${t.title} [${where} ${KIND_WORD[t.kind] ?? t.kind}${also}] ${t.when.kind} ${t.when.human}${t.stale ? " (source not current)" : ""}`, `   id ${t.id} · ${t.url}`];
+    const lines = [`${n}. ${t.title} [${where} ${KIND_WORD[t.kind] ?? t.kind}${also}] ${whenWord(t.when.kind, t.when.at, f.now)} ${t.when.human}${t.stale ? " (source not current)" : ""}`, `   id ${t.id} · ${t.url}`];
     const fx = facetLine(t, f);
     if (fx) lines.push(`   ${fx}`);
     if (t.people.length) lines.push(`   ${t.people.slice(0, ROW_PEOPLE).map((p) => `${p.role} ${p.name}${p.email ? ` <${p.email}>` : ""}`).join("; ")}${t.people.length > ROW_PEOPLE ? `; and ${t.people.length - ROW_PEOPLE} more (fetch)` : ""}`);
@@ -544,7 +548,24 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     if (resDebug) structured.debug = resDebug;
     if (res.partial) structured.partial = res.partial;
     if (f.catchingUp) structured.catchingUp = f.catchingUp;
-    const partialNote = res.partial?.text ?? "";
+    // A10: "best first ranks the best 100" only when that cap took something away, said so its numbers cannot read
+    // against the match count (4 matches next to "24 items have these words" was the cap not applying at all)
+    const pr = res.partial;
+    const partialNote = !pr ? "" : pr.reason !== "ranked" ? pr.text
+      : pr.matches != null && pr.matches <= pr.read ? ""
+      : `Best first reads only the best ${pr.read} of the ${pr.matches == null ? `more than ${pr.read}` : pr.matches.toLocaleString("en-US")} items that have these words. Sort by newest (or add a date) to go through all of them.`;
+    // A5: a channel, folder or project no item is in is named as such, with the close names, never "Without it, N match"
+    if (!res.total && !offset) {
+      const asked = parseQuery(q, f.now).clauses.flatMap((c) => (c.kind === "op" && c.key === "container" && !c.negate ? c.values.filter((v) => v.t === "text").map((v) => String(v.v).toLowerCase().replace(/^#/, "")) : []));
+      for (const v of asked) {
+        const any = await deps.db.execute(sql`select 1 from items where user_id = ${userId} and deleted_at is null and strpos(lower(coalesce(container, '')), ${v}) > 0 limit 1`);
+        if (any.rows.length) continue;
+        const all = (await deps.db.execute(sql`select container, count(*)::int as n from items where user_id = ${userId} and deleted_at is null and coalesce(container, '') <> '' group by 1 order by 2 desc limit 3000`)).rows as { container: string }[];
+        const close = nearestNames(v, all.map((x) => x.container));
+        res.suggestion = { kind: "nearest", text: `No channel, folder or project is named "${v}".${close.length ? ` Close names: ${close.join(", ")}.` : ""}`, query: null, n: null } as typeof res.suggestion;
+        break;
+      }
+    }
     if (res.suggestion) structured.suggestion = prune(res.suggestion);
     // "Nothing matches with From Priya" reads mid-sentence: the filter's label in lower case (N11)
     const sgText = res.suggestion ? res.suggestion.text.replace(/^(Nothing matches with )([A-Z])(?=[a-z])/, (_m, a: string, c: string) => a + c.toLowerCase()) : "";
@@ -555,7 +576,8 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     const filterWords = (flt: string) => flt.replace(/^(after|before):("?)(\d{4}-\d{2}-\d{2}T[^"\s]+)\2$/, (_m, k: string, _q: string, iso: string) => `${k === "after" ? "since" : "until"} ${Number.isNaN(Date.parse(iso)) ? iso : local(iso, f.tz, f.now)}`);
     const readAs = channelNote + (!understand ? "" : res.understood.length ? `Understood: ${res.understood.map((u) => `"${u.phrase}" as ${filterWords(u.filter)}`).join(", ")}. Searched as: ${instants(res.searchedAs)}\n` : `Nothing in the query read as a filter. Searched as: ${instants(res.searchedAs)}\n`);
     const problems = res.parsed.errors.length ? ` (${res.parsed.errors.map((e) => e.message).join("; ")})` : "";
-    const sortNote = r.sort === "newest" ? " Newest first." : r.sort === "upcoming" ? " Coming up, soonest first." : r.sort === "oldest" ? " Oldest first." : "";
+    // A10: a due-date window is a filter; the order is still by when each happened, never by due date
+    const sortNote = r.sort === "newest" && args.time === "due" ? " Newest first by when each was made, not by due date." : r.sort === "newest" ? " Newest first." : r.sort === "upcoming" ? " Coming up, soonest first." : r.sort === "oldest" ? " Oldest first." : "";
     // B15-11: the phrase only when it is words a person typed, never the filter syntax it became
     const phrase = r.timeFilter?.phrase && !/[a-z]+:\S/i.test(r.timeFilter.phrase) ? r.timeFilter.phrase : null;
     const timeNote = r.timeFilter ? ` Time: ${phrase ? `${phrase}, ` : ""}${r.timeFilter.since ? `from ${local(r.timeFilter.since, f.tz, f.now)}` : ""}${r.timeFilter.since && r.timeFilter.until ? " " : ""}${r.timeFilter.until ? `until ${local(r.timeFilter.until, f.tz, f.now)}` : ""}${r.timeFilter.field && r.timeFilter.field !== "happened" ? ` (${r.timeFilter.field})` : ""}.` : "";
@@ -589,6 +611,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       id: z.string().min(1).max(80),
       offset: z.number().int().min(0).max(10_000_000).default(0),
       max_chars: capped(100, FETCH_MAX_CHARS, FETCH_DEFAULT_CHARS).describe("Characters of text per call"),
+      last: z.number().int().min(1).max(500).optional().describe("A thread: start at its newest N messages"),
       tz: tzArg,
     }).strict(),
     outputSchema: out("thing", false),
@@ -617,10 +640,42 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     const starts: number[] = [];
     let at = 0;
     for (const m of msgTexts) { starts.push(at); at += m.length + 2; }
-    const full = parts.length ? msgTexts.join("\n\n") : d.body || d.parts.map((p) => [p.title, p.text].filter(Boolean).join("\n")).join("\n\n");
-    const offset = Math.min(args.offset ?? 0, full.length);
+    const ownText = parts.length ? msgTexts.join("\n\n") : d.body || d.parts.map((p) => [p.title, p.text].filter(Boolean).join("\n")).join("\n\n");
+    // A1: one thing kept in several tools (a calendar event and its meeting notes) reads as all of its records'
+    // text: notes and docs first, then this record's own, then the other copies, each under a line naming it.
+    // A copy whose text is the same as one already shown is not repeated.
+    const recordId = (await canonicalItemOf(deps.db, userId, args.id.trim())) ?? d.row.id;
+    const memberIds = [...new Set((t!.members ?? []).map((m) => m.id))].filter((m) => m.startsWith("itm_") && m !== recordId);
+    const sections: { id: string; label: string; platform: string; text: string; first: boolean }[] = [];
+    for (const mid of memberIds.slice(0, 5)) {
+      const md = await itemDetail(deps, userId, mid, f.tz).catch(() => null);
+      if (!md) continue;
+      const mparts = md.parts.filter((p) => p.kind === "message");
+      const mtext = (mparts.length ? mparts.map((p) => `${oneLine(p.author ?? "Someone")}${p.at ? `, ${dated(p.at)}` : ""}:\n${p.text}`).join("\n\n") : md.body || md.parts.map((p) => [p.title, p.text].filter(Boolean).join("\n")).join("\n\n")).trim();
+      if (!mtext || mtext === ownText.trim() || sections.some((x) => x.text === mtext)) continue;
+      sections.push({ id: mid, label: `${KIND_WORD[md.row.kind] ?? md.row.kind} from ${platformName(md.row.platform)}`, platform: md.row.platform, text: mtext, first: ["meeting_note", "note", "doc"].includes(md.row.kind) });
+    }
+    const block = (x: { id: string; label: string; text: string }) => `--- ${x.label[0]!.toUpperCase()}${x.label.slice(1)}, ${x.text.length.toLocaleString("en-US")} characters (${x.id}) ---\n${x.text}`;
+    const ownLabel = `--- This ${KIND_WORD[d.row.kind] ?? d.row.kind} (${platformName(d.row.platform)}) ---\n`;
+    const before = sections.filter((x) => x.first).map(block);
+    const after = sections.filter((x) => !x.first).map(block);
+    const own = ownText.trim() ? (sections.length ? ownLabel : "") + ownText : "";
+    const lead = before.length ? `${before.join("\n\n")}\n\n` : "";
+    // the thread's message starts move by whatever comes before them
+    const shift = own ? lead.length + (sections.length ? ownLabel.length : 0) : 0;
+    for (let i = 0; i < starts.length; i++) starts[i] = starts[i]! + shift;
+    const full = [...before, own, ...after].filter(Boolean).join("\n\n");
+    // A6: --last N starts at the Nth newest message of a thread, so the newest needs no guessed offset
+    if (args.last !== undefined && args.offset) return fail("Give offset or last, not both: last N reads the newest N messages, offset reads from a point.");
+    if (args.last !== undefined && parts.length < 2) return fail(`last: ${args.id} is ${parts.length === 1 ? "a single message" : `a ${KIND_WORD[d.row.kind] ?? d.row.kind}, not a thread`}. Read it whole with fetch, or use offset.`);
+    const lastFrom = args.last !== undefined ? starts[Math.max(0, parts.length - args.last)] ?? 0 : 0;
+    const offset = Math.min(args.last !== undefined ? lastFrom : args.offset ?? 0, full.length);
     const max = args.max_chars ?? FETCH_DEFAULT_CHARS;
-    const body = full.slice(offset, offset + max);
+    let body = full.slice(offset, offset + max);
+    // A4: never cut when what is left is small (a quarter of what was shown or less): the rest comes with it,
+    // unless the caller split a budget between several items and asked for exactly this much (sh's multi-item cat)
+    const left = full.length - (offset + body.length);
+    if (!exactChars && left > 0 && left <= body.length / 4 && body.length + left <= FETCH_MAX_CHARS + 2_000) body = full.slice(offset);
     const end = offset + body.length;
     const truncated = end < full.length;
     // B3: the structured form carries the text once (this part); each message in it is named by author, time and where it starts
@@ -648,9 +703,11 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       ...(parts.length ? { messageCount: parts.length, messages } : {}), ...(missing ? { messagesNotKept: missing } : {}), ...(event ? { event } : {}),
       properties: d.properties, text: body, truncated, offset, totalChars: full.length, nextOffset: truncated ? end : null,
     };
-    const head = [`${t!.title}`, `${platformName(d.row.platform)}${accountOf(d.row.sourceName) ? `, ${accountOf(d.row.sourceName)}` : ""} ${KIND_WORD[d.row.kind] ?? d.row.kind}; ${t!.when.kind} ${t!.when.human}`, t!.url];
+    const head = [`${t!.title}`, `${platformName(d.row.platform)}${accountOf(d.row.sourceName) ? `, ${accountOf(d.row.sourceName)}` : ""} ${KIND_WORD[d.row.kind] ?? d.row.kind}; ${whenWord(t!.when.kind, t!.when.at, f.now)} ${t!.when.human}`, t!.url];
     // an empty body or a first-seen date, said plainly (B16): never an empty document, never "edited today"
-    const notRead = contentNotes({ kind: d.row.kind, platform: d.row.platform, hasText: !!full.trim() || messages.length > 0, dateUnknown: /^date unknown/.test(t!.when.human) });
+    const notRead = contentNotes({ kind: d.row.kind, platform: d.row.platform, hasText: !!ownText.trim() || messages.length > 0, dateUnknown: /^date unknown/.test(t!.when.human) });
+    // A1: the event itself may have no text while its notes do: say where the text below comes from, once
+    if (notRead.text && sections.length) notRead.text = `This ${KIND_WORD[d.row.kind] ?? d.row.kind} has no text of its own in ${platformName(d.row.platform)}; the text below is its ${sections.map((x) => x.label).join(" and ")}.`;
     for (const m of [notRead.text, notRead.date]) if (m) head.push(m);
     if (notRead.text || notRead.date) Object.assign(out, prune({ textNotRead: notRead.text, dateNote: notRead.date }));
     if (offset === 0) {
@@ -664,16 +721,31 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       }
       const props = d.properties.filter((p) => !(event && /^(Starts|Ends|Calendar)$/i.test(p.label))).map((p) => `${p.label}: ${p.value}`);
       if (props.length) head.push(...props);
-      if (t!.sources.length > 1) head.push(`Also in: ${t!.sources.slice(1).map((s) => platformName(s.platform)).join(", ")}`);
+      // each other record by its id, so it can be read on its own (A1)
+      const otherIds = memberIds.length ? memberIds : [];
+      // A12: a copy in another account of the same tool names that account
+      const memberWhere = (m: string) => { const x = t!.members.find((y) => y.id === m); return `${platformName(x?.platform ?? "")}${x?.platform === d.row.platform && x?.account ? `, ${x.account}` : ""}`; };
+      if (otherIds.length) head.push(`Also in: ${otherIds.map((m) => `${memberWhere(m)} (${m})`).join(", ")}${sections.length ? "; its text is below." : ""}`);
+      else if (t!.sources.length > 1) head.push(`Also in: ${t!.sources.slice(1).map((s) => `${platformName(s.platform)}${s.platform === d.row.platform && s.account ? `, ${s.account}` : ""}`).join(", ")}`);
       for (const h of fieldHistory as { label: string; current: unknown; since?: string; values?: { value: unknown; from?: string }[] }[]) {
         const steps = (h.values ?? []).map((v) => `${valueText(v.value, f.tz, f.now)}${v.from ? ` from ${local(v.from, f.tz, f.now)}` : ""}`).join(", then ");
         head.push(`${h.label}: ${valueText(h.current, f.tz, f.now)}${h.since ? ` since ${local(h.since, f.tz, f.now)}` : ""}${steps ? ` (${steps})` : ""}`);
       }
+      // A3: a chat message is one of its conversation: say how many the index keeps and how to read them all
+      if (d.row.kind === "message") {
+        const conv = (await deps.db.execute(sql`select c.container, (select count(*)::int from items o where o.user_id = ${userId} and o.source_id = c.source_id and o.container = c.container and o.kind = 'message' and o.deleted_at is null) as n
+          from items c where c.id = ${recordId} and c.user_id = ${userId} and coalesce(c.container, '') <> ''`)).rows[0] as { container: string; n: number } | undefined;
+        if (conv && conv.n > 1) head.push(`This is one message of ${conv.n} kept from ${conv.container} in ${platformName(d.row.platform)}. The conversation, newest first: call search with container ${JSON.stringify(conv.container)}, group message, sort newest.`);
+      }
       if (parts.length) head.push(`${parts.length} message${parts.length === 1 ? "" : "s"}, oldest first${missing ? `; the thread has ${messageCount}, and ${missing} of them were not kept when it was read` : ""}:`);
-      else if (!full.trim()) head.push("No text was kept for this item (the source gives a title and fields only).");
+      // the plain "no text" statement only when contentNotes did not already say it (A1: never twice)
+      else if (!full.trim() && !notRead.text) head.push("No text was kept for this item (the source gives a title and fields only).");
     }
     // the next part's call on its own line, last, so sh turns it into a command alone on its line (N8)
-    const part = offset > 0 || truncated ? `\n\n[Characters ${offset.toLocaleString("en-US")} to ${end.toLocaleString("en-US")} of ${full.length.toLocaleString("en-US")}.${truncated ? "]\nTruncated: call fetch with id " + d.row.id + " and offset " + end + " for the rest." : " This is the end.]"}` : "";
+    // A6: a cut thread also offers its newest messages (the ones not reached), the newest being what an agent most often needs
+    const unread = truncated ? starts.filter((x) => x >= end).length : 0;
+    const newest = unread && args.last === undefined ? `\nNewest messages: call fetch with id ${d.row.id} and last ${Math.min(unread, 3)}.` : "";
+    const part = offset > 0 || truncated ? `\n\n[Characters ${offset.toLocaleString("en-US")} to ${end.toLocaleString("en-US")} of ${full.length.toLocaleString("en-US")}.${truncated ? "]\nTruncated: call fetch with id " + d.row.id + " and offset " + end + " for the rest." + newest : " This is the end.]"}` : "";
     const headText = head.map(oneLine).join("\n");
     return ok(`${f.head}\n${headText}\n\n${body}${part}`, out, `${f.head}\n${headText}${part}`);
   }));
@@ -744,11 +816,12 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     if (deals.length) lines.push("Deals:", ...deals.map((x) => `  ${x.title}${x.stage ? ` · stage ${x.stage}` : ""}${typeof x.amount === "number" ? ` · ${x.amount.toLocaleString("en-US")} ${x.currency ?? ""}`.trimEnd() : ""}${x.closes ? ` · closes ${dayOnly(x.closes, f.tz, f.now) ?? x.closes}` : ""}${x.sources.length > 1 ? ` · in ${x.sources.map(platformName).join(" and ")}` : ""} · id ${x.id}`));
     const upTotal = d.upcomingTotal ?? upcoming.length;
     lines.push(upcoming.length ? `Coming up (${upTotal}, soonest first):` : "Coming up: nothing on record.", ...upcoming.map((t) => `  ${local(t.when.at, f.tz, f.now)} · ${t.title} [${platformName(t.sources[0]!.platform)} ${KIND_WORD[t.kind] ?? t.kind}] id ${t.id}`), ...(upTotal > upcoming.length ? [`  ${upTotal - upcoming.length} more coming up (timeline with this id).`] : []));
-    lines.push("Latest:", ...(recent.length ? recent.map((t, i) => `  ${i + 1}. ${t.title} [${platformName(t.sources[0]!.platform)} ${KIND_WORD[t.kind] ?? t.kind}, ${t.when.kind} ${t.when.human}] id ${t.id}`) : ["  none"]));
+    lines.push("Latest:", ...(recent.length ? recent.map((t, i) => `  ${i + 1}. ${t.title} [${platformName(t.sources[0]!.platform)} ${KIND_WORD[t.kind] ?? t.kind}, ${whenWord(t.when.kind, t.when.at, f.now)} ${t.when.human}] id ${t.id}`) : ["  none"]));
     if (possibleMatches.length) lines.push(`Possibly the same ${e.type} (not merged; the person decides in Searchable):`, ...possibleMatches.map((m) => `  ${m.name}${m.email ? ` <${m.email}>` : ""} · ${Math.round(m.confidence * 100)}% sure · id ${m.id}`));
     if (d.merged?.length) lines.push(`Merged into this one: ${d.merged.map((m) => `${m.name}${m.email ? ` <${m.email}>` : ""}`).join("; ")}`);
-    lines.push("For the full history in order, call timeline with this id.");
-    return ok([f.head, ...lines.slice(1).map(oneLine)].join("\n"), { asOf: f.asOf, tz: f.tz, tzFrom: f.tzFrom, ...freshField(f.freshness), entity, people, deals, upcoming: upcoming.map(refThing), upcomingTotal: upTotal, recent: recent.map(refThing), possibleMatches, merged: d.merged ?? [], ...(others.length ? { others: others.map((c) => prune({ id: c.id, name: c.name, email: c.email, items: c.itemCount })) } : {}) }, `${f.head}\n${possibleMatches.length ? `${possibleMatches.length} possible duplicate(s) of this ${e.type}, not merged (possibleMatches). ` : ""}For the full history in order, call timeline with id ${e.id}.`);
+    // A13: a card with one item has no history to put in order
+    if (e.itemCount > 1) lines.push("For the full history in order, call timeline with this id.");
+    return ok([f.head, ...lines.slice(1).map(oneLine)].join("\n"), { asOf: f.asOf, tz: f.tz, tzFrom: f.tzFrom, ...freshField(f.freshness), entity, people, deals, upcoming: upcoming.map(refThing), upcomingTotal: upTotal, recent: recent.map(refThing), possibleMatches, merged: d.merged ?? [], ...(others.length ? { others: others.map((c) => prune({ id: c.id, name: c.name, email: c.email, items: c.itemCount })) } : {}) }, `${f.head}\n${possibleMatches.length ? `${possibleMatches.length} possible duplicate(s) of this ${e.type}, not merged (possibleMatches). ` : ""}${e.itemCount > 1 ? `For the full history in order, call timeline with id ${e.id}.` : ""}`);
   }));
 
   server.registerTool("timeline", {
@@ -789,7 +862,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     }
     const t = await timeline(deps.ctx, userId, { entityId, q: entityId ? undefined : args.query, itemId, tz: f.tz, limit: args.limit ?? 30, upcomingLimit: args.upcoming ?? 5 });
     const upcoming = await things(t.upcoming, f), allPast = await things(t.past, f);
-    const line = (x: Thing) => `  ${x.when.human} · ${x.when.kind} · ${oneLine(x.title)} [${platformName(x.sources[0]!.platform)} ${KIND_WORD[x.kind] ?? x.kind}${x.sources.length > 1 ? `; also in ${x.sources.slice(1).map((s) => platformName(s.platform)).join(", ")}` : ""}] id ${x.id}${x.snippet ? `\n      ${oneLine(x.snippet.slice(0, ROW_SNIPPET))}` : ""}`;
+    const line = (x: Thing) => `  ${x.when.human} · ${whenWord(x.when.kind, x.when.at, f.now)} · ${oneLine(x.title)} [${platformName(x.sources[0]!.platform)} ${KIND_WORD[x.kind] ?? x.kind}${x.sources.length > 1 ? `; also in ${x.sources.slice(1).map((s) => platformName(s.platform)).join(", ")}` : ""}] id ${x.id}${x.snippet ? `\n      ${oneLine(x.snippet.slice(0, ROW_SNIPPET))}` : ""}`;
     // B2: under about 20,000 characters, coming up first; the earliest of the past are what gets left out
     const upRows = upcoming.map(listRow), pastRows = allPast.map(listRow);
     const upChars = upcoming.reduce((n, x) => n + line(x).length + 1, 0), upJson = JSON.stringify(upRows).length;
@@ -869,7 +942,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     // the zone note says where the zone came from: "as asked" only when tz was given (B15.1)
     const ask = (lim: number) => changes(deps.ctx, userId, {
       since: sinceIso, cursor: args.cursor, limit: lim, offset: args.offset, tz: args.tz ? f.tz : undefined,
-      order: args.cursor ? "oldest" : "newest", leaveOutFirstRead: !args.cursor, platforms, entityId: ent?.id,
+      order: args.cursor ? "oldest" : "newest", leaveOutFirstRead: !args.cursor, platforms, entityId: ent?.id, breakdown: !args.cursor && !args.offset,
     });
     let c = await ask(limit);
     const offset = args.offset ?? 0;
@@ -879,13 +952,15 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       const items = await things(cc.changes.map((x) => x.item), f);
       // a change row is small (its id, what changed, when Searchable saw it, where): fetch the item for the rest
       const rows = cc.changes.map((x, i) => prune({
-        id: items[i]!.id, kind: items[i]!.kind, title: items[i]!.title, change: x.change, what: x.change === "new" ? "New" : x.change === "deleted" ? "Removed at the source" : zoned(x.fields.map((fl) => fl.sentence).join("; ")),
+        id: items[i]!.id, kind: items[i]!.kind, title: items[i]!.title, change: x.change, what: x.change === "new" ? "New" : x.change === "deleted" ? "Removed at the source" : zoned([...new Set(x.fields.map((fl) => fl.sentence))].join("; ")),
         fields: x.fields.length ? x.fields.map((fl) => ({ field: fl.field, from: fl.from, to: fl.to })) : null, seen: x.at, changedAt: x.changedAt, source: x.item.platform,
       }));
       // each line says when Searchable saw the change; a new item also says its own time (sent, starts)
       const lines = cc.changes.map((x, i) => {
         const t = items[i]!;
-        const what = x.change === "new" ? `${t.title}, ${t.when.kind} ${t.when.human}` : zoned(oneLine(x.summary));
+        // A9: two tracked fields that say the same thing (Linear's state and status) print once
+        const said = [...new Set(x.fields.map((fl) => fl.sentence))].join("; ");
+        const what = x.change === "new" ? `${t.title}, ${whenWord(t.when.kind, t.when.at, f.now)} ${t.when.human}` : zoned(oneLine(x.change === "changed" && said ? `${x.item.title}: ${said}` : x.summary));
         return oneLine(`${offset + i + 1}. ${x.change}: ${what} · seen ${local(x.at, f.tz, f.now)} [${platformName(x.item.platform)} ${KIND_WORD[x.item.kind] ?? x.item.kind}] · id ${t.id}`);
       });
       return { rows, lines };
@@ -909,11 +984,22 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     const head = args.cursor
       ? `${kept} new, changed or removed after the cursor${about}, oldest first.${more ? " More are waiting after these." : " That is everything so far."}`
       : `${total} new, changed or removed since ${sinceText}${about}, newest first by when Searchable saw them.${kept ? ` Showing ${offset + 1} to ${offset + kept}${cutForSize ? " (the rest of this page did not fit in 20,000 characters)" : ""}.` : ""}${c.firstReadLeftOut ? ` ${c.firstReadLeftOut} older items read for the first time in that time are left out.` : ""}`;
+    // A9: the first page says what the whole window holds, by tool and kind, so no call per source is needed to size it
+    const bySource = new Map<string, Map<string, { new: number; changed: number }>>();
+    for (const b of c.breakdown ?? []) {
+      const kinds = bySource.get(b.platform) ?? new Map<string, { new: number; changed: number }>();
+      const k = kinds.get(b.kind) ?? { new: 0, changed: 0 };
+      k[b.change] += b.n; kinds.set(b.kind, k); bySource.set(b.platform, kinds);
+    }
+    const sum = (m: Map<string, { new: number; changed: number }>) => [...m.values()].reduce((n, x) => n + x.new + x.changed, 0);
+    const breakdownLine = bySource.size > 1 || [...bySource.values()].some((m) => m.size > 1)
+      ? `By tool: ${[...bySource].sort((a, b) => sum(b[1]) - sum(a[1])).map(([p, m]) => [...m].map(([k, x]) => `${platformName(p)} ${KIND_PLURAL[k] ?? k} ${[x.new ? `${x.new} new` : "", x.changed ? `${x.changed} changed` : ""].filter(Boolean).join(", ")}`).join("; ")).join("; ")}.`
+      : "";
     // the poll line, then the next page last, so an answer that is cut ends with how to go on (N1)
     const poll = !more ? `To poll for what comes next: changes with cursor ${c.nextCursor}` : "";
     const nextLine = args.cursor ? (more ? `More: call changes again with cursor ${c.nextCursor}.` : "") : nextOffset !== null ? `More: call changes again with the same arguments and offset ${nextOffset}.` : "";
-    const text = [f.head, head, ...(kept ? lines.slice(0, kept) : [args.cursor ? "Nothing new since the cursor." : offset > 0 ? `No more: all ${total} were shown.` : "Nothing new, changed or removed in that time."]), poll, nextLine].filter(Boolean).join("\n");
-    return ok(text, { ...prune({ asOf: c.asOf, tz: c.tz, freshness: fresh(c.freshness), order: c.sort, total: c.total ?? null, offset: args.cursor ? null : offset, nextOffset, firstReadLeftOut: c.firstReadLeftOut || null, nextCursor: c.nextCursor }), more, changes: rows.slice(0, kept) }, [c.freshnessLine, f.catchUp, head, poll, nextLine].filter(Boolean).join("\n"));
+    const text = [f.head, head, breakdownLine, ...(kept ? lines.slice(0, kept) : [args.cursor ? "Nothing new since the cursor." : offset > 0 ? `No more: all ${total} were shown.` : "Nothing new, changed or removed in that time."]), poll, nextLine].filter(Boolean).join("\n");
+    return ok(text, { ...prune({ asOf: c.asOf, tz: c.tz, freshness: fresh(c.freshness), order: c.sort, total: c.total ?? null, offset: args.cursor ? null : offset, nextOffset, firstReadLeftOut: c.firstReadLeftOut || null, nextCursor: c.nextCursor, breakdown: c.breakdown ?? null }), more, changes: rows.slice(0, kept) }, [c.freshnessLine, f.catchUp, head, breakdownLine, poll, nextLine].filter(Boolean).join("\n"));
   }));
 
   server.registerTool("calendar", {
@@ -1076,15 +1162,17 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
   const callTool = async (name: string, a: Record<string, unknown>): Promise<CallToolResult> => {
     const tool = registered[name];
     if (!tool) return fail(`No tool ${name}.`);
-    const parsed = tool.inputSchema ? tool.inputSchema.safeParse(a) : { success: true, data: a };
+    const { _exact: _x, ...given } = a;
+    const parsed = tool.inputSchema ? tool.inputSchema.safeParse(given) : { success: true, data: given };
     if (!parsed.success) {
       const issue = parsed.error?.issues[0];
       const field = String(issue?.path[0] ?? "");
       return fail(`${field ? `${field}: ` : ""}${issue?.message ?? "not a value Searchable can read"}.`);
     }
-    const was = forShell;
+    const was = forShell, wasExact = exactChars;
     forShell = true;
-    try { return await tool.handler(parsed.data, {}); } finally { forShell = was; }
+    exactChars = a._exact === true;
+    try { return await tool.handler(parsed.data, {}); } finally { forShell = was; exactChars = wasExact; }
   };
   server.registerTool("sh", {
     title: "Search with a read-only shell",
@@ -1092,7 +1180,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     inputSchema: z.object({ command: z.string().min(1).max(2000).describe(SH_COMMAND_HELP) }).strict(),
     annotations: ro,
   }, (args) => guard(args, "search:read", async () => {
-    const out = await runSh(args.command, { call: callTool, dataNote: DATA_NOTE, guard: guardText, oneLine, human: (iso, tz, dateOnly) => human(iso, tz, deps.ctx.now(), dateOnly), platformName });
+    const out = await runSh(args.command, { call: callTool, dataNote: DATA_NOTE, guard: guardText, oneLine, human: (iso, tz, dateOnly) => human(iso, tz, deps.ctx.now(), dateOnly), whenWord: (k, at) => whenWord(k, at, deps.ctx.now()), platformName });
     return { content: [{ type: "text", text: out.text }], ...(out.error ? { isError: true } : {}) };
   }, 60));
 

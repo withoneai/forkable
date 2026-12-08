@@ -12,9 +12,29 @@
       "title": "Linear issues",
       "description": "Issues with state, assignee, project, labels and the customers who asked for them.",
       "author": "builtin",
-      "revision": 2,
+      "revision": 3,
       "verified": "fixture",
       "enabledByDefault": true,
+      "account": {
+        "request": {
+          "actionId": "conn_mod_def::GJ4vJTdCQPY::f4IhKVnuTv6Us2d-GwWvCw",
+          "body": {
+            "query": "query viewer { viewer { id name email } }"
+          }
+        },
+        "vars": {
+          "viewerId": "data.viewer.id",
+          "email": "data.viewer.email",
+          "name": "data.viewer.name"
+        },
+        "self": [
+          {
+            "kind": "email",
+            "var": "email"
+          }
+        ],
+        "optional": true
+      },
       "list": {
         "actionId": "conn_mod_def::GJ4vJTdCQPY::f4IhKVnuTv6Us2d-GwWvCw",
         "body": {

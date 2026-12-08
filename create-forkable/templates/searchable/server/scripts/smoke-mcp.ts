@@ -627,7 +627,7 @@ async function shellChecks(call: (name: string, args: Record<string, unknown>) =
   check(`a 50-row find stays under the cap (${big.text.length} chars) and is text only`, big.text.length < 20_500 && big.text.split("\n").filter((l) => /^\d+\. /.test(l)).length >= 30, big.text.length);
   // the last guard: a handler answer longer than the cap is cut, said so, and still ends with the data note
   const { runSh } = await import("../src/sh/index.js");
-  const huge = await runSh("ls /review", { call: async () => ({ content: [{ type: "text", text: `As of now.\n${"row of text\n".repeat(4000)}` }] }), dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, platformName: (x) => x });
+  const huge = await runSh("ls /review", { call: async () => ({ content: [{ type: "text", text: `As of now.\n${"row of text\n".repeat(4000)}` }] }), dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
   check("an over-long handler answer is cut near the cap and says how to ask for less", huge.text.length < 21_000 && /\[Cut at 20,000 characters of [\d,]+\. Ask for less/.test(huge.text) && huge.text.endsWith("(note)"), huge.text.length);
   check("no sh answer carries a structured payload", answers.every((a) => !a.structured), answers.filter((a) => a.structured).map((a) => a.cmd));
   check("every sh answer stays under 21,000 characters", answers.every((a) => a.text.length < 21_000), answers.map((a) => [a.cmd, a.text.length]).filter(([, n]) => (n as number) >= 21_000));
@@ -636,6 +636,7 @@ async function shellChecks(call: (name: string, args: Record<string, unknown>) =
   // an unlisted older tool still answers when called by name (existing installs)
   const old = await call("fetch", { id: termsId, max_chars: 200 });
   check("an older tool (fetch) still answers by name although it is not listed", !old.isError && old.structuredContent?.id === termsId);
+  await round3Checks(sh, call);
   await round2Checks(sh, call);
 }
 
@@ -809,3 +810,155 @@ async function round2Checks(sh0: (c: string) => Promise<{ text: string; error: b
   const noNotes = await sh("ls /meeting-notes");
   check("ls /meeting-notes with none says the index holds none, never 'Without it, N match' (I8)", /There are no meeting notes in this index\. ls \/ lists the kinds it holds\./.test(noNotes.text) && !/Without it/.test(noNotes.text), noNotes.text);
 }
+
+/** Round 3 (AUDIT A1 to A14): what the shell says about merged things, chat rows, cut items and totals. */
+async function round3Checks(sh0: (c: string) => Promise<{ text: string; error: boolean }>, _call: (name: string, args: Record<string, unknown>) => Promise<{ content: { type: string; text: string }[]; structuredContent?: any; isError?: boolean }>) {
+  const { resetLimits } = await import("../src/rate-limit.js");
+  const sh = (c: string) => { resetLimits(); return sh0(c); };
+  const idIn = (t: string) => /\b((?:itm|thg)_[0-9a-f]{24})\b/.exec(t)?.[1] ?? "";
+  const ok3 = (r: { text: string; error: boolean }) => !r.error && /^As of /.test(r.text);
+
+  // A1: a calendar event merged with its meeting notes reads as both, notes first, and says "no text" at most once
+  const evRow = await sh('find "Globex contract review" /events --limit 1');
+  const thg = idIn(evRow.text);
+  const merged = await sh(`cat /items/${thg}`);
+  const notesAt = merged.text.indexOf("--- Meeting notes from Granola"), ownAt = merged.text.indexOf("--- This event");
+  check("A1: cat on a merged event prints the meeting notes' text first, then the event's own", /^thg_/.test(thg) && notesAt > 0 && ownAt > notesAt && /Rate for 2027 stays at 84,000/.test(merged.text), merged.text.slice(0, 900));
+  check("A1: the merged card names the notes' own id on its Also in line", /^Also in: Granola \(itm_[0-9a-f]{24}\); its text is below\.$/m.test(merged.text), merged.text.slice(0, 900));
+  check("A1: never two 'no text' statements in one item", (merged.text.match(/no text|No text was kept/gi) ?? []).length <= 1, merged.text.slice(0, 900));
+  const gm = await sh(`grep "Rate for 2027" /items/${thg}`);
+  check("A1: grep on a merged id searches every member's text", /1 line with "Rate for 2027"/.test(gm.text), gm.text);
+
+  // A8: a past event "started", and find, cat and timeline say the same age for one item
+  check("A8: a past event reads started, never 'starts N days ago'", /\] started \d+ days? ago/.test(evRow.text) && /event; started /.test(merged.text) && !/starts \d+ \w+ ago/.test(evRow.text + merged.text), [evRow.text.slice(0, 400), merged.text.slice(0, 300)]);
+  const ageOf = (t: string, id: string) => (t.split("\n").find((l) => l.includes(id) || false) ?? "").match(/(\d+ \w+ ago|yesterday|today|\d+ hours? ago)/)?.[1] ?? null;
+  const mailRow = await sh('find "Globex renewal terms" /mail --limit 1');
+  const mailId = idIn(mailRow.text);
+  const mailCat = await sh(`cat ${mailId} --max-chars 200`);
+  // A6: --last N reads a thread's newest messages; a cut thread offers that command too
+  const last2 = await sh(`cat ${mailId} --last 2`);
+  check("A6: cat --last 2 starts at the second newest message and reads to the end", /^\[4\/5\] /m.test(last2.text) && /^\[5\/5\] /m.test(last2.text) && !/^\[3\/5\] /m.test(last2.text) && /This is the end\./.test(last2.text), last2.text.slice(0, 600));
+  const cut300 = await sh(`cat ${mailId} --max-chars 300`);
+  check("A6: a cut thread prints the newest-messages command alone on its line", new RegExp(`^Or only the newest messages:\\ncat /items/${mailId} --last \\d+$`, "m").test(cut300.text), cut300.text.slice(-300));
+  const notThread = await sh(`cat ${thg} --last 1`);
+  check("A6: --last on something that is not a thread says so", notThread.error && /not a thread/.test(notThread.text), notThread.text);
+  // A3: a chat row standing for its channel says how many messages, and prints the exact command for each
+  const conv = await sh("find in:#deals");
+  const each = /Each message, with its replies \(add --raw for every reply on its own row\):\n(find "in:#deals" --group message)$/m.exec(conv.text)?.[1];
+  check("A3: a folded chat row says how many messages it stands for", /· stands for \d+ matching messages and replies ·/.test(conv.text), conv.text);
+  check("A3: and prints the exact command that lists each message, alone on its line", !!each, conv.text);
+  const eachR = await sh(each ?? 'find "in:#deals" --group message');
+  check("A3: that command lists the messages one row each, with no 'stands for' label", ok3(eachR) && (eachR.text.match(/^\d+\. #deals /gm) ?? []).length > 1 && !/stands for/.test(eachR.text), eachR.text.slice(0, 400));
+  const convCat = await sh(`cat ${idIn(conv.text)}`);
+  const convCmd = /^This is one message of \d+ kept from #deals in Slack\. The conversation, newest first:\n(find --container "#deals" --group message --sort newest)$/m.exec(convCat.text)?.[1];
+  check("A3: cat on that row says it is one message of N and prints the command for the conversation", !!convCmd, convCat.text);
+  check("A3: the conversation command runs", (await sh(convCmd ?? "find")).text.includes("#deals"));
+  const lsChat = await sh("ls /chat --limit 3");
+  check("A3: ls /chat rows carry the count too, with the --group message command", /stands for \d+ matching/.test(lsChat.text) && /^ls \/chat --limit 3 --group message$/m.test(lsChat.text), lsChat.text);
+
+  // A5: is:unanswered outside mail says it covers mail only; suggestions keep the flags they were counted with
+  const unChat = await sh("find is:unanswered /chat --since 3d");
+  check("A5: is:unanswered in /chat says it covers mail only, with the mail command alone on its line", unChat.error && /is:unanswered covers mail threads only/.test(unChat.text) && /^find is:unanswered --since 3d$/m.test(unChat.text) && !/Without it/.test(unChat.text), unChat.text);
+  const noChan = await sh("find in:#dealz --since 30d");
+  check("A5: an unknown channel is named as none, with the close names, never 'Without it, N match'", /No channel, folder or project is named "dealz"\. Close names: #deals\./.test(noChan.text) && !/Without it/.test(noChan.text), noChan.text);
+  const spell = await sh('find "globx renewal" --since 30d --limit 2');
+  check("A5: a suggested search is the exact command with the other flags kept", /^To run the suggested search:\nfind "globex renewal" --since 30d --limit 2$/m.test(spell.text) && !/To run it: find/.test(spell.text), spell.text);
+  {
+    const { runSh } = await import("../src/sh/index.js");
+    const fake = async () => ({ content: [{ type: "text" as const, text: "As of now." }], structuredContent: { results: [], total: 0, offset: 0, tz: "UTC", suggestion: { kind: "drop_filter", query: "is:open type:task", n: 139 }, message: 'As of now.\nNo results for is:open is:mine type:task. Nothing matches with is:mine. Without it, 139 match. To run it: find "is:open type:task" Some sources are not current.' } });
+    const r = await runSh("find /issues is:open is:mine --since 2026-11-23 --sort newest --limit 30", { call: fake, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    check("A5: a dropped filter's command keeps --since, --sort and --limit (the 139 was counted with them)", /^To run the suggested search:\nfind "is:open type:task" --since 2026-11-23 --sort newest --limit 30$/m.test(r.text) && !/To run it: find/.test(r.text), r.text);
+    const fakeT = async () => ({ content: [{ type: "text" as const, text: "As of now." }], structuredContent: { results: [], total: 0, offset: 0, tz: "UTC", suggestion: { kind: "widen_time", query: "pricing type:mail", n: 4 }, message: "As of now.\nNothing in that time. Without the time limit, 4 match." } });
+    const rt = await runSh("find pricing /mail --since 1h --sort newest", { call: fakeT, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    check("A5: a wider-time suggestion drops only the time flags", /^find "pricing type:mail" --sort newest$/m.test(rt.text), rt.text);
+  }
+
+  // A9: a status change kept under two fields (Linear's state and status) prints once; the first page counts the window by tool
+  {
+    const task = (await server.deps.db.execute(sql`select id, user_id, source_id from items where platform = 'linear' and kind = 'task' and deleted_at is null order by id limit 1`)).rows[0] as { id: string; user_id: string; source_id: string };
+    const at = new Date(Date.now() - 60_000).toISOString();
+    for (const field of ["state", "status"]) await server.deps.db.execute(sql`insert into item_changes (user_id, item_id, source_id, field, old_value, new_value, observed_at, basis) values (${task.user_id}, ${task.id}, ${task.source_id}, ${field}, '"Todo"'::jsonb, '"Done"'::jsonb, ${at}::timestamptz, 'sync_diff')`);
+    const chg = await sh("ls /changes --since 1h --limit 5");
+    const row = chg.text.split("\n").find((l) => l.includes(task.id)) ?? "";
+    check("A9: a status change printed twice in one row prints once", (row.match(/Status: Todo to Done/g) ?? []).length === 1, row);
+    const first = await sh("ls /changes --since 30d --limit 3");
+    const by = /^By tool: (.+)\.$/m.exec(first.text)?.[1] ?? "";
+    const total = Number(/^([\d,]+) new, changed or removed since/m.exec(first.text)?.[1]?.replace(/,/g, "") ?? -1);
+    const summed = [...by.matchAll(/(\d+) (?:new|changed)/g)].reduce((n, m) => n + Number(m[1]), 0);
+    check("A9: the first page of ls /changes counts the whole window by tool and kind, adding up to the total", !!by && summed === total && /Linear issues/.test(by), [by, total, summed]);
+    check("A9: a later page leaves the count out", !/^By tool:/m.test((await sh("ls /changes --since 30d --limit 3 --offset 3")).text));
+  }
+
+  // A10: the best-100 note only when the cap took something away, in words that cannot read against the count
+  {
+    const { WORD_CAPS } = await import("@searchable/core/search/hybrid");
+    const was = WORD_CAPS.ranked;
+    WORD_CAPS.ranked = 3;
+    try {
+      const capped = await sh("find globex --limit 2");
+      const n = Number(/Best first reads only the best 3 of the ([\d,]+) items that have these words\./.exec(capped.text)?.[1]?.replace(/,/g, "") ?? 0);
+      check("A10: a capped best-first list says it reads only the best N of the items with the words", n > 3 && !/best first ranks/.test(capped.text), capped.text.slice(0, 500));
+    } finally { WORD_CAPS.ranked = was; }
+    const plain = await sh("find globex --limit 2");
+    check("A10: an uncapped list says nothing about a best-100 cap", !/best 100|Best first reads only/.test(plain.text), plain.text.slice(0, 300));
+    const due = await sh('ls /issues --time due --window "next 30d"');
+    check("A10: a due-date window is never labelled plain Newest first", /Newest first by when each was made, not by due date\./.test(due.text) && !/Newest first\. /.test(due.text), due.text.slice(0, 400));
+  }
+
+  // A12: a copy in the person's other calendar account is not "also in Google Calendar"; cat names the account
+  {
+    const lunch = await sh('find "Lunch w/ Owen" /events --limit 1');
+    check("A12: a Google Calendar event kept in two Google accounts never reads 'also in Google Calendar'", /Lunch w\/ Owen \[Google Calendar event\]/.test(lunch.text) && !/also in Google Calendar/.test(lunch.text), lunch.text.slice(0, 400));
+    const lunchCat = await sh(`cat ${idIn(lunch.text)}`);
+    check("A12: cat names the other account of the same tool", /^Also in: Google Calendar, \S+@\S+ \(itm_[0-9a-f]{24}\)/m.test(lunchCat.text), lunchCat.text.slice(0, 700));
+    const { runSh } = await import("../src/sh/index.js");
+    const row = { id: "itm_000000000000000000000001", kind: "task", title: "ACME-1 Example", source: "linear", when: { kind: "created", at: new Date().toISOString() }, people: ["author Dana Oyelaran <dana@acme.com>", "assignee Mia Park <mia@acme.com>"], facets: { state: "Todo", assignee: "mia" } };
+    const fake = async () => ({ content: [{ type: "text" as const, text: "As of now." }], structuredContent: { results: [row], total: 1, offset: 0, tz: "UTC", message: "As of now.\n1 match for x (hybrid)." } });
+    const r = await runSh("find /issues x", { call: fake, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    const line = r.text.split("\n").find((l) => l.startsWith("1. ")) ?? "";
+    check("A12: an issue row names its assignee once, by the linked person's name", (line.match(/assignee/g) ?? []).length === 1 && /assignee Mia Park/.test(line), line);
+  }
+
+  // run 11: --item replaces the subject; words with it are left out and the answer says so; help says it too
+  {
+    const both = await sh(`timeline "agency call" --item ${mailId}`);
+    check("timeline <words> --item <id> follows the item and says the words were left out", ok3(both) && /Timeline for /.test(both.text) && /This follows --item itm_[0-9a-f]{24}; --item replaces the subject, so "agency call" was left out\./.test(both.text), both.text.slice(0, 400));
+    const ht = await sh("help timeline");
+    check("help timeline says --item, --entity and --query replace the subject", /--item, --entity and --query replace the subject/.test(ht.text), ht.text);
+    const h = (await sh("help")).text;
+    check("A13: help has a due-this-week example", /ls \/issues --time due --window "this week"/.test(h), h.slice(-800));
+    check("A14: help says how words combine and that A OR B finds either", /every word must be in the item/i.test(h) && /A OR B finds either/.test(h) && /How words combine/.test((await sh("cat /guide")).text), h.slice(-900));
+    const pg = await sh("find globex --limit 3");
+    check("A13: with many pages left, the page line says --limit goes up to 50 (and Next page stays exact)", /Showing 1 to 3 of \d+\. \d+ more: --limit takes up to 50 a page\./.test(pg.text) && /^Next page:\nfind globex --limit 3 --offset 3$/m.test(pg.text), pg.text.slice(-300));
+    const one = (await server.deps.db.execute(sql`select id from entities where item_count = 1 and merged_into_id is null and type = 'person' order by id limit 1`)).rows[0] as { id: string } | undefined;
+    const oneCard = one ? await sh(`cat /people/${one.id}`) : { text: "", error: true };
+    check("A13: a card with one item does not advertise timeline", !!one && ok3(oneCard) && !/timeline/.test(oneCard.text), oneCard.text.slice(-300));
+  }
+
+  // A4: a rest of a quarter or less of what was shown comes whole; a larger rest is still cut
+  const near = await sh(`cat ${mailId} --max-chars 700`);
+  const far = await sh(`cat ${mailId} --max-chars 600`);
+  check("A4: one item with a small rest left (112 of 812) is not cut", !/Truncated/.test(near.text) && /^\[5\/5\] /m.test(near.text), near.text.slice(-300));
+  check("A4: one item with a larger rest left (212 of 812) is still cut, with the next command", /Truncated\. For the rest:\ncat \/items\/\S+ --offset 600$/m.test(far.text), far.text.slice(-300));
+  // A4: several items share one answer; what short items leave goes to the long ones (stubbed fetch, fixed sizes)
+  const { runSh } = await import("../src/sh/index.js");
+  const multi = async (sizes: number[]) => {
+    const calls: number[] = [];
+    const fake = async (_n: string, a: Record<string, unknown>) => {
+      const i = Number(String(a.id).slice(-1)), total = sizes[i]!, max = Number(a.max_chars);
+      calls.push(max);
+      const body = "x".repeat(Math.min(total, max)), cut = total > max;
+      return { content: [{ type: "text" as const, text: `As of now.\nItem ${i}\n\n${body}${cut ? `\n\n[Characters 0 to ${max} of ${total}.]\nTruncated: call fetch with id ${a.id} and offset ${max} for the rest.` : ""}` }], structuredContent: { text: body, offset: 0, totalChars: total } };
+    };
+    const ids = sizes.map((_x, i) => `itm_00000000000000000000000${i}`);
+    const r = await runSh(`cat ${ids.join(" ")}`, { call: fake, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    return { text: r.text, cuts: [...r.text.matchAll(/--offset (\d+)/g)].map((m) => Number(m[1])) };
+  };
+  const m1 = await multi([2_000, 7_000, 7_000]);
+  check("A4: three items whose rest fits after the short one leaves its share: none is cut", m1.cuts.length === 0 && m1.text.length < 20_000, [m1.cuts, m1.text.length]);
+  const m2 = await multi([2_000, 40_000, 12_000]);
+  check("A4: the long items get the unused share (cut well past an even share), the answer stays under the cap", m2.cuts.length === 2 && m2.cuts.every((n) => n > 7_000) && m2.text.length > 18_000 && m2.text.length < 20_500, [m2.cuts, m2.text.length]);
+  const catAge = /; \w+ (\d+ \w+ ago|yesterday|today|\d+ hours? ago)/.exec(mailCat.text)?.[1] ?? null;
+  check("A8: find and cat say the same age for one item", !!catAge && ageOf(mailRow.text, mailId) === catAge, [ageOf(mailRow.text, mailId), catAge]);
+}
+

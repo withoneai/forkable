@@ -293,8 +293,8 @@ export function createScheduler(deps: Deps): Scheduler {
         for (const u of users) {
           if (stopped) return;
           const r = await repairIndex(deps.ctx, u).catch((e) => { fail("index repair", e); return null; });
-          if (r && (r.self.added || r.self.merged || r.services.renamed || r.services.unlinked || r.staleMatches || r.companies.cleared || r.companies.moved)) {
-            log(`index repair: ${r.self.added} owner addresses added, ${r.self.merged} records folded into the owner, ${r.services.renamed} service senders renamed, ${r.services.unlinked} service links removed, ${r.staleMatches} stale duplicate questions retired, ${r.companies.cleared + r.companies.moved} people's companies set by their address`);
+          if (r && (r.self.added || r.self.merged || r.services.renamed || r.services.unlinked || r.staleMatches || r.companies.cleared || r.companies.moved || r.ownerName || r.mentions)) {
+            log(`index repair: ${r.self.added} owner addresses added, ${r.self.merged} records folded into the owner, ${r.services.renamed} service senders renamed, ${r.services.unlinked} service links removed, ${r.staleMatches} stale duplicate questions retired, ${r.companies.cleared + r.companies.moved} people's companies set by their address, ${r.ownerName ? "owner named by their account" : "owner name unchanged"}, ${r.mentions} Slack messages given names for mentions`);
             dirty.add(u);
           }
         }
