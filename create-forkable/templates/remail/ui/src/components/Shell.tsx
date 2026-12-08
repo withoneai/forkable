@@ -31,6 +31,7 @@ import { StatusChip } from "./StatusChip";
 import { CHECKLIST_COPY, GettingStarted, useChecklistGo } from "./onboarding/GettingStarted";
 import { useOnboarding } from "@/lib/onboarding";
 import { ChatPanel } from "./chat/ChatPanel";
+import { SampleBar } from "./onboarding/SampleBar";
 
 
 export function Shell() {
@@ -260,6 +261,7 @@ function ShellInner() {
           </div>
         )}
         <main className="flex min-h-0 flex-1 flex-col">
+          <SampleBar />
           <ChatOpenProvider value={chatOpen}>
             <Outlet />
           </ChatOpenProvider>
@@ -399,14 +401,16 @@ function AccountLink({ rail, signedIn, name, email, avatarUrl }: { rail: boolean
     <NavLink
       to="/settings"
       aria-label={signedIn ? `Signed in as ${name}` : `Viewing the sample as ${name}`}
-      title={rail ? `${name}${email ? ` · ${email}` : ""}` : undefined}
+      title={rail ? `${name} · ${signedIn ? email ?? "" : "Demo · Acme Inc"}`.replace(/ · $/, "") : undefined}
       className={cn("flex h-10 items-center gap-2.5 rounded-md text-left transition-colors hover:bg-card-hover", rail ? "w-10 justify-center" : "w-51 px-2")}
     >
       <Avatar name={name} src={avatarUrl} size="md" />
       {!rail && (
         <span className="flex min-w-0 flex-1 flex-col leading-none">
           <span className="truncate text-xs font-medium">{name}</span>
-          {email && <span className="mt-0.5 truncate text-11 text-muted-foreground">{email}</span>}
+          {signedIn
+            ? email && <span className="mt-0.5 truncate text-11 text-muted-foreground">{email}</span>
+            : <span className="mt-0.5 truncate text-11 text-muted-foreground">Demo · Acme Inc</span>}
         </span>
       )}
     </NavLink>
