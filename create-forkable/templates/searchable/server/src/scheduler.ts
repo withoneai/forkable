@@ -6,7 +6,7 @@
 
 import { judgeRelations, pendingRelations } from "@searchable/core";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
-import { catchingUp, pruneStorage, STORAGE_KEEP, recheckRefused, auditPastMerges, consolidatePending, attachNewConnections, quotaHeld, flushOneUsage, heldSourceLeases, classifyPending, dbSchema, embedPending, runEntityMatch, runSource, sourceHealth, type RunSummary, type RunTrigger, type SourceHealth } from "@searchable/core";
+import { forgetSourceActivity, repairIndex, catchingUp, pruneStorage, STORAGE_KEEP, recheckRefused, auditPastMerges, consolidatePending, attachNewConnections, quotaHeld, flushOneUsage, heldSourceLeases, classifyPending, dbSchema, embedPending, runEntityMatch, runSource, sourceHealth, type RunSummary, type RunTrigger, type SourceHealth } from "@searchable/core";
 import type { Deps } from "./deps.js";
 
 const { sources, runs, users, settings, oauthPending, oauthCodes, oauthTokens, ledger, pendingEmbeddings, connectUsers } = dbSchema;
@@ -102,7 +102,7 @@ export function createScheduler(deps: Deps): Scheduler {
             void emitHealth(s.userId, sourceId);
           },
         });
-        if (sum.upserted || sum.tombstoned) dirty.add(s.userId);
+        if (sum.upserted || sum.tombstoned) { dirty.add(s.userId); forgetSourceActivity(s.userId); }
         return sum;
       } catch (e) {
         log(`run ${sourceId} failed: ${(e as Error).message}`);
@@ -286,6 +286,19 @@ export function createScheduler(deps: Deps): Scheduler {
       tickTimer.unref();
       workTimer.unref();
       void recoverInterrupted(bootAt).catch((e) => fail("recovering interrupted runs", e));
+      // once per start, in the background: the owner as one person, service senders off meetings (B16); each repair
+      // is idempotent, so an index already repaired does a few reads and nothing else
+      void (async () => {
+        const users = (await deps.db.selectDistinct({ userId: sources.userId }).from(sources)).map((r) => r.userId);
+        for (const u of users) {
+          if (stopped) return;
+          const r = await repairIndex(deps.ctx, u).catch((e) => { fail("index repair", e); return null; });
+          if (r && (r.self.added || r.self.merged || r.services.renamed || r.services.unlinked || r.staleMatches || r.companies.cleared || r.companies.moved)) {
+            log(`index repair: ${r.self.added} owner addresses added, ${r.self.merged} records folded into the owner, ${r.services.renamed} service senders renamed, ${r.services.unlinked} service links removed, ${r.staleMatches} stale duplicate questions retired, ${r.companies.cleared + r.companies.moved} people's companies set by their address`);
+            dirty.add(u);
+          }
+        }
+      })().catch((e) => fail("index repair", e));
       // users with work left over from a previous process
       void deps.db.selectDistinct({ userId: pendingEmbeddings.userId }).from(pendingEmbeddings).then((r) => r.forEach((x) => dirty.add(x.userId))).catch(() => {});
       setTimeout(() => { void tick().catch(() => {}); }, 2_000).unref();

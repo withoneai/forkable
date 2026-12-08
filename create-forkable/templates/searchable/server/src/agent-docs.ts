@@ -45,80 +45,83 @@ person's own work:
 
 Do not use it for general knowledge or the web.
 
-## Pick the tool by the question
+## Use the \`sh\` tool
 
-| The person asks | Call |
+Searchable gives you two tools. \`sh\` is a small read-only shell over the
+index: one command per call, no pipes, plain-text answers. \`ask\` writes one
+cited answer with a model; prefer \`sh\` when you write the answer yourself.
+Start with \`sh help\`, then \`ls /sources\` (who the person is, how current
+each tool is) and \`ls /\` (the kinds it holds, with counts).
+
+| The person asks | Command |
 |---|---|
-| Who is X, what do we know about a company, who do I know at Y | \`get_entity\` (name, email, domain or id) |
-| What happened with X, in order, since the kickoff | \`timeline\` (\`entity\` or \`query\`) |
-| What changed since Monday, anything new on Globex | \`changes\` (\`since\`, optional \`entity\`) |
-| What is on my calendar, meetings with Priya next week | \`calendar\` (\`window\`, \`with\`) |
-| Anything else: a deal, a mail, a doc, a message | \`search\`, then \`fetch\` the ids that matter |
-| Two names look like one person | \`review_matches\` (read only; the person decides) |
-| Results look old, thin or empty | \`list_sources\` |
-| One written answer with citations | \`ask\` (costs a model call) |
+| Who is X, what do we know about a company | \`cat /people/<name or email>\`, \`cat /companies/<name or domain>\` |
+| What happened with X, in order | \`timeline <who or what>\` |
+| What changed since Monday | \`ls /changes --since monday\` (\`--entity <who>\` for one) |
+| What is on my calendar, meetings with Priya next week | \`ls /calendar next week --with priya\` |
+| Anything else: a deal, a mail, a doc, a message | \`find "<words>" [/mail] [--flags]\`, then \`cat /items/<id>\` |
+| One line in a long thread | \`grep "<words>" /items/<id>\` |
+| Mail awaiting my reply | \`find is:unanswered --since 14d\` |
+| Open issues, what is overdue | \`find /issues is:open --sort newest\`, \`find is:overdue\` |
+| The newest of one kind | \`ls /mail\`, \`ls /deals\`, \`ls /issues\`, ... |
+| Two names look like one person | \`ls /review\` (read only; the person decides) |
+| Every filter and time word | \`cat /guide\` |
 
 ## What comes back
 
-- Every result starts with an **As of** line and one line on how current the
-  sources are. A source that is not current (needs sign-in, failing, behind)
-  may be missing recent items: say so in your answer.
-- Right under it, a line may say Searchable is bringing the index up to date after an
-  update (with a percent), and a long listing with no words may say it came from
-  the newest items only (\`partial\`). Both mean the answer may be incomplete: say so.
-- Each result is one **thing**. \`when\` says what its date means (\`sent\`,
-  \`received\`, \`starts\`, \`closes\`, \`due\`, \`edited\`) with a readable \`human\`
-  form, in the person's zone (pass \`tz\` to change it). \`sources\` lists every
-  tool that holds a copy, so a deal kept in two CRMs is one result; \`members\`
-  has each copy's id, \`conflicts\` the fields they disagree on.
-- \`fetch\` returns a thread as \`messages\` (author and day each) and an event
-  with \`start\`, \`end\`, its zone and attendees with their answers.
-- \`get_entity\` never guesses: when a name fits several people it returns
-  \`ambiguous\` candidates. Ask the person which one, or call again with the id.
+- Every answer starts with an **As of** line (the time, the zone and where the
+  zone came from) and one line on how current the sources are. A source that is
+  not current (needs sign-in, failing, behind) may be missing recent items: say
+  so in your answer. A line under it may say the index is catching up after an
+  update, or that a listing came from the newest items only: say so too.
+- A listing is one line per row: the title, the tool and kind, when (sent,
+  starts, closes, due, edited) in the person's zone, two names and the id, then
+  a short snippet. \`cat /items/<id>\` has the full text, every attendee and
+  their answers, a deal's fields and how they changed.
+- A long answer stops near 20,000 characters, says which rows it shows of the
+  true total, and ends with the exact next command alone on its own line
+  (\`--offset N\`; \`ls /changes\` also prints a \`--cursor C\` command to poll
+  later). Run it as printed.
+- A name that fits several people returns the candidates, never a guess: ask
+  the person which one, or \`cat\` the id.
+- A wrong command or flag answers with a one-line fix.
 
-## Search filters
+## Flags (find, grep in a folder, ls /<kind>)
 
-\`search\` takes \`query\` (a few words) and any of \`source\` (gmail, hubspot,
-slack, ...), \`type\` (mail, event, meeting, deal, doc, task, message, person,
-company, note), \`container\` (a channel, folder or project: \`deals\` for
-#deals), \`from\`, \`with\`, \`status\` (the tool's own words: contractsent,
-"in progress"), \`amount\` (>=50000), and time: \`since\`, \`until\` or
-\`window\` (a span), with \`time\` saying which date they read (happened, the
-default; edited; or due, a deal's close date). Time words go both ways:
-today, tomorrow, yesterday, this week, next week, last week, monday (since:
-the last one; window: the coming one), next 14d (ahead), 14d (behind),
-2026-12-01, or a range 2026-12-01..2026-12-08. \`sort\` is best, newest,
-oldest, or upcoming (from now on). Chat comes one row per conversation
-(\`group: "message"\` lists each message). It says how many matched; pass
-\`offset\` for the next page. An argument the tool does not take is an error;
-a limit over the cap is cut to it. When little or nothing matches, the
-result carries \`suggestion\`: a spelling from the person's own words, a
-close name, a filter or time window to drop, with a query to run.
-
-The \`query\` text also takes filters written inline: \`in:gmail from:priya\`,
-\`type:deal is:open\`, \`is:unread\`, \`has:attachment\`, \`in:#deals\`,
-\`"exact phrase"\` and \`-in:slack\`. Put each filter in one place: its field
-or the query. Relaying the person's own sentence ("emails from Priya last
-week")? Add \`understand: true\` and check \`understood\` and \`searchedAs\`.
+\`--from\` and \`--with\` (a name, email, domain, or \`me\` for the person),
+\`--source\` (gmail, hubspot, slack, ...), \`--type\` (mail, event, meeting,
+deal, doc, task, message, person, company, note; meeting is events and meeting
+notes together), \`--container\` (a channel, folder or project), \`--status\`
+(the tool's own words, like "in progress"), \`--amount\` (">=50000"),
+\`--since\`, \`--until\`, \`--window\` (a date 2026-10-01, a span 14d, words
+like yesterday, monday, last week, next 14d, or a range
+2026-12-01..2026-12-08), \`--time edited|due\`, \`--sort best|newest|oldest|upcoming\`,
+\`--group message\` (chat per message), \`--raw\` (one row per tool record),
+\`--understand\` (read the words as the person's own sentence), \`--tz\`,
+\`--limit\`, \`--offset\`. Inline filters work in the words too:
+\`is:unanswered\` (mail awaiting the person's reply), \`is:open\`, \`is:overdue\`,
+\`is:unread\`, \`from:priya\`, \`in:#deals\`, \`"exact phrase"\`. \`help find\` lists
+every flag and \`is:\` word.
 
 ## Examples
 
-- "Where are we with Globex?" -> \`get_entity { query: "globex.com" }\` (people,
-  deals with stage, amount and close date, what is coming up), then \`fetch\`
-  the newest mail.
-- "What did Priya last say about the renewal?" -> \`search { query: "renewal",
-  from: "priya", sort: "newest" }\`, then \`fetch\` the thread and read its last message.
-- "What is on my calendar with Priya next week?" -> \`calendar { window: "next week", with: "priya@globex.com" }\`.
-- "What is the stage of the Globex deal and when did it change?" -> \`search { query: "globex", type: "deal" }\`: the row says the stage, since when and what it was; \`fetch\` has every step.
-- "What happened with Initech since the kickoff?" -> \`timeline { entity: "Initech" }\`.
-- "What changed since Monday?" -> \`changes { since: "monday" }\`.
-- "Show me more" -> the same call with \`offset\` set to the number it gave.
+- "Where are we with Globex?" -> \`cat /companies/globex.com\`, then \`cat /items/<id>\` of the newest mail.
+- "What did Priya last say about the renewal?" -> \`find "renewal" /mail --from priya --sort newest\`, then \`cat /items/<id>\`.
+- "What is on my calendar with Priya next week?" -> \`ls /calendar next week --with priya@globex.com\`.
+- "What is the stage of the Globex deal?" -> \`find globex /deals\`: the row says the stage; \`cat\` it for every step.
+- "What happened with Initech since the kickoff?" -> \`timeline Initech\`.
+- "What changed since Monday?" -> \`ls /changes --since monday\`.
+- "Who have I not replied to?" -> \`find is:unanswered --since 7d\`.
+- "Which issues are overdue?" -> \`find /issues is:overdue\`.
+- "What is on my calendar tomorrow, New York time?" -> \`ls /calendar tomorrow --tz America/New_York\`.
 
 Cite the title, the source, the date and the link of what you used.
 
 The server also offers prompts (\`brief\`, \`catch_up\`, \`meeting_prep\`) and
-resources (\`search://sources\`, \`search://entity/{name, email or domain}\`)
-for apps that list them.
+resources (\`searchable://sources\`, \`searchable://entity/{name, email or domain}\`;
+the older \`search://\` addresses still answer) for apps that list them. The
+older tools (\`search\`, \`fetch\`, \`get_entity\`, ...) still answer when called
+by name, for setups that use them.
 
 ## If the tools are missing
 
@@ -150,7 +153,7 @@ signs you in to the Acme sample, a made-up company, at once:
 pnpm run searchable install <claude-code | codex | cursor | claude-desktop> --sample --server ${b}
 \`\`\`
 
-Start a new session and call \`list_sources\`. The person signs in with
+Start a new session and run \`sh ls /sources\`. The person signs in with
 their own account later, from ${b}/settings/agents.
 
 ## 3. Their own account: let the person click Connect
@@ -191,7 +194,7 @@ search is already there).
 ## 5. Check that it works
 
 New MCP servers usually show up in a new session, so the person may need to
-start one. Then call the \`list_sources\` tool. It lists what is connected,
+start one. Then run \`sh ls /sources\` (the \`sh\` tool with that command). It lists what is connected,
 with item counts. Tell the person Searchable is ready and give one example they
 can try, like "Where are we with Globex?". Claude Code, Codex, Cursor and
 Claude Desktop also show as Connected on ${b}/settings/agents.
@@ -216,17 +219,10 @@ export function llmsTxt(base: string): string {
 
 ## Tools
 
-- search: one result per thing across every connected source, with filters, time (both ways), sort and pages.
-- fetch: one item in full: a thread as messages with author and time, an event with its attendees.
-- get_entity: who a person or company is: their people, deals, what is coming up; candidates when a name is ambiguous.
-- timeline: what happened with a person, company or topic, in order.
-- changes: what is new, changed (each field before and after) or removed since a time.
-- calendar: events in a window, with local times.
-- list_sources: what is connected, per account, and how current it is.
-- review_matches: possible duplicates waiting for the person (read only).
+- sh: a read-only shell over the index, one command per call: ls / (kinds), ls /sources, find "<words>" [/<kind>] [--flags], cat /items/<id>, cat /people/<name>, cat /companies/<name>, timeline <who or what>, ls /calendar [window], ls /changes [--since], ls /review, grep "<words>" /items/<id>, help, cat /guide.
 - ask: one answer with citations, from the person's items only.
 
-Every result starts with when it was true (As of) and how current each source is.
+Every answer is plain text that starts with when it was true (As of) and how current each source is.
 `;
 }
 

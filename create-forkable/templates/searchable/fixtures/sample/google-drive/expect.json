@@ -1,0 +1,17 @@
+{
+  "$comment": "test:profiles expectations (CONTRACT 12): items per profile after all fixture runs",
+  "profiles": {
+    "google-drive.files": 2
+  },
+  "kinds": {
+    "doc": 2
+  },
+  "tombstoned": 0,
+  "entities": {
+    "email:anika@initech.io": {
+      "sources": [
+        "google-drive"
+      ]
+    }
+  }
+}

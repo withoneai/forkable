@@ -148,6 +148,11 @@ try {
   await check("hybrid with a date filter", search("renewal after:30d"));
   await check("hybrid with a channel filter", search("in:#deals renewal"));
   await check("title, a typo", search("renewl"));
+  // a time sort with words reads every match in time order and counts them all (round 2, N2)
+  const newest = (q: string) => () => hybridSearch(ctx, USER, { q, understand: true, fresh: true, limit: 30, sort: "newest" });
+  await check("newest with words, a word in a quarter of the items", newest("renewal"));
+  await check("newest with words, a rare word", newest("brougham"));
+  await check("newest with two words and a date", newest("renewal word7 after:30d"));
   // filter-only listings (perf round 3): a read "with" over a large set, a person in a sentence, lanes
   const listing = (q: string, scope?: "deal", partial?: boolean) => async () => {
     const r = await hybridSearch(ctx, USER, { q, understand: true, fresh: true, limit: 30, ...(scope ? { scope } : {}) });

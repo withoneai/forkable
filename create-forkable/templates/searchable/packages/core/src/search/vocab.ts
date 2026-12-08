@@ -36,6 +36,9 @@ export async function vocabFor(ctx: EngineCtx, userId: string): Promise<Vocab> {
       where user_id = ${userId} and merged_into_id is null and (item_count > 0 or is_self) and length(name) > 1
       order by item_count desc limit ${VOCAB_MAX + 1}`)).rows as unknown as EntityRow[];
     const plats = (await ctx.db.execute(sql`select distinct platform from sources where user_id = ${userId}`)).rows as { platform: string }[];
+    // who is an assignee of a task (for "assigned to X"): read from the tasks, a few thousand links at most
+    const assignees = new Set(((await ctx.db.execute(sql`select distinct l.entity_id from items i join entity_links l on l.item_id = i.id
+      where i.user_id = ${userId} and i.kind = 'task' and i.deleted_at is null and l.role = 'assignee'`)).rows as { entity_id: string }[]).map((r) => r.entity_id));
     // which kinds each tool holds, so "slack messages" reads as one chip (a type a tool already implies)
     // one index step per distinct (platform, kind) on items_user_platform_kind_idx, never a read of every item (perf)
     const held = (await ctx.db.execute(sql`
@@ -48,7 +51,7 @@ export async function vocabFor(ctx: EngineCtx, userId: string): Promise<Vocab> {
     const chans = (await ctx.db.execute(sql`select distinct container from items where user_id = ${userId} and kind = 'message' and deleted_at is null and container like '#%'`)).rows as { container: string }[];
     const vocab: Vocab = {
       channels: chans.map((c) => c.container.slice(1).toLowerCase()).filter(Boolean),
-      entities: ents.slice(0, VOCAB_MAX).map(toEntity),
+      entities: ents.slice(0, VOCAB_MAX).map(toEntity).map((e) => (assignees.has(e.id) ? { ...e, assignee: true } : e)),
       platforms: plats.map((p) => p.platform),
       kinds: Object.fromEntries(held.map((h) => [h.platform, h.kinds])),
       truncated: ents.length > VOCAB_MAX,

@@ -140,7 +140,8 @@ try {
     const s = await mcp(tok, "search", { query: "globex renewal" });
     await onlyOwn("MCP search", who, s?.result);
     const sl = await mcp(tok, "list_sources", {});
-    await onlyOwn("MCP list_sources", who, sl?.result);
+    // list_sources carries no source ids since Improvement 12 (the REST /sources check above reads them)
+    await onlyOwn("MCP list_sources", who, sl?.result, false);
     const other = who === "real" ? sItem!.id : rItem!.id;
     const f = await mcp(tok, "fetch", { id: other });
     const ft = JSON.stringify(f);

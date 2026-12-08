@@ -36,6 +36,8 @@ export interface ResultRow {
   /** Why this row is first when an exact match put it there: an email, a domain, an id or the whole name. */
   exact?: "email" | "domain" | "id" | "name" | null;
   score: number; ranks: { kw: number | null; vec: number | null; title: number | null; rerank: number | null };
+  /** Only when the request asked for `debug`. */
+  debug?: RowDebug;
   /** The one time that matters for this row, named, in the reader's zone (LAUNCH-CONTRACT, audit D). */
   when: When;
   /** Every time Searchable knows for it, ISO with the reader's offset; null when unknown. */
@@ -65,8 +67,8 @@ export interface ResultRow {
   conflicts?: unknown[];
   /** The people and companies this row is about (its copies' included; a deal is about its company). */
   entityIds?: string[];
-  /** This row stands for more than itself: a recurring meeting's instances (series), or a channel's threads of one day (channel_day). */
-  grouped?: { by: "series" | "channel_day"; count: number };
+  /** This row stands for more than itself: a recurring meeting's instances (series), a channel's threads of one day (channel_day), or the calendar answers and invitations sent as mail about one meeting (calendar_replies). */
+  grouped?: { by: "series" | "channel_day" | "calendar_replies"; count: number };
   /** Records that link to or name this one (a Slack message linking this doc, a mail naming this issue), newest first, at most 5. */
   mentionedIn?: { count: number; items: { id: string; platform: string; title: string; occurredAt: string }[] };
 }
@@ -164,6 +166,9 @@ export interface Freshness {
   /** "updated 4 days ago and needs you to sign in again"; null when current. */
   note: string | null;
   sourceIds: string[];
+  /** The newest item this tool and account brought (not in the future, never a first-seen guess), so an agent can
+   * judge a source that updates without bringing anything new; null when it holds no dated item. */
+  newestItemAt?: string | null;
 }
 /** The time the request asked for, resolved: `since` inclusive, `until` exclusive, ISO with the reader's offset. */
 export interface TimeFilter {
@@ -199,12 +204,25 @@ export interface TimeEnvelope {
 
 /** GET /api/v1/changes: what is new, changed or removed since a time or a cursor (audit D, LAUNCH-CONTRACT `changes`). */
 export interface ChangesRequest {
-  /** An ISO time; default the last 24 hours. Ignored when cursor is given. */
+  /** An ISO time or a time word (1h, 90m, 7d, yesterday, 2026-12-01); default the last 24 hours. Ignored when cursor is given. */
   since?: string;
-  /** The nextCursor of the previous answer: poll with it and nothing is missed or repeated. */
+  /** The nextCursor of the previous answer: poll with it and nothing is missed or repeated (always oldest first). */
   cursor?: string;
   limit?: number;
   tz?: string;
+  /**
+   * oldest (default): from since forward, the order to poll in. newest: the whole window, newest first by
+   * when Searchable saw each change, with the window's honest total; page it with offset, never a cursor.
+   */
+  order?: "oldest" | "newest";
+  /** newest only: rows to skip. */
+  offset?: number;
+  /** Only items from these platforms (slugs). */
+  platforms?: string[];
+  /** Only items that involve this person or company (linked to it, someone at the company, or naming it). */
+  entityId?: string;
+  /** Leave out items new to Searchable that happened before since (a first read of old mail), counted in firstReadLeftOut. */
+  leaveOutFirstRead?: boolean;
 }
 export interface ChangeRow {
   /** When Searchable saw it (ISO with the reader's offset). */
@@ -219,8 +237,14 @@ export interface ChangeRow {
   item: ResultRow;
 }
 export interface ChangesResponse extends TimeEnvelope {
-  /** Oldest first. */
+  /** Oldest first (order oldest, and every cursor page), or newest first (order newest). */
   changes: ChangeRow[];
+  /** order newest: every change in the window under the filters; this page is offset to offset + changes.length of it. */
+  total?: number;
+  /** order newest: the offset of the next page, null at the end. */
+  nextOffset?: number | null;
+  /** New-to-Searchable items left out as first reads of older things (leaveOutFirstRead). */
+  firstReadLeftOut?: number;
   /** Pass it back as cursor to get what happened after these. */
   nextCursor: string;
   /** More are waiting after this page. */
@@ -289,7 +313,8 @@ export interface TimelineRequest {
   asOf?: string;
 }
 export interface TimelineResponse extends TimeEnvelope {
-  subject: { kind: "entity" | "query" | "item"; id: string | null; title: string };
+  /** What the timeline is about. A query that names one person or company is that entity's timeline (readAs says the words). */
+  subject: { kind: "entity" | "query" | "item"; id: string | null; title: string; readAs?: string };
   /** Still ahead, soonest first ("Coming up"). */
   upcoming: ResultRow[];
   /** Already happened, newest first ("Earlier"). */
@@ -334,13 +359,44 @@ export interface SearchRequest {
   consolidate?: boolean;
   /** "conversation": chat messages of one channel or chat are one row (groupCount says how many); default: one row per message or thread. */
   group?: "conversation";
+  /**
+   * What each filter hides (hiddenBy, hiddenByFilters) is one more search per filter. "always" (the web app's chips)
+   * runs them for every search; "when_few" (default) only when the page is empty, where they say what to drop.
+   */
+  filterCounts?: "always" | "when_few";
+  /** Where the time went, in ms per step, on the response (`timings`). */
+  timings?: boolean;
+  /**
+   * Opt-in (round 2, B13): why each row matched, on `ResultRow.debug`, and the pool sizes and relevance
+   * cut-offs on `SearchResponse.debug`. Off by default; for a tester, never needed to use the results.
+   */
+  debug?: boolean;
+}
+/** See SearchRequest.debug. */
+export interface RowDebug {
+  /** words (keyword), title (close title), exact (an id or address), meaning (close in meaning), loose (nothing better). */
+  matchedBy: "words" | "title" | "exact" | "meaning" | "loose" | "filters";
+  /** Cosine distance to the query's meaning (0 the same, 1 unrelated), when the meaning arm found it. */
+  distance: number | null;
+  /** pg_trgm likeness of the title to the words, when the title arm found it. */
+  titleSimilarity: number | null;
+  /** Rank in each arm and the fused score before the page's order. */
+  ranks: { kw: number | null; vec: number | null; title: number | null };
+  rrf: number; score: number;
+  /** Bulk mail weighed down as a meaning-only match. */
+  bulk: boolean;
+}
+export interface SearchDebug {
+  /** Candidates each arm returned, how many the relevance floor kept, and the cut-offs it used. */
+  pools: { keyword: number; meaning: number; title: number; kept: number };
+  relevance: Record<string, number>;
 }
 /**
  * One next step for a search that found little or nothing. `query`, when set, was run
  * and found `n` (spelling, drop_filter, widen_time); `person` names the close name.
  */
 export interface SearchSuggestion {
-  kind: "spelling" | "person" | "drop_filter" | "widen_time" | "stale_source" | "empty_index" | "no_match";
+  kind: "spelling" | "person" | "drop_filter" | "widen_time" | "stale_source" | "empty_index" | "no_match" | "loose" | "no_words" | "nearest";
   /** One plain sentence a person or an agent can repeat. */
   text: string;
   query: string | null;
@@ -348,7 +404,11 @@ export interface SearchSuggestion {
   name?: string | null;
 }
 /** See SearchResponse.partial. */
-export interface SearchPartial { reason: "newest"; read: number; countsExact: boolean; text: string }
+/**
+ * "newest": read from the newest `read` items (a listing, or a time sort over more matches than it reads).
+ * "ranked": best first ranks the best `read` items that have the words; `matches` is how many have them in all.
+ */
+export interface SearchPartial { reason: "newest" | "ranked"; read: number; countsExact: boolean; text: string; matches?: number | null }
 export interface SearchResponse extends TimeEnvelope {
   queryId: string;
   /** What was searched: the box with understood phrases read as filters (the box itself when understanding is off). */
@@ -361,7 +421,14 @@ export interface SearchResponse extends TimeEnvelope {
   suggestions: UnderstandSuggestion[];
   /** The query actually run, as operator text ("type:mail from:priya@globex.com after:..."). Equals q when nothing was understood. */
   searchedAs: string;
+  /** Only when the request asked for `debug`. */
+  debug?: SearchDebug;
+  /** Rows that match: after the relevance floor, so a weak meaning tail is never counted (B13). */
   total: number;
+  /** Nothing matched the words or came close in meaning: the rows are the nearest few, only loosely related. */
+  loose?: boolean;
+  /** Asked with timings: ms per step (understand, filters, keyword, embed, vector, rows, group, counts, hiddenBy, guidance, rows_out). */
+  timings?: Record<string, number>;
   /**
    * A listing with no words over a very large set (more than `read` items match its filters): the page,
    * and the counts unless `countsExact`, come from the newest `read` items by date, so an older item that

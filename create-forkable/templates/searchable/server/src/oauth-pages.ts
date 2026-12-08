@@ -2,6 +2,8 @@
 // and short message pages for expired or refused requests. Plain HTML so they work
 // without the UI build; the Forkable palette, light and dark from the system.
 
+import { readFileSync } from "node:fs";
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
 const SCOPE_TEXT: Record<string, string> = {
@@ -11,11 +13,17 @@ const SCOPE_TEXT: Record<string, string> = {
   "account:read": "See your account, Access and the activity record",
 };
 
-const MARK = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#CCED73"/><path d="M18.5 9.5c-1-1.2-2.6-1.9-4.4-1.9-2.6 0-4.4 1.4-4.4 3.4 0 4.6 9 2.6 9 7.1 0 2.1-2 3.6-4.6 3.6-2 0-3.8-.8-4.9-2.2" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+// The app's own mark, the same file the UI serves as its icon (ui/public/icon-48.png), inlined
+// because these pages allow images only as data: URIs. A checkout without it falls back to no picture.
+const ICON = (() => {
+  try { return `data:image/png;base64,${readFileSync(new URL("../../ui/public/icon-48.png", import.meta.url)).toString("base64")}`; } catch { return null; }
+})();
+const MARK = ICON ? `<img src="${ICON}" width="32" height="32" alt="" aria-hidden="true">` : "";
+const HEAD_ICON = ICON ? `<link rel="icon" type="image/png" sizes="48x48" href="${ICON}">` : "";
 
 function shell(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Searchable</title>
+<title>${esc(title)} · Searchable</title>${HEAD_ICON}
 <style>
 :root{--bg:#fbfdfc;--card:#fff;--ink:#0b0f0d;--muted:#5d6b64;--line:rgba(0,0,0,.09);--green:#809d08;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--card:#161616;--ink:#ededed;--muted:#a1a1a1;--line:rgba(255,255,255,.1);--green:#CCED73}}

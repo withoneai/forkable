@@ -407,7 +407,7 @@ export const entityMatches = pgTable("entity_matches", {
   reason: text("reason").$type<"name_same_company" | "name_only" | "ext_id_name">().notNull(),
   probability: real("probability"),
   status: text("status").$type<"pending" | "merged" | "rejected">().default("pending").notNull(),
-  decidedBy: text("decided_by").$type<"jev" | "user" | "fixture">(),
+  decidedBy: text("decided_by").$type<"jev" | "user" | "fixture" | "rule">(),
   createdAt: ts("created_at").defaultNow().notNull(),
   decidedAt: ts("decided_at"),
 }, (t) => [uniqueIndex("entity_matches_uq").on(t.userId, t.aId, t.bId)]);

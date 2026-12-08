@@ -61,7 +61,8 @@ describe("rerank: score once, keep slow answers", () => {
   });
   after(async () => { RERANK.budgetMs = 2500; await settleReranks(); await b.done(); });
 
-  const Q = "globex renewal terms";
+  // two words every row has (round 2: a title only a little like the words is no longer a match)
+  const Q = "globex renewal OR terms";
 
   it("asks Jev once, then reuses every stored score", async () => {
     jev = new FakeJev();

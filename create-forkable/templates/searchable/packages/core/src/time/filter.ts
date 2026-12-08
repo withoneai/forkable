@@ -29,6 +29,9 @@ export function timeFilterOf(parsed: ParsedQuery, understood: { kind: string; ph
     }
   }
   const phrases = understood.filter((u) => u.kind === "date").map((u) => u.phrase.trim());
-  const phrase = phrases.length ? phrases.join(", ") : ops.map((o) => o.raw).join(" ");
+  // a typed filter reads as its words (after:7d); an exact instant a tool sent (after:2026-11-07T05:00:00.000Z) is no
+  // phrase at all: since and until already say it in the reader's zone (B15 item 11)
+  const typed = ops.map((o) => o.raw).filter((r) => !/\d{4}-\d{2}-\d{2}t\d{2}:\d{2}/i.test(r));
+  const phrase = phrases.length ? phrases.join(", ") : typed.length ? typed.join(" ") : null;
   return { phrase, since: since === null ? null : isoInZone(since, tz), until: until === null ? null : isoInZone(until, tz), field };
 }

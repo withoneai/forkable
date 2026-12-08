@@ -80,8 +80,8 @@ try {
   transport = mkTransport();
   client = new Client({ name: "smoke", version: "0" });
   await client.connect(transport);
-  check("connected with the token", client.getServerVersion()?.name === "search", client.getServerVersion());
-  check("the server sends instructions: which tool for which question, as-of and freshness, one thing per result", /get_entity/.test(client.getInstructions() ?? "") && /timeline/.test(client.getInstructions() ?? "") && /As of/.test(client.getInstructions() ?? "") && /sources lists every tool/.test(client.getInstructions() ?? ""));
+  check("connected with the token", client.getServerVersion()?.name === "searchable", client.getServerVersion());
+  check("the server sends instructions: use sh, the verbs, as-of and freshness", /sh help/.test(client.getInstructions() ?? "") && /timeline/.test(client.getInstructions() ?? "") && /As of/.test(client.getInstructions() ?? ""));
 
   // ---------- consolidation over MCP and REST (audit C check round) ----------
   const sc = async (name: string, args: Record<string, unknown>) => ((await client.callTool({ name, arguments: args })) as any).structuredContent;
@@ -98,7 +98,7 @@ try {
   const tl = await sc("timeline", { entity: "globex.com", limit: 200 });
   check("MCP timeline for Globex holds the deal", JSON.stringify(tl).includes("Globex renewal 2027"));
   const mia = await sc("get_entity", { query: "mia@acme.com" });
-  check("MCP get_entity Acme's Mia shows her Teams guest record as a possible match", (mia?.possibleMatches ?? []).some((m: any) => m.name === "Mia Park" && m.confidence > 0.6), mia?.possibleMatches);
+  check("MCP get_entity Acme's Mia shows her Teams guest record as a possible match", (mia?.possibleMatches ?? []).some((m: any) => m.name === "Mia Park" && m.confidence >= 0.6), mia?.possibleMatches);
   const rm = await sc("review_matches", {});
   check("MCP review_matches lists Mia and Ravi", JSON.stringify(rm).includes("mia@acme.com") && JSON.stringify(rm).includes("ravi@initech.io"));
   const raw = await sc("search", { type: "deal", consolidate: false, limit: 50 });

@@ -9,7 +9,7 @@ import { entities, entityKeys, entityLinks } from "../db/schema.js";
 import { decodeDomain, isFreeMail, nameFromEmail } from "../decode/address.js";
 import { newId } from "../ids.js";
 import { dropVocab } from "../search/vocab.js";
-import { isRoleAddress, mailboxKey } from "../consolidate/people.js";
+import { isRoleAddress, isServiceSender, mailboxKey, serviceSenderName } from "../consolidate/people.js";
 import { recordLink, strongKeys, vetoedKeys } from "../consolidate/links.js";
 
 export interface ResolveEnv {
@@ -29,10 +29,32 @@ export function normName(n: string): string {
   return n.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 .'-]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/** A company name that names the company of a domain ("Globex Corporation" for globex.com), not another one. */
+export function sameCompanyName(name: string, domain: string): boolean {
+  const root = normName(companyNameFromDomain(domain)).replace(/\s+/g, "");
+  const n = normName(name).replace(/\s+/g, "");
+  return !!root && !!n && (n.includes(root) || root.includes(n));
+}
+
+async function isSelfEntity(tx: Tx, id: string): Promise<boolean> {
+  const r = (await tx.execute(sql`select is_self from entities where id = ${id}`)).rows[0] as { is_self: boolean } | undefined;
+  return !!r?.is_self;
+}
+
 function companyNameFromDomain(domain: string): string {
   const label = domain.split(".")[0] ?? domain;
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+/** "jo+news@acme.com" is delivered to "jo@acme.com": the same mailbox. */
+export function unplus(email: string): string {
+  const [local = "", domain = ""] = email.toLowerCase().split("@");
+  const base = local.split("+")[0]!;
+  return base && domain && base !== local ? `${base}@${domain}` : email.toLowerCase();
+}
+
+/** Roles that say a person took part in or ran something (a meeting's organizer, a task's owner): a service sender never holds one. */
+export const PARTICIPANT_ROLES = new Set(["organizer", "attendee", "owner", "assignee", "author"]);
 
 function extKey(id: string): string {
   return `ext:${id.toLowerCase()}`;
@@ -120,6 +142,8 @@ interface Want {
   nameOnly?: boolean;
   /** A shared inbox (info@, noreply@, a rotating reply address): keeps its first name, never merges by name. */
   mailbox?: boolean;
+  /** A service's own sender (isServiceSender): always goes by the service's name. */
+  service?: boolean;
   /** The item that brought these keys, kept on the merge link as evidence. */
   itemId?: string;
 }
@@ -146,7 +170,7 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
       id, userId: env.userId, type: w.type,
       name: w.name ?? (w.email ? nameFromEmail(w.email) : w.domain ? companyNameFromDomain(w.domain) : "Unknown"),
       primaryEmail: w.email ?? null, domain: w.domain ?? null, title: w.title ?? null, isSelf: !!w.self,
-      firstSeenAt: env.now, lastSeenAt: env.now, ...(w.mailbox ? { attributes: { mailbox: true } } : {}),
+      firstSeenAt: env.now, lastSeenAt: env.now, ...(w.mailbox ? { attributes: { mailbox: true, ...(w.service ? { service: true } : {}) } } : {}),
     });
   } else {
     unique.sort((a, b) => +a.firstSeenAt - +b.firstSeenAt || a.id.localeCompare(b.id));
@@ -164,7 +188,7 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
     const [cur] = await tx.select().from(entities).where(eq(entities.id, id));
     if (cur) {
       const isMailbox = !!(cur.attributes as { mailbox?: boolean } | null)?.mailbox;
-      const name = isMailbox ? cur.name : w.name ? betterName(cur.name, w.name) : cur.name;
+      const name = w.service && w.name ? w.name : isMailbox ? cur.name : w.name ? betterName(cur.name, w.name) : cur.name;
       await tx.update(entities).set({
         name, primaryEmail: cur.primaryEmail ?? w.email ?? null, domain: cur.domain ?? w.domain ?? null,
         title: w.title ?? cur.title, isSelf: cur.isSelf || !!w.self, lastSeenAt: env.now,
@@ -194,8 +218,10 @@ async function ensureCompany(tx: Tx, env: ResolveEnv, domain: string | undefined
 async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; emails?: string[]; name?: string; externalId?: string; title?: string }, itemId?: string): Promise<string | null> {
   let email = r.email?.toLowerCase();
   let all = [...new Set([...(email ? [email] : []), ...(r.emails ?? []).map((e) => e.toLowerCase())])];
-  const self = all.some((e) => env.selfEmails.has(e)) || (!!r.externalId && !!env.selfExts?.has(r.externalId.toLowerCase()));
-  const name = r.name?.replace(/\s+/g, " ").trim() || undefined;
+  const self = all.some((e) => env.selfEmails.has(e) || env.selfEmails.has(unplus(e))) || (!!r.externalId && !!env.selfExts?.has(r.externalId.toLowerCase()));
+  // a service's own sender writes in other people's names: it goes by the service's name, never theirs
+  const service = !self && all.length > 0 && all.every(isServiceSender);
+  const name = service ? serviceSenderName(all[0]!) : r.name?.replace(/\s+/g, " ").trim() || undefined;
   // a shared inbox is never part of a person: a record that lists one beside a person's own address keeps only the person's
   let mailbox = false;
   let extra: string[] = [];
@@ -215,7 +241,7 @@ async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; email
   const keys = [...all.map((e) => `email:${e}`), ...extra, ...(r.externalId ? [extKey(r.externalId)] : [])];
   if (!keys.length && !name) return null;
   const id = await upsertEntity(tx, env, {
-    type: "person", keys, nameKey: name && !mailbox ? `name:${normName(name)}` : undefined, name, email, title: mailbox ? undefined : r.title, self, nameOnly: keys.length === 0, mailbox, itemId,
+    type: "person", keys, nameKey: name && !mailbox ? `name:${normName(name)}` : undefined, name, email, title: mailbox ? undefined : r.title, self, nameOnly: keys.length === 0, mailbox, service, itemId,
   });
   if (id && email && !self) {
     const domain = companyDomainFor(email, env);
@@ -241,8 +267,15 @@ export async function resolveItemEntities(tx: Tx, env: ResolveEnv, itemId: strin
       const id = await resolvePerson(tx, env, { email: is.email, emails: is.emails, name: is.name, externalId: is.externalId, title: is.title }, itemId);
       if (id) {
         touched.add(id); await link(tx, itemId, id, "is", env.sourceId);
-        if (is.companyName || is.domain) {
-          const cid = await ensureCompany(tx, env, is.domain ?? companyDomainFor(is.email, env), is.companyName);
+        if ((is.companyName || is.domain) && !(await isSelfEntity(tx, id))) {
+          // the address decides (round 2, B16.1): a colleague at the person's own domain gets no company from a
+          // record's company field, and an address at a company's domain keeps that company, its name only
+          // taken when it names the same company
+          const mailDomain = is.email ? decodeDomain(is.email) : undefined;
+          const own = !is.domain && !!mailDomain && env.selfDomains.has(mailDomain);
+          const byMail = is.domain ? undefined : companyDomainFor(is.email, env);
+          const nameFits = !!is.companyName && (!byMail || sameCompanyName(is.companyName, byMail));
+          const cid = own ? null : await ensureCompany(tx, env, is.domain ?? byMail, is.domain || nameFits ? is.companyName : undefined);
           if (cid) { touched.add(cid); await tx.update(entities).set({ companyId: cid }).where(eq(entities.id, id)); await link(tx, itemId, cid, "about", env.sourceId); }
         }
       }
@@ -257,6 +290,8 @@ export async function resolveItemEntities(tx: Tx, env: ResolveEnv, itemId: strin
   }
   for (const r of n.refs as ResolvedRef[]) {
     if (r.type === "person") {
+      // a booking service's noreply as a meeting's organizer only carried the invite: no person, no company
+      if (r.email && PARTICIPANT_ROLES.has(r.role) && isServiceSender(r.email)) continue;
       const id = await resolvePerson(tx, env, r, itemId);
       if (!id) continue;
       touched.add(id);

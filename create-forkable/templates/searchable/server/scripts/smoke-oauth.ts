@@ -216,10 +216,10 @@ try {
   check("an MCP resource with no scope gets search:read search:ask", t.status === 200 && mt.scope === "search:read search:ask", t.json);
   r = await mcp(mt.access_token, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } });
   const init = await r.json() as any;
-  check("POST /mcp initialize with a token", r.status === 200 && init.result?.serverInfo?.name === "search" && /get_entity/.test(init.result?.instructions ?? ""), init);
+  check("POST /mcp initialize with a token", r.status === 200 && init.result?.serverInfo?.name === "searchable" && /sh help/.test(init.result?.instructions ?? ""), init);
   r = await mcp(mt.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list" });
   const tools = ((await r.json()) as any).result?.tools?.map((x: any) => x.name).sort();
-  check("tools/list has the nine read-only tools", tools?.join() === "ask,calendar,changes,fetch,get_entity,list_sources,review_matches,search,timeline", tools);
+  check("tools/list has the two read-only tools, sh and ask (the older nine answer by name)", tools?.join() === "ask,sh", tools);
   r = await mcp(mt.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search", arguments: { query: "globex", limit: 3 } } });
   const sr = ((await r.json()) as any).result;
   check("tools/call search on the sample", sr?.structuredContent?.results?.length === 3 && !sr.isError, sr);

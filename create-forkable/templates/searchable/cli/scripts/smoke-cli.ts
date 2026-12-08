@@ -181,9 +181,9 @@ try {
     const transport = new StdioClientTransport({ command: process.execPath, args: [BIN, "mcp", "--server", base], env: env as Record<string, string>, stderr: "pipe" });
     const client = new Client({ name: "smoke-stdio", version: "0" });
     await client.connect(transport);
-    check("searchable mcp: an MCP client over stdio initializes", client.getServerVersion()?.name === "search", client.getServerVersion());
+    check("searchable mcp: an MCP client over stdio initializes", client.getServerVersion()?.name === "searchable", client.getServerVersion());
     const { tools } = await client.listTools();
-    check("searchable mcp: lists the nine tools", tools.length === 9, tools.map((t) => t.name));
+    check("searchable mcp: lists the two tools, sh and ask", tools.map((t) => t.name).sort().join() === "ask,sh", tools.map((t) => t.name));
     const res = await client.callTool({ name: "search", arguments: { query: "globex", limit: 2 } }) as any;
     check("searchable mcp: search runs through the bridge with paging", !res.isError && res.structuredContent.results.length === 2 && res.structuredContent.nextOffset === 2, res);
     const f = await client.callTool({ name: "fetch", arguments: { id: anId } }) as any;
@@ -225,7 +225,7 @@ try {
     const second = new StdioClientTransport({ command: process.execPath, args: [BIN, "mcp", "--server", base, "--as", "claude-desktop"], env: env as Record<string, string>, stderr: "pipe" });
     const c2 = new Client({ name: "smoke-desktop-2", version: "0" });
     await c2.connect(second);
-    check("the next start reuses that sign-in (no browser)", (await c2.listTools()).tools.length === 9);
+    check("the next start reuses that sign-in (no browser)", (await c2.listTools()).tools.length === 2);
     // the sign-in really ends (Remove on the Agents screen): the person is told what to do, in plain words
     await fetch(`${base}/revoke`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: at.clientId, token: JSON.parse(readFileSync(agentTok, "utf8")).refreshToken }).toString() });
     const gone: any = await c2.callTool({ name: "list_sources", arguments: {} });
@@ -240,7 +240,7 @@ try {
     const transport = new StdioClientTransport({ command: launcher, args: ["--server", base], env: { ...(env as Record<string, string>), PATH: "/usr/bin:/bin", SEARCHABLE_NODE: process.execPath }, stderr: "pipe" });
     const client = new Client({ name: "smoke-launcher", version: "0" });
     await client.connect(transport);
-    check("cli/bin/searchable-mcp starts the bridge with no node on PATH (SEARCHABLE_NODE)", (await client.listTools()).tools.length === 9);
+    check("cli/bin/searchable-mcp starts the bridge with no node on PATH (SEARCHABLE_NODE)", (await client.listTools()).tools.length === 2);
     await client.close();
   }
 

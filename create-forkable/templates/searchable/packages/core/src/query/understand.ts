@@ -22,6 +22,8 @@ import { lexQuery, parseQuery } from "./parse.js";
 export interface VocabEntity {
   id: string; type: "person" | "company"; name: string;
   email?: string | null; domain?: string | null; itemCount?: number; isSelf?: boolean;
+  /** Assigned to at least one task or issue (for "assigned to X"). */
+  assignee?: boolean;
   /** Other records of the same human (same name, at most one address): the filter then names them all. */
   twins?: string[];
 }
@@ -184,10 +186,11 @@ const DUE_LABEL: Record<string, string> = { closing: "Closing", closes: "Closing
 const DUE_WORDS = new Set(["closing", "closes", "close", "due", "ending", "ends", "expiring", "expires", "renewing", "renews"]);
 
 /** Connectors before a name or a tool. `any` is from: a person, a company or a tool. */
-type Role = "from" | "to" | "with" | "source" | "at" | "any";
+/** `assignee`: "assigned to X", read as to:X among people who are assignees of something (round 2, B12). */
+type Role = "from" | "to" | "with" | "source" | "at" | "any" | "assignee";
 const CONNECTORS: [string[], Role][] = [
   [["sent", "by"], "from"], [["written", "by"], "from"], [["created", "by"], "from"], [["organized", "by"], "from"], [["organised", "by"], "from"], [["owned", "by"], "from"],
-  [["sent", "to"], "to"], [["assigned", "to"], "to"], [["addressed", "to"], "to"],
+  [["sent", "to"], "to"], [["assigned", "to"], "assignee"], [["addressed", "to"], "to"],
   [["from"], "any"], [["by"], "from"], [["to"], "to"], [["cc"], "to"], [["with"], "with"],
   [["in"], "source"], [["on"], "source"], [["via"], "source"], [["inside"], "source"], [["at"], "at"],
 ];
@@ -213,7 +216,9 @@ const STATES: [string[], string, string][] = [
   [["has", "attachments"], "has:attachment", "With an attachment"], [["have", "attachments"], "has:attachment", "With an attachment"],
   [["that", "have", "attachments"], "has:attachment", "With an attachment"],
   [["from", "my", "vips"], "lane:vip", "VIPs"], [["from", "vips"], "lane:vip", "VIPs"], [["vips"], "lane:vip", "VIPs"], [["vip"], "lane:vip", "VIPs"],
-  [["unread"], "is:unread", "Unread"], [["upcoming"], "is:upcoming", "Upcoming"], [["unanswered"], "lane:needs-you", "Needs you"],
+  [["unread"], "is:unread", "Unread"], [["upcoming"], "is:upcoming", "Upcoming"], [["unanswered"], "is:unanswered", "Waiting on your reply"],
+  [["awaiting", "my", "reply"], "is:unanswered", "Waiting on your reply"], [["awaiting", "a", "reply", "from", "me"], "is:unanswered", "Waiting on your reply"],
+  [["overdue"], "is:overdue", "Overdue"], [["past", "due"], "is:overdue", "Overdue"],
   // the page's order, never a filter (audit D-09)
   [["most", "recent"], "sort:newest", "Newest first"], [["latest"], "sort:newest", "Newest first"], [["newest"], "sort:newest", "Newest first"],
   [["recent"], "sort:newest", "Newest first"], [["oldest"], "sort:oldest", "Oldest first"], [["earliest"], "sort:oldest", "Oldest first"],
@@ -227,15 +232,15 @@ const ISSUE_STATES: [string[], string, string][] = [
 
 /** States whose words hold a negation ("I haven't replied to"): read whole, before the negation turns them around. */
 const NEG_STATES: [string[], string, string][] = [
-  [["i", "haven't", "replied", "to"], "lane:needs-you", "Needs you"], [["i", "havent", "replied", "to"], "lane:needs-you", "Needs you"],
-  [["i", "have", "not", "replied", "to"], "lane:needs-you", "Needs you"], [["i", "haven't", "answered"], "lane:needs-you", "Needs you"],
-  [["i", "didn't", "reply", "to"], "lane:needs-you", "Needs you"], [["i", "haven't", "replied"], "lane:needs-you", "Needs you"],
-  [["i", "havent", "replied"], "lane:needs-you", "Needs you"], [["i", "didn't", "reply"], "lane:needs-you", "Needs you"],
-  [["haven't", "replied", "to"], "lane:needs-you", "Needs you"], [["not", "replied", "to"], "lane:needs-you", "Needs you"],
-  [["haven't", "replied"], "lane:needs-you", "Needs you"], [["not", "replied"], "lane:needs-you", "Needs you"],
-  [["i", "haven't", "answered", "yet"], "lane:needs-you", "Needs you"], [["i", "havent", "answered"], "lane:needs-you", "Needs you"],
-  [["i", "have", "not", "answered"], "lane:needs-you", "Needs you"], [["haven't", "answered"], "lane:needs-you", "Needs you"],
-  [["not", "answered"], "lane:needs-you", "Needs you"], [["i", "didn't", "answer"], "lane:needs-you", "Needs you"],
+  [["i", "haven't", "replied", "to"], "is:unanswered", "Waiting on your reply"], [["i", "havent", "replied", "to"], "is:unanswered", "Waiting on your reply"],
+  [["i", "have", "not", "replied", "to"], "is:unanswered", "Waiting on your reply"], [["i", "haven't", "answered"], "is:unanswered", "Waiting on your reply"],
+  [["i", "didn't", "reply", "to"], "is:unanswered", "Waiting on your reply"], [["i", "haven't", "replied"], "is:unanswered", "Waiting on your reply"],
+  [["i", "havent", "replied"], "is:unanswered", "Waiting on your reply"], [["i", "didn't", "reply"], "is:unanswered", "Waiting on your reply"],
+  [["haven't", "replied", "to"], "is:unanswered", "Waiting on your reply"], [["not", "replied", "to"], "is:unanswered", "Waiting on your reply"],
+  [["haven't", "replied"], "is:unanswered", "Waiting on your reply"], [["not", "replied"], "is:unanswered", "Waiting on your reply"],
+  [["i", "haven't", "answered", "yet"], "is:unanswered", "Waiting on your reply"], [["i", "havent", "answered"], "is:unanswered", "Waiting on your reply"],
+  [["i", "have", "not", "answered"], "is:unanswered", "Waiting on your reply"], [["haven't", "answered"], "is:unanswered", "Waiting on your reply"],
+  [["not", "answered"], "is:unanswered", "Waiting on your reply"], [["i", "didn't", "answer"], "is:unanswered", "Waiting on your reply"],
   [["haven't", "heard", "back"], "lane:waiting", "Waiting on others"], [["havent", "heard", "back"], "lane:waiting", "Waiting on others"],
   [["not", "heard", "back"], "lane:waiting", "Waiting on others"], [["no", "reply", "yet"], "lane:waiting", "Waiting on others"],
   [["no", "answer", "yet"], "lane:waiting", "Waiting on others"], [["no", "response", "yet"], "lane:waiting", "Waiting on others"],
@@ -434,16 +439,18 @@ export function understandQuery(text: string, vocab: Vocab, opts: UnderstandOpti
   const inDate = (t: Tok) => dateSpans.some((d) => t.start >= d.start && t.start < d.end);
 
   // 0. states that hold a negation ("emails I haven't replied to"), read whole before step 3 turns them around
-  if (!typed.has("lane")) {
+  {
     for (let i = 0; i < toks.length; i++) {
       for (const [w, filter, label] of NEG_STATES) {
+        const key = filter.split(":")[0] as OperatorKey;
+        if (typed.has(key)) continue;
         if (i + w.length > toks.length) continue;
         const run = toks.slice(i, i + w.length);
         if (run.some((t) => t.used || t.seg !== toks[i]!.seg || t.poss) || !run.every((t, k) => t.norm.replace(/’/g, "'") === w[k])) continue;
         // the cue was this state's own; what follows it in the run is not negated by it
         for (let k = i + w.length; k < toks.length && toks[k]!.seg === toks[i]!.seg; k++) { if (toks[k]!.cue) break; toks[k]!.neg = false; }
         for (const t of run) { t.cue = false; t.neg = false; }
-        add(i, i + w.length - 1, { filter, keys: ["lane"], label, kind: "state" });
+        add(i, i + w.length - 1, { filter, keys: [key], label, kind: "state" });
         break;
       }
     }
@@ -616,7 +623,14 @@ export function understandQuery(text: string, vocab: Vocab, opts: UnderstandOpti
   // 5b. "the contract Marco sent", "the questionnaire Globex sent": a name right before sent or wrote
   if (!typed.has("from")) {
     for (let i = 1; i < toks.length; i++) {
-      if (!["sent", "wrote", "shared", "forwarded", "emailed"].includes(toks[i]!.norm) || toks[i]!.used || toks[i]!.neg) continue;
+      // "the contract Marco sent", and the question form: "what did Priya send me", "has Globex sent anything"
+      if (!["sent", "send", "sends", "wrote", "write", "shared", "share", "forwarded", "forward", "emailed", "email", "mailed"].includes(toks[i]!.norm) || toks[i]!.used || toks[i]!.neg) continue;
+      // the present forms only after did/does/has or with "me" after them ("did Priya send", "Priya send me"), never "send Priya the deck"
+      if (["send", "sends", "write", "share", "forward", "email"].includes(toks[i]!.norm)) {
+        const nx = toks[i + 1];
+        const asked = toks.slice(Math.max(0, i - 4), i).some((t) => ["did", "does", "has", "have", "do"].includes(t.norm));
+        if (!asked && !(nx && nx.seg === toks[i]!.seg && (nx.norm === "me" || nx.norm === "us"))) continue;
+      }
       for (const n of [3, 2, 1]) {
         const a = i - n;
         if (a < 0 || !free(a, n) || toks[i]!.seg !== toks[a]!.seg || toks[i - 1]!.poss) continue;
@@ -682,6 +696,11 @@ export function understandQuery(text: string, vocab: Vocab, opts: UnderstandOpti
     const nextOk = !next || next.used || (!tw.strict && (FOLLOWERS.has(next.norm) || next.cue));
     if (!(mod || afterRead || andType || (!prev && nextOk))) continue;
     if (attach) { add(i, i, { filter: "has:attachment", keys: ["has"], label: tw.label, kind: "state" }); continue; }
+    // "open Linear issues", "overdue HubSpot deals": the state word sits before the tool that was read
+    if (afterRead && i >= 2 && !typed.has("is") && OPENABLE.has(tw.value) && free(i - 2, 1) && toks[i - 2]!.seg === t.seg && ["open", "overdue"].includes(toks[i - 2]!.norm)) {
+      const w = toks[i - 2]!.norm;
+      add(i - 2, i - 2, w === "open" ? { filter: "is:open", keys: ["is"], label: "Open", kind: "state" } : { filter: "is:overdue", keys: ["is"], label: "Overdue", kind: "state" });
+    }
     let a = i;
     if (mod === "open" && !typed.has("is")) add(i - 1, i - 1, { filter: "is:open", keys: ["is"], label: "Open", kind: "state" });
     else if (mod === "past" && !typed.has("is")) add(i - 1, i - 1, { filter: "is:past", keys: ["is"], label: "Past", kind: "state" });
@@ -837,7 +856,9 @@ export function understandQuery(text: string, vocab: Vocab, opts: UnderstandOpti
     return { t: "offer", end, why: "list", choices: [{ label: u.label, filter: u.filter, detail: null, kind: u.kind }] };
   }
 
-  function resolveTarget(j: number, role: Role): Res | null {
+  function resolveTarget(j: number, role0: Role): Res | null {
+    const assignee = role0 === "assignee";
+    const role: Exclude<Role, "assignee"> = assignee ? "to" : role0;
     const keyFor = (e: VocabEntity): OperatorKey => (e.type === "company" ? "with" : role === "to" ? "to" : role === "with" ? "with" : "from");
     const end = (n: number) => j + n - 1;
     const first = toks[j]!;
@@ -898,8 +919,18 @@ export function understandQuery(text: string, vocab: Vocab, opts: UnderstandOpti
     if (role === "source") return slugs.length ? tool() : null;
     if (role === "at") ents = ents.filter((e) => e.type === "company");
     if (role === "to") ents = ents.filter((e) => e.type === "person");
+    // "assigned to Paul": the Pauls that are assignees of something, when any is
+    if (assignee && ents.some((e) => e.assignee)) ents = ents.filter((e) => e.assignee);
     ents = sameHumans(ents);
     if (!ents.length && !slugs.length) return null;
+    // "mail from Stripe": a kind of item the tool does not hold (Stripe holds no mail) means the company, not the tool
+    if (slugs.length && vocab.kinds && slugs.every((p) => vocab.kinds![p])) {
+      const typeKinds = toks.filter((t) => t.seg === toks[j]!.seg && TYPE_WORDS[t.norm]).flatMap((t) => TYPE_WORDS[t.norm]!.value.split(",").flatMap((v) => TYPE_KINDS[v] ?? [v]));
+      if (typeKinds.length && !slugs.some((p) => vocab.kinds![p]!.some((k) => typeKinds.includes(k)))) {
+        if (!ents.length) return null;
+        slugs = [];
+      }
+    }
     // a tool and a name of the same length: ask
     if (slugs.length && ents.length && platN === entN) {
       if (typed.has("source") && typed.has("from") && typed.has("with")) return null;
@@ -980,8 +1011,20 @@ function sameHumans(es: VocabEntity[]): VocabEntity[] {
     const keep = g.find((e) => e.email || e.domain) ?? g[0]!;
     out.push({ ...keep, itemCount: g.reduce((n, e) => n + (e.itemCount ?? 0), 0), twins: g.filter((e) => e !== keep).map((e) => e.id) });
   }
-  return out.sort((a, b) => (b.itemCount ?? 0) - (a.itemCount ?? 0));
+  out.sort((a, b) => (b.itemCount ?? 0) - (a.itemCount ?? 0));
+  // a company and senders who all write from its domain ("Stripe", notifications@stripe.com, updates@e.stripe.com): the company
+  const cos = out.filter((e) => e.type === "company" && e.domain);
+  const persons = out.filter((e) => e.type === "person");
+  if (cos.length === 1 && persons.length && persons.length + 1 === out.length) {
+    const d = fold(cos[0]!.domain!);
+    if (persons.every((p) => p.email && (fold(p.email).endsWith(`@${d}`) || fold(p.email).endsWith(`.${d}`)))) return [cos[0]!];
+  }
+  // one far busier than the others of that name (five times the items, and at least DOMINANT_MIN): that one
+  if (out.length > 1 && (out[0]!.itemCount ?? 0) >= DOMINANT_MIN && (out[0]!.itemCount ?? 0) >= 5 * (out[1]!.itemCount ?? 0)) return [out[0]!];
+  return out;
 }
+/** Items a person must have before their name alone picks them over others of the same name. */
+const DOMINANT_MIN = 50;
 
 function dedupe(es: VocabEntity[]): VocabEntity[] {
   const seen = new Set<string>();

@@ -200,6 +200,11 @@ describe("time: freshness", () => {
     assert.equal(f[0]!.lastSyncedAt, isoInZone(now - 4 * 24 * H, DOHA));
     assert.equal(freshnessLine(f, now, DOHA), "As of Thu 3 Dec 14:05 GMT+3. Gmail, dana@acme.com updated 4 days ago, needs you to sign in again. HubSpot updated 2 days ago. Everything else is current.");
   });
+  it("a label that only repeats the tool's name is no account: never \"Notion, Notion\" (B15.10)", () => {
+    const f = freshnessOf([clock({ id: "n1", platform: "notion", label: "Notion" }), clock({ id: "n2", platform: "notion", label: "notion" }), clock({ id: "g", platform: "granola", label: "Granola" })], now, DOHA);
+    assert.deepEqual(f.map((x) => x.source).sort(), ["Granola", "Notion"]);
+    assert.ok(f.every((x) => x.account === null));
+  });
 });
 
 describe("time: filters", () => {

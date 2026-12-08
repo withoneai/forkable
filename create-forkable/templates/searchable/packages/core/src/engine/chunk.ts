@@ -99,6 +99,7 @@ export function chunkItem(item: NormalizedItem, profile: SearchProfile, raw: Raw
  * A thread's messages in order, each with its sender and time when the profile names them
  * (`chunk.unitAt`, `chunk.unitFrom`): what a reader or an agent sees as "who wrote what, when"
  * (audit D-12). Read from the stored record, never from the chunks, so it never changes them.
+ * Every message is returned, one with no text of its own too (text ""), so the count matches the thread.
  */
 export function messageUnits(item: NormalizedItem, profile: SearchProfile, raw: RawRecord, env: NormalizeEnv): { at: string | null; from: string | null; text: string }[] {
   const spec = profile.chunk;
@@ -116,10 +117,12 @@ export function messageUnits(item: NormalizedItem, profile: SearchProfile, raw: 
     let text: string | null = null;
     if (spec.unitBody !== undefined) { const r = rootedEval(spec.unitBody, unit); text = evalString(spec.unitBody, r.ctx, r.root); }
     else text = typeof unit === "string" ? unit : null;
-    if (!text || !text.trim()) continue;
     const at = spec.unitAt !== undefined ? (() => { const r = rootedEval(spec.unitAt!, unit); return toIso(evalExpr(spec.unitAt!, r.ctx, r.root)); })() : null;
     const from = spec.unitFrom !== undefined ? (() => { const r = rootedEval(spec.unitFrom!, unit); return evalString(spec.unitFrom!, r.ctx, r.root); })() : null;
-    out.push({ at, from: from ?? null, text: text.trim() });
+    // a message with no text of its own (a pure forward, quoted text only, a body not kept) still counts:
+    // dropping it made a thread of 8 read as 5 (B4); it comes back with empty text for the reader to say so
+    if ((!text || !text.trim()) && !at && !from) continue;
+    out.push({ at, from: from ?? null, text: (text ?? "").trim() });
   }
   return out;
 }

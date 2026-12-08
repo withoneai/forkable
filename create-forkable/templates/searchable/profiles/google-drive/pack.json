@@ -1,0 +1,58 @@
+{
+  "$schema": "https://search.forkable.dev/schema/pack-1.json",
+  "name": "Google Drive",
+  "platform": "google-drive",
+  "profiles": [
+    {
+      "$schema": "https://search.forkable.dev/schema/profile-1.json",
+      "id": "google-drive.files",
+      "platform": "google-drive",
+      "model": "files",
+      "kind": "doc",
+      "title": "Google Drive files",
+      "description": "Files in Google Drive by name, with when each was made and last changed, who owns it and its description. List Files answers only id, name and type unless it is asked for more fields, so this profile asks for the dates, owners and link. The file's contents are not read.",
+      "author": "builtin",
+      "revision": 1,
+      "verified": "fixture",
+      "enabledByDefault": false,
+      "settings": {
+        "backfill": { "type": "duration", "default": "365d", "label": "How far back" }
+      },
+      "list": {
+        "actionId": "conn_mod_def::GJ6Rzy_a8J8::5DPVGp3fTXegRgMN4v11tA",
+        "query": {
+          "q": "trashed=false and mimeType != 'application/vnd.google-apps.folder' and modifiedTime > '{{ run.since | iso }}'",
+          "orderBy": "modifiedTime desc",
+          "fields": "nextPageToken,files(id,name,mimeType,description,createdTime,modifiedTime,webViewLink,owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress),trashed)"
+        },
+        "resultsPath": "files",
+        "idPath": "id",
+        "pagination": { "type": "cursor", "next": "nextPageToken", "passAs": "query:pageToken" },
+        "pageSize": { "param": "pageSize", "value": 100 }
+      },
+      "incremental": { "strategy": "watermark", "field": "item.modifiedTime", "order": "desc", "overlap": "5m", "initial": "{{ settings.backfill }}" },
+      "deletes": { "when": "item.trashed == true", "reconcile": "onFullPass", "fullPassEvery": "7d" },
+      "fields": {
+        "title": { "coalesce": ["item.name", { "template": "(untitled)" }] },
+        "body": { "path": "item.description", "decode": "text" },
+        "occurredAt": { "path": "item.modifiedTime", "decode": "datetime" },
+        "createdAt": { "path": "item.createdTime", "decode": "datetime" },
+        "updatedAt": { "path": "item.modifiedTime", "decode": "datetime" },
+        "url": "{{ item.webViewLink }}",
+        "facets": {
+          "editedBy": "item.lastModifyingUser.displayName",
+          "x_mimetype": "item.mimeType"
+        }
+      },
+      "entities": {
+        "refs": [
+          { "role": "owner", "type": "person", "email": { "path": "item.owners[].emailAddress", "pick": "all", "decode": "email" }, "name": { "path": "item.owners[].displayName", "pick": "all" } },
+          { "role": "mentioned", "type": "person", "email": { "path": "item.lastModifyingUser.emailAddress", "decode": "email" }, "name": "item.lastModifyingUser.displayName" }
+        ]
+      },
+      "chunk": { "strategy": "paragraph", "header": "{{ doc.title }}", "maxTokens": 400 },
+      "limits": { "requestsPerMinute": 120 },
+      "schedule": { "every": "1h" }
+    }
+  ]
+}

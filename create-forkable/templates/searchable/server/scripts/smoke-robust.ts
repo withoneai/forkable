@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { sql } from "drizzle-orm";
+import { FETCH_DEFAULT_CHARS, FETCH_MAX_CHARS } from "../src/mcp.js";
 
 const PORT = Number(process.env.SMOKE_PORT ?? 52384);
 const PG_PORT = Number(process.env.SMOKE_PG_PORT ?? 55458);
@@ -82,9 +83,9 @@ try {
   let t0 = Date.now();
   r = await call(a, "fetch", { id: some!.id });
   const ms = Date.now() - t0;
-  check(`a 5 MB item: fetch returns one part, truncated, with the next offset (${ms} ms)`, !r.isError && r.structuredContent?.truncated === true && r.structuredContent.nextOffset === 20_000 && JSON.stringify(r).length < 60_000 && ms < 5000, { ms, size: JSON.stringify(r).length });
+  check(`a 5 MB item: fetch returns one part, truncated, with the next offset (${ms} ms)`, !r.isError && r.structuredContent?.truncated === true && r.structuredContent.nextOffset === FETCH_DEFAULT_CHARS && JSON.stringify(r).length < 30_000 && ms < 5000, { ms, size: JSON.stringify(r).length });
   r = await call(a, "fetch", { id: some!.id, max_chars: 10_000_000 });
-  check("a max_chars over the cap is cut to 50,000, not an error", !r.isError && r.structuredContent?.text?.length === 50_000, r.structuredContent?.text?.length);
+  check(`a max_chars over the cap is cut to ${FETCH_MAX_CHARS.toLocaleString("en-US")}, not an error`, !r.isError && r.structuredContent?.text?.length === FETCH_MAX_CHARS, r.structuredContent?.text?.length);
   t0 = Date.now();
   r = await call(a, "search", { query: "mega export", limit: 5 });
   check(`searching the 5 MB item stays small (${Date.now() - t0} ms)`, !r.isError && JSON.stringify(r).length < 30_000, JSON.stringify(r).length);

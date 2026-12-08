@@ -122,7 +122,7 @@ describe("consolidation gate (Acme sample)", () => {
     const q = await reviewMatches(ctx(), DEMO_USER);
     const mia = q.items.find((x) => [x.a.email, x.b.email].includes("mia@acme.com"));
     assert.ok(mia, "Acme's Mia and her Teams guest record wait in Review");
-    assert.match(mia!.reason, /66% sure/);
+    assert.match(mia!.reason, /60% sure/);
   });
 
   it("a lookup never guesses: an address is one person, a shared name is a list", async () => {
@@ -144,7 +144,7 @@ describe("consolidation gate (Acme sample)", () => {
     assert.ok(ravi, "Ravi waits for a person");
     assert.equal(ravi!.kind, "possible_match");
     assert.ok(ravi!.a.recent.length >= 1 && ravi!.b.recent.length >= 1, "both sides show what they wrote");
-    assert.match(ravi!.reason, /72% sure/);
+    assert.match(ravi!.reason, /60% sure/);
     assert.ok(await decideReview(ctx(), DEMO_USER, ravi!.id, "merge"));
     const after = await reviewMatches(ctx(), DEMO_USER);
     assert.equal(after.total, q.total - 1);

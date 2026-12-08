@@ -162,6 +162,15 @@ export async function embedPending(ctx: EngineCtx, userId: string, limit = 512):
 }
 
 const queryCache = new Map<string, { at: number; v: number[] }>();
+/** A query's vector is kept this long (the same words mean the same thing), for at most QUERY_CACHE_MAX queries. */
+export const QUERY_CACHE_TTL_MS = 24 * 3_600_000;
+const QUERY_CACHE_MAX = 5000;
+/** One in-flight embed per text, so a search that stopped waiting and the next one share the call. */
+const inflight = new Map<string, Promise<number[]>>();
+/** Case, spacing and a trailing question mark or full stop do not change what a query means. */
+export function queryCacheKey(model: string, text: string): string {
+  return `${model}\u0000${text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").replace(/[?.!\s]+$/, "").trim()}`;
+}
 /** A search's query embed: its turn in the One budget within 1.5 s, the call within 2.5 s, else keyword (E-11). */
 export const QUERY_EMBED = { waitMs: 1_500, timeoutMs: 2_500 };
 
@@ -215,17 +224,25 @@ export async function embedQueryWithStatus(ctx: EngineCtx, userId: string, text:
   const settings = await ctx.settingsFor(userId);
   const spec = pickEmbedder(settings, await userMode(ctx, userId));
   if (ctx.capability.mode !== "hybrid" || !text.trim()) return { vector: null, status: statusFor(ctx, userId, spec) };
-  const key = `${spec.id}\u0000${text.trim().toLowerCase()}`;
+  const key = queryCacheKey(spec.id, text);
   const hit = queryCache.get(key);
-  if (hit && !o.fresh && Date.now() - hit.at < 600_000) return { vector: hit.v, status: statusFor(ctx, userId, spec) };
+  if (hit && !o.fresh && Date.now() - hit.at < QUERY_CACHE_TTL_MS) return { vector: hit.v, status: statusFor(ctx, userId, spec) };
   // the embedder has no access and the worker already knows it: do not make the person wait on a call that cannot work
   const held = holds.get(userId);
   const known = health.get(userId);
   if (held && held.until > Date.now() && known && !known.ok && known.reason === "not_in_grant") return { vector: null, status: statusFor(ctx, userId, spec) };
   try {
-    const [v] = await embedTexts(ctx, userId, spec, [text], "query", { maxWaitMs: QUERY_EMBED.waitMs, timeoutMs: QUERY_EMBED.timeoutMs });
-    if (!v) throw new Error("the embedder returned no vector");
-    queryCache.set(key, { at: Date.now(), v });
+    let call = inflight.get(key);
+    if (!call) {
+      call = embedTexts(ctx, userId, spec, [text], "query", { maxWaitMs: QUERY_EMBED.waitMs, timeoutMs: QUERY_EMBED.timeoutMs }).then(([x]) => {
+        if (!x) throw new Error("the embedder returned no vector");
+        queryCache.set(key, { at: Date.now(), v: x });
+        if (queryCache.size > QUERY_CACHE_MAX) { const k = queryCache.keys().next().value; if (k) queryCache.delete(k); }
+        return x;
+      }).finally(() => inflight.delete(key));
+      inflight.set(key, call);
+    }
+    const v = await call;
     noteEmbed(userId, spec, null);
     return { vector: v, status: statusFor(ctx, userId, spec) };
   } catch (e) {

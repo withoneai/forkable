@@ -20,6 +20,14 @@ import { companyCandidates } from "../consolidate/companies.js";
 /** Jev's answer needed to merge on its own (with a strong signal and no veto). */
 export const AUTO_MERGE_AT = 0.92;
 export const REVIEW_AT = 0.5;
+/**
+ * Only the name in common (no shared address, company or meeting): at most this sure (round 2, B16.3).
+ * Two names that are not the same full name ("Priya S." and "Priya Shah") with nothing else in common
+ * are never asked about.
+ */
+export const NAME_ONLY_MAX = 0.6;
+/** The same full name, written the same way (case, accents and dots aside). */
+export const sameFullName = (a: string, b: string): boolean => normName(a).replace(/\./g, "").trim() === normName(b).replace(/\./g, "").trim();
 
 type Entity = typeof entities.$inferSelect;
 
@@ -30,7 +38,8 @@ export function namesMatch(a: string, b: string): boolean {
   if (!ta.length || !tb.length || ta[0] !== tb[0]) return false;
   if (ta.length === 1 || tb.length === 1) return ta.length === tb.length;
   const la = ta[ta.length - 1]!, lb = tb[tb.length - 1]!;
-  return la === lb || la.startsWith(lb) || lb.startsWith(la);
+  // an initial stands for a name ("Priya S."); a longer start of another surname does not ("Lee" is not "Leeds")
+  return la === lb || (lb.length === 1 && la.startsWith(lb)) || (la.length === 1 && lb.startsWith(la));
 }
 
 export interface Candidate { a: Entity; b: Entity; reason: "name_same_company" | "name_only" | "ext_id_name" }
@@ -175,6 +184,29 @@ export async function rejectPair(db: Db, userId: string, aId: string, bId: strin
   });
 }
 
+/**
+ * A waiting "same person?" whose names no longer match (one side was renamed by a merge or a later record
+ * since it was asked): it would read as two differently named people "84% sure, same name only" (B16).
+ * Retired as decided by rule, with its review link; never merges or separates anyone. Returns how many.
+ */
+export async function retireStaleMatches(db: Db, userId: string): Promise<number> {
+  const rows = (await db.execute(sql`select m.id, m.a_id, m.b_id, a.name as an, b.name as bn from entity_matches m join entities a on a.id = m.a_id join entities b on b.id = m.b_id
+    where m.user_id = ${userId} and m.status = 'pending' and m.reason <> 'ext_id_name'`)).rows as { id: string; a_id: string; b_id: string; an: string; bn: string }[];
+  // and a waiting pair with only the name in common whose names are not the same full name (round 2, B16.3)
+  const reasons = new Map(((await db.execute(sql`select id, reason from entity_matches where user_id = ${userId} and status = 'pending'`)).rows as { id: string; reason: string }[]).map((r) => [r.id, r.reason]));
+  const stale = rows.filter((r) => !namesMatch(r.an, r.bn));
+  // a waiting same-full-name pair with only the name in common keeps its place, at most NAME_ONLY_MAX sure
+  await db.execute(sql`update entity_matches set probability = ${NAME_ONLY_MAX} where user_id = ${userId} and status = 'pending' and reason = 'name_only' and probability > ${NAME_ONLY_MAX}`);
+  await db.execute(sql`update consolidation_links set confidence = ${NAME_ONLY_MAX} where user_id = ${userId} and subject = 'entity' and status = 'pending' and rule = 'name' and confidence > ${NAME_ONLY_MAX}
+    and (reason->>'reason') = 'name_only'`);
+  for (const r of stale) {
+    await db.update(entityMatches).set({ status: "rejected", decidedBy: "rule", decidedAt: new Date() }).where(eq(entityMatches.id, r.id));
+    await db.update(consolidationLinks).set({ status: "rejected", decidedBy: "rule", decidedAt: new Date() }).where(and(eq(consolidationLinks.userId, userId), eq(consolidationLinks.subject, "entity"), eq(consolidationLinks.status, "pending"), eq(consolidationLinks.rule, "name"),
+      sql`((${consolidationLinks.aId} = ${r.a_id} and ${consolidationLinks.bId} = ${r.b_id}) or (${consolidationLinks.aId} = ${r.b_id} and ${consolidationLinks.bId} = ${r.a_id}))`));
+  }
+  return stale.length;
+}
+
 const lastMatch = new Map<string, Date>();
 
 export async function runEntityMatch(ctx: EngineCtx, userId: string): Promise<{ merged: number; pending: number; rejected: number }> {
@@ -183,6 +215,7 @@ export async function runEntityMatch(ctx: EngineCtx, userId: string): Promise<{ 
   const mode: "fixture" | "connect" = u.isSample ? "fixture" : "connect";
   const callCtx: CallCtx = { db: ctx.db, userId, actor: "classifier", mode, oneConnect: ctx.oneConnect, transport: ctx.transport };
   // same-name companies with different web addresses: to the review queue, never merged by Searchable
+  await retireStaleMatches(ctx.db, userId).catch((e) => ctx.log(`stale match check failed: ${(e as Error).message}`));
   const companyPairs = await companyCandidates(ctx.db, userId).catch((e) => { ctx.log(`company check failed: ${(e as Error).message}`); return 0; });
   const settings = await ctx.settingsFor(userId);
   // the first check in a process looks at everyone; later ones only at people new since the last
@@ -190,8 +223,9 @@ export async function runEntityMatch(ctx: EngineCtx, userId: string): Promise<{ 
   const since = lastMatch.get(userId) ?? null;
   const cands = await matchCandidates(ctx.db, userId, { since: since ? new Date(+since - 60_000) : null });
   let merged = 0, pending = companyPairs, rejected = 0;
-  const decide = async (c: Candidate, p: number | null, by: "jev" | "fixture") => {
-    if (p === null) return;
+  const decide = async (c: Candidate, p0: number | null, by: "jev" | "fixture") => {
+    if (p0 === null) return;
+    let p = p0;
     // the guard rails: a strong signal beside Jev's answer, and no veto
     let held: string | null = null;
     if (p >= AUTO_MERGE_AT) {
@@ -201,6 +235,8 @@ export async function runEntityMatch(ctx: EngineCtx, userId: string): Promise<{ 
       else if (await activeApartSameMonth(ctx.db, sa, sb)) held = "Both addresses were busy in the same month at two companies";
       else if (!strongSignal({ sameCompany: c.reason === "name_same_company", a: sa, b: sb }) && !(await movedSignal(ctx.db, { ...sa, name: c.a.name }, { ...sb, name: c.b.name }))) held = "Only the name matches";
     }
+    // only the name (nothing merged it; "Ravi M." and "Ravi Menon" still count as one name): never asked when the names differ, never more than NAME_ONLY_MAX sure (B16.3)
+    if (c.reason === "name_only" && !(p >= AUTO_MERGE_AT && !held)) p = namesMatch(c.a.name, c.b.name) ? Math.min(p, NAME_ONLY_MAX) : Math.min(p, REVIEW_AT - 0.01);
     const status = p >= AUTO_MERGE_AT && !held ? "merged" : p >= REVIEW_AT ? "pending" : "rejected";
     await ctx.db.insert(entityMatches).values({ id: newId("mat"), userId, aId: c.a.id, bId: c.b.id, reason: c.reason, probability: p, status: status === "merged" ? "pending" : status, decidedBy: status === "pending" ? null : by, decidedAt: status === "pending" ? null : ctx.now() }).onConflictDoNothing();
     if (status === "merged") { await mergeEntities(ctx.db, userId, c.a.id, c.b.id, by, p); merged++; ctx.emit(userId, { type: "entity", entityId: c.a.id, change: "merged" }); return; }

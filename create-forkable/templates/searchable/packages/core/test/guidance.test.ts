@@ -26,6 +26,12 @@ describe("guidance: the pure parts", () => {
     assert.equal(closestWord("umbrela", words), "umbrella");
     assert.equal(closestWord("zzqxv", words), null);
   });
+  it("never offers a word cut short or a one-off fragment (round 2, N6)", () => {
+    const w = new Map([["abou", 1], ["abou7", 1], ["whats", 1], ["about", 1]]);
+    assert.equal(closestWord("abouts", w), null, "abou is about cut short, and seen once");
+    assert.equal(closestWord("whatz", new Map([["whats", 1]])), null, "a word seen once is not offered");
+    assert.equal(closestWord("globexx", new Map([["globex", 3]])), null, "never a shorter prefix of the word");
+  });
   it("never offers a short word with a different first letter", () => {
     assert.equal(closestWord("xlobe", new Map([["globe", 3]])), null);
   });
@@ -64,6 +70,12 @@ describe("guidance on the Acme sample", () => {
   it("filters stay as typed when a word is fixed", async () => {
     const r = await search("umbrela type:deal");
     assert.equal(r.suggestion?.query, "umbrella type:deal");
+  });
+  it("common words are never 'corrected' (round 2, N6)", async () => {
+    for (const q of ["what about your globex renewal", "whats the pilot about"]) {
+      const r = await hybridSearch(ctx, DEMO_USER, { q, limit: 5 });
+      assert.notEqual(r.suggestion?.kind, "spelling", `${q}: ${r.suggestion?.text}`);
+    }
   });
   it("a search that works needs no suggestion", async () => {
     const r = await search("globex renewal");

@@ -16,7 +16,7 @@ const FILTERS: [string, string][] = [
   ["in:slack", "In one tool (in:gmail,notion for two)"],
   ["container:deals", "In one channel, folder or project"],
   ["type:deal", "One kind: mail, meeting, event, doc, issue, message, deal, note, person, company"],
-  ["is:unread", "unread, open, mine, upcoming, past, needs-you, waiting, vip"],
+  ["is:unread", "unread, open, overdue, unanswered, mine, upcoming, past, needs-you, waiting, vip"],
   ["has:attachment", "attachment, link, joinurl, transcript"],
   ["after:30d before:2026-10-01", "Dates: today, yesterday, this-week, last-month, 7d, a day or a month"],
   ["during:this-week", "Meetings and events that overlap a time"],

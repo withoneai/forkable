@@ -6,7 +6,7 @@
 // tool surface is final and only gets richer when core exports more.
 
 import type { ApiSource, ItemKind, ResultRow } from "@searchable/core";
-import { PLATFORM_NAMES, plainSourceError } from "@searchable/core";
+import { dayText, dueDayOf, durationMs, PLATFORM_NAMES, platformName as corePlatformName, plainSourceError, relativeDay } from "@searchable/core";
 
 // ---------- time zones ----------
 
@@ -67,7 +67,31 @@ export function local(iso: string, tz: string, now: Date, dateOnly = false): str
   return `${date} ${time} ${gmt(d, tz)}`;
 }
 
-export const human = (iso: string, tz: string, now: Date, dateOnly = false) => `${relative(iso, now)}, ${local(iso, tz, now, dateOnly)}`;
+/**
+ * The calendar day a date-only value means (a due date, a close date, an all-day event), never shifted by
+ * zone (N3): "2026-12-08", midnight UTC, or a day's start written in the reader's zone ("2026-12-08T00:00:00-08:00",
+ * core's when.at for a date-only row) all mean the 8th, in every zone.
+ */
+export function calendarDay(v: unknown): string | null {
+  if (typeof v === "string") {
+    const m = /^(\d{4}-\d{2}-\d{2})T00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(v.trim());
+    if (m) return m[1]!;
+  }
+  return dueDayOf(v);
+}
+/** "in 2 days, Tue 8 Dec" for a calendar day: counted in calendar days against today in tz, the date as written. */
+export function dayHuman(v: unknown, tz: string, now: Date): string | null {
+  const d = calendarDay(v);
+  return d ? `${relativeDay(d, now.getTime(), tz)}, ${dayText(d, tz, now.getTime())}` : null;
+}
+/** "Tue 8 Dec" for a calendar day. */
+export function dayOnly(v: unknown, tz: string, now: Date): string | null {
+  const d = calendarDay(v);
+  return d ? dayText(d, tz, now.getTime()) : null;
+}
+
+/** "5 days ago, Tue 1 Dec 10:02 GMT+3"; a date-only value is its calendar day ("in 2 days, Tue 8 Dec"), never moved by zone. */
+export const human = (iso: string, tz: string, now: Date, dateOnly = false) => (dateOnly ? dayHuman(iso, tz, now) : null) ?? `${relative(iso, now)}, ${local(iso, tz, now, dateOnly)}`;
 
 // ---------- time words for since / until / time (A-10) ----------
 
@@ -114,9 +138,18 @@ export function readWindow(input: string, tz: string, now: Date, prefer: "past" 
   if (t === "this month") return w(firstOfMonth(now, 0), firstOfMonth(now, 1));
   if (t === "next month") return w(firstOfMonth(now, 1), firstOfMonth(now, 2));
   if (t === "last month") return w(firstOfMonth(now, -1), firstOfMonth(now, 0));
-  let m = /^(?:next |\+)(\d{1,3}) ?(d|day|days|w|week|weeks)$/.exec(t);
-  if (m) { const n = Number(m[1]) * (m[2]!.startsWith("w") ? 7 : 1); return w(now, addDays(today, n + 1, tz)); }
-  m = /^(?:last |past )?(\d{1,3}) ?(d|day|days|w|week|weeks|m|month|months)( ago)?$/.exec(t);
+  // ahead by hours or minutes ("next 2h", "+90m", "next hour"): from now to then
+  const ahead = /^(?:next |\+)(\d{1,4} ?)?(h|hrs?|hours?|m|mins?|minutes?)$/.exec(t);
+  if (ahead) { const ms = durationMs(`${ahead[1]?.trim() || "1"} ${ahead[2]}`); if (ms !== null) return w(now, new Date(now.getTime() + ms)); }
+  // ahead by days, weeks or months ("next 14d", "next 2w", "next 3mo", "+1 month"); a month is 30 days, as behind
+  let m = /^(?:next |\+)(\d{1,3}) ?(d|days?|w|weeks?|mo|months?)$/.exec(t);
+  if (m) { const n = Number(m[1]) * (m[2]!.startsWith("w") ? 7 : m[2]!.startsWith("m") ? 30 : 1); return w(now, addDays(today, n + 1, tz)); }
+  // hours and minutes back from now, to the minute (1h, 90m, "2 hours ago"); m is minutes, mo months
+  if (/^(?:(?:the )?(?:last|past) )?(?:\d{1,5} ?|an? |one )?(?:h|hrs?|hours?|m|mins?|minutes?)(?: ago)?$/.test(t)) {
+    const ms = durationMs(/^(?:(?:the )?(?:last|past) )?(?:h|hrs?|hours?|m|mins?|minutes?)$/.test(t) ? `1 ${t.split(" ").pop()}` : t);
+    if (ms !== null) return w(new Date(now.getTime() - ms), null);
+  }
+  m = /^(?:last |past )?(\d{1,3}) ?(d|day|days|w|week|weeks|mo|month|months)( ago)?$/.exec(t);
   if (m) { const n = Number(m[1]) * (m[2]!.startsWith("w") ? 7 : m[2]!.startsWith("m") ? 30 : 1); return w(addDays(today, -n, tz), null); }
   m = /^(last |next |this |on )?(mon|tue|wed|thu|fri|sat|sun)[a-z]*$/.exec(t);
   if (m) {
@@ -137,7 +170,7 @@ export function readWindow(input: string, tz: string, now: Date, prefer: "past" 
   return null;
 }
 
-export const TIME_HELP = "Use today, tomorrow, yesterday, this week, next week, last week, this month, a weekday (monday), next 14d or +14d (ahead), 14d or last 14d (behind), a date (2026-12-01) or a range (2026-12-01..2026-12-08).";
+export const TIME_HELP = "Use today, tomorrow, yesterday, this week, next week, last week, this month, a weekday (monday), next 14d, next 3mo or +14d (ahead), 14d, 1h, 90m, 3mo or last 14d (behind; m is minutes, mo months), a date (2026-12-01) or a range (2026-12-01..2026-12-08).";
 
 // ---------- the Thing ----------
 
@@ -159,12 +192,41 @@ export interface Thing {
   thingId?: string;
 }
 
-/** "Gmail · dana@acme.com" -> "dana@acme.com"; a plain "Attio" has no account. */
+/** "Gmail · dana@acme.com" -> "dana@acme.com"; a plain "Attio" (or "Attio · Attio") has no account. */
 export const accountOf = (sourceName: string): string | null => {
   const i = sourceName.indexOf(" · ");
-  return i >= 0 ? sourceName.slice(i + 3).trim() || null : null;
+  const acc = i >= 0 ? sourceName.slice(i + 3).trim() || null : null;
+  return acc && acc.toLowerCase() === sourceName.slice(0, i).trim().toLowerCase() ? null : acc;
 };
-export const platformName = (p: string) => PLATFORM_NAMES[p] ?? p;
+/** A platform as people say it: "Google Drive", never "google-drive" (core's names, else the slug in words). */
+export const platformName = (p: string) => corePlatformName(p);
+
+// ---------- clean text (B2) ----------
+
+/** Characters that show nothing: mail pre-headers pad with hundreds of them (U+034F, zero widths, soft hyphens, fillers). */
+const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", hellip: "...", rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"', zwnj: "", zwj: "", shy: "" };
+/** One pass of HTML entity decoding: &amp; &#39; &#x27; &nbsp; ... */
+function decodeEntitiesOnce(s: string): string {
+  return s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
+    }
+    const v = NAMED[e.toLowerCase()];
+    return v ?? m;
+  });
+}
+/**
+ * Indexed text as a person reads it: entities decoded (twice encoded ones too, "&amp;#39;"),
+ * invisible filler removed, runs of space folded. Used for titles and snippets in every list.
+ */
+export function cleanText(s: string | null | undefined): string {
+  if (!s) return "";
+  let out = s;
+  for (let i = 0; i < 3 && /&(#x?[0-9a-f]+|[a-z]{2,8});/i.test(out); i++) out = decodeEntitiesOnce(out);
+  return out.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+}
 
 // A row's time comes from core (`row.when`, `row.times`, packages/core/src/time/when.ts): its kind (sent or received
 // by who wrote last, starts, due, closes), the day a close or due date means in any shape, and the reader's zone.
@@ -177,7 +239,7 @@ export function toThing(r: ResultRow, o: { tz: string; now: Date; url: string; e
   const sources: ThingSource[] = [{ platform: r.platform, account, count: Math.max(1, r.groupCount - also.length) }, ...also.map((p) => ({ platform: p, account: null, count: 1 }))];
   const facets = usefulFacets(r.kind, f);
   return {
-    id: r.id, kind: r.kind, title: r.title, url: o.url, when,
+    id: r.id, kind: r.kind, title: cleanText(r.title) || r.title, url: o.url, when,
     times: r.times,
     position: r.position ?? null,
     stale: r.stale || (o.staleSources?.has(r.sourceId) ?? false),
@@ -185,7 +247,7 @@ export function toThing(r: ResultRow, o: { tz: string; now: Date; url: string; e
     sources,
     members: [{ id: r.id, platform: r.platform, account, role: "record", title: r.title, kind: r.kind, at: when.at, mergedBecause: null }],
     mergedBecause: null, confidence: 1, best: r.id, conflicts: [],
-    snippet: r.snippet ? r.snippet.replace(/\s+/g, " ").slice(0, 280) : null,
+    snippet: cleanText(r.snippet).slice(0, 280) || null,
     // core's entityIds (a deal's company and people, linked by consolidation) plus the row's people
     entityIds: [...new Set([...((r as { entityIds?: string[] }).entityIds ?? []), ...r.people.map((p) => p.entityId)])],
     facets,
@@ -251,6 +313,17 @@ const KEEP: Partial<Record<ItemKind, string[]>> = {
 };
 const opaque = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-|^\d{5,}$/i.test(v);
 
+/** An event's attendees as name, email and answer, from Google's shape (email, displayName, responseStatus) or Outlook's (emailAddress, status). */
+export function readAttendees(v: unknown): { name: string | null; email: string | null; response: string | null; organizer: true | null }[] {
+  if (!Array.isArray(v)) return [];
+  type A = { name?: string; displayName?: string; email?: string; response?: string; responseStatus?: string; organizer?: boolean; emailAddress?: { name?: string; address?: string }; status?: { response?: string } };
+  return (v as A[]).map((a) => ({
+    name: a.name ?? a.displayName ?? a.emailAddress?.name ?? null, email: a.email ?? a.emailAddress?.address ?? null,
+    response: a.response ?? a.responseStatus ?? (a.status?.response && a.status.response !== "none" ? a.status.response : null) ?? null,
+    organizer: a.organizer === true ? (true as const) : null,
+  })).filter((a) => a.name || a.email);
+}
+
 /** The facets worth a token: per-kind fields, attendees as name, email and answer, no raw ids. */
 export function usefulFacets(kind: ItemKind, f: Record<string, unknown>): Record<string, unknown> {
   const keep = KEEP[kind];
@@ -260,7 +333,7 @@ export function usefulFacets(kind: ItemKind, f: Record<string, unknown>): Record
     let v = f[k];
     if (v === undefined || v === null || v === "" || opaque(v)) continue;
     if (k === "attendees" && Array.isArray(v)) {
-      v = (v as Record<string, unknown>[]).slice(0, 10).map((a) => prune({ name: a.name ?? a.displayName ?? null, email: a.email ?? null, response: a.response ?? a.responseStatus ?? null, organizer: a.organizer === true ? true : null }));
+      v = readAttendees(v).slice(0, 10).map((a) => prune(a));
     }
     if (k === "takeaways" && Array.isArray(v)) v = v.slice(0, 5);
     out[k] = v;
@@ -311,8 +384,9 @@ export function compactThing(t: Thing): Record<string, unknown> {
 }
 
 /** Freshness as MCP sends it: every source not current, and a count of the rest. */
-export function compactFreshness(fr: { state: string; sourceId?: string; sourceIds?: string[] }[]): { current: string; notCurrent: Record<string, unknown>[] } {
-  const bad = fr.filter((f) => f.state !== "current").map(({ sourceId: _s, sourceIds: _ss, ...x }) => prune(x as Record<string, unknown>));
+export function compactFreshness(fr: { state: string; sourceId?: string; sourceIds?: string[]; platform?: string; account?: string | null; lastSyncedAt?: string | null }[]): { current: string; notCurrent: Record<string, unknown>[] } {
+  // which source and why; its platform, account and last update are in the name and the note already
+  const bad = fr.filter((f) => f.state !== "current").map(({ sourceId: _s, sourceIds: _ss, platform: _p, account: _a, lastSyncedAt: _l, ...x }) => prune(x as Record<string, unknown>));
   return { current: `${fr.length - bad.length} of ${fr.length} sources current`, notCurrent: bad };
 }
 
@@ -320,4 +394,87 @@ export function compactFreshness(fr: { state: string; sourceId?: string; sourceI
 export function refThing(t: Thing): Record<string, unknown> {
   const { tz: _tz, ...w } = t.when;
   return prune({ id: t.id, title: t.title, kind: t.kind, platform: t.sources[0]?.platform, also: t.sources.slice(1).map((x) => x.platform), when: w, upcoming: t.upcoming || null });
+}
+
+// ---------- list rows (B2): a structured row costs about what its text line costs ----------
+
+/** The facets a list row keeps, per kind; the rest (attendees, owners, ids) is fetch's. */
+const ROW_FACETS: Partial<Record<ItemKind, string[]>> = {
+  deal: ["stage", "stageSince", "stageBefore", "amount", "currency", "closeDate"],
+  event: ["allDay", "selfResponse", "otherCalendar", "recurring", "joinUrl"],
+  task: ["key", "state", "stateSince", "assignee", "priority", "due"],
+  message: ["channel", "conversationMatches", "replyCount"],
+  email_thread: ["messageCount", "unread"],
+  person: ["email", "jobTitle", "companyName"],
+  company: ["domain"],
+  meeting_note: ["durationMin"],
+  doc: ["parentTitle"],
+  note: ["parentTitle"],
+};
+/** How many names a list row carries (text and structured alike). */
+export const ROW_PEOPLE = 3;
+/** How long a list row's snippet is (text and structured alike). */
+export const ROW_SNIPPET = 200;
+
+/**
+ * A Thing as one list row (search, calendar, timeline, get_entity, and the item inside a changes row):
+ * id, kind, title, when, url, where it lives, up to three people, one cleaned snippet and the few facets
+ * an answer needs. Attendees, every person, entity ids, members' details and the times block are
+ * fetch's (fetch { id }) and get_entity's. Exported for the changes tool (builder B): `listRow(thing)`.
+ */
+export function listRow(t: Thing): Record<string, unknown> {
+  // when: what the date is and what it means; the "3 hours ago" wording is the text line's (asOf gives the same)
+  const { tz: _tz, sourceTz: _stz, human: _h, dateOnly, ...w } = t.when as When & { sourceTz?: string; dateOnly?: boolean };
+  const when = { ...w, ...(dateOnly ? { dateOnly } : {}) };
+  const keep = ROW_FACETS[t.kind] ?? [];
+  const facets: Record<string, unknown> = {};
+  for (const k of keep) { const v = t.facets[k]; if (v !== undefined && v !== null && v !== "" && v !== false) facets[k] = v; }
+  if (t.kind === "event" && t.times.end) facets.end = t.times.end;
+  const [first, ...rest] = t.sources;
+  return prune({
+    id: t.id, kind: t.kind, title: t.title, when, url: t.url,
+    // where it lives, flat: the platform (what search's source takes) and the account; also = the other tools holding a copy
+    source: first?.platform ?? null, account: first?.account ?? null,
+    also: rest.length ? rest.map((s) => s.platform) : null,
+    ...(t.members.length > 1 ? { members: t.members.map((m) => prune({ id: m.id, platform: m.platform, role: m.role, mergedBecause: m.mergedBecause ? m.mergedBecause.rule : null })) } : {}),
+    // "from Priya Shah <priya@globex.com>", as the text line says it
+    people: t.people.slice(0, ROW_PEOPLE).map((p) => `${p.role} ${p.name}${p.email ? ` <${p.email}>` : ""}`),
+    snippet: t.snippet ? t.snippet.slice(0, ROW_SNIPPET) : null,
+    facets,
+    ...(t.stale ? { stale: true } : {}),
+    ...(t.upcoming ? { upcoming: true } : {}),
+    ...(t.thingId && t.thingId !== t.id ? { thingId: t.thingId } : {}),
+  });
+}
+
+// ---------- answer size (B2): no answer past about 20,000 characters, text or structured ----------
+
+export const ANSWER_CAP = 20_000;
+
+/**
+ * How many of `rows` fit when each costs its text line and its structured row, on top of a fixed
+ * head (the as-of line, notes, the envelope). Always at least one, so an answer never comes back
+ * empty because one row is long (that row's snippet is already capped).
+ */
+export function rowsThatFit(textLines: string[], structuredRows: unknown[], fixedText: number, fixedStructured: number, cap = ANSWER_CAP, structuredCap = cap): number {
+  let t = fixedText, s = fixedStructured, n = 0;
+  for (let i = 0; i < textLines.length; i++) {
+    t += textLines[i]!.length + 1;
+    if (structuredCap !== Infinity) s += JSON.stringify(structuredRows[i] ?? null).length + 1;
+    if (n > 0 && (t > cap || s > structuredCap)) break;
+    n++;
+  }
+  return n;
+}
+
+// ---------- values as people read them ----------
+
+/** A change or history value: an ISO time in the reader's zone ("Tue 8 Dec 20:00 GMT+3"), anything else as written. */
+export function valueText(v: unknown, tz: string, now: Date): string {
+  if (v === null || v === undefined || v === "") return "none";
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) && !Number.isNaN(Date.parse(v))) return local(v, tz, now);
+  // a date-only value is its calendar day, in every zone (N3)
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return dayOnly(v, tz, now) ?? v;
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
 }

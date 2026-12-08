@@ -287,7 +287,7 @@ try {
   r = await call("POST", "/agents/cursor/connect");
   const cursorNow = jsonOf(P.cursorConfig);
   check("connect cursor: the bridge entry merged, the rest of the file kept", r.status === 200 && r.json.changed && cursorNow.theme === "dark" && cursorNow.mcpServers.other.url === "https://example.com/mcp" && cursorNow.mcpServers.search.command === LAUNCHER && cursorNow.mcpServers.search.args.join(" ") === ["--server", base, "--as", "cursor", "--home", searchHome].join(" "), cursorNow);
-  check("cursor: the entry was read back and started the way Cursor starts it (bare PATH, tools listed)", r.json.agent.seenByAgent === true && /starts with a desktop app's PATH \(9 tools\)/.test(r.json.agent.checkDetail ?? ""), r.json.agent.checkDetail);
+  check("cursor: the entry was read back and started the way Cursor starts it (bare PATH, tools listed)", r.json.agent.seenByAgent === true && /starts with a desktop app's PATH \(2 tools\)/.test(r.json.agent.checkDetail ?? ""), r.json.agent.checkDetail);
   check("cursor: Connected at once with how to start", r.json.agent.state === "connected" && /Cursor picks it up/.test(r.json.agent.nextStep ?? "") && /in Cursor open Settings, then MCP/.test(r.json.agent.nextStep ?? ""), r.json.agent);
   check("cursor: file mode kept (0640)", (statSync(P.cursorConfig).mode & 0o777) === 0o640, (statSync(P.cursorConfig).mode & 0o777).toString(8));
   check("cursor: a backup holds the original", backups("cursor").length === 1 && JSON.parse(readFileSync(join(searchHome, "backups", "agents", backups("cursor")[0]!), "utf8")).theme === "dark", backups("cursor"));
@@ -441,7 +441,7 @@ try {
   // ---------- the agent files ----------
   const startRes = await fetch(`${base}/start.md`);
   const start = await startRes.text();
-  check("GET /start.md: the steps, Connect first, list_sources", /# Set up Searchable/.test(start) && start.includes(`${base}/settings/agents`) && /list_sources/.test(start) && /pnpm run searchable install/.test(start), start.slice(0, 200));
+  check("GET /start.md: the steps, Connect first, sh ls /sources", /# Set up Searchable/.test(start) && start.includes(`${base}/settings/agents`) && /sh ls \/sources/.test(start) && /pnpm run searchable install/.test(start), start.slice(0, 200));
   const me2 = userInfo().username;
   check("start.md: the install command names this server's real address", start.includes(`pnpm run searchable install <claude-code | codex | cursor | claude-desktop> --server ${base}`) && start.includes(`pnpm run searchable install --server ${base}\``), start.slice(start.indexOf("## 2"), start.indexOf("## 4")));
   check("the server says where it runs in SEARCHABLE_HOME/server.json", JSON.parse(readFileSync(join(searchHome, "server.json"), "utf8")).url === base);
@@ -449,7 +449,7 @@ try {
   check("start.md does not promise Connected for any other agent", !/now shows\s+you as Connected/.test(start) && /Claude Code, Codex, Cursor and\s+Claude Desktop also show as Connected/.test(start));
   const sk = await fetch(`${base}/skill.md`);
   const skText = await sk.text();
-  check("GET /skill.md: markdown with frontmatter, understand explained", sk.status === 200 && /markdown/.test(sk.headers.get("content-type") ?? "") && /^---\nname: search\ndescription: /.test(skText) && /understand: true/.test(skText));
+  check("GET /skill.md: markdown with frontmatter, the sh commands and --understand explained", sk.status === 200 && /markdown/.test(sk.headers.get("content-type") ?? "") && /^---\nname: search\ndescription: /.test(skText) && /--understand/.test(skText) && /cat \/items\/<id>/.test(skText));
   const wk = await (await fetch(`${base}/.well-known/agent-skills/search/SKILL.md`)).text();
   check("GET /.well-known/agent-skills/search/SKILL.md is the same skill", wk === skText);
   const idx = await (await fetch(`${base}/.well-known/agent-skills/index.json`)).json() as any;

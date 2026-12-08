@@ -88,3 +88,96 @@ describe("changes: one deal, created, moved, removed", () => {
     assert.equal(await n(), before);
   });
 });
+
+// B1, B9, B10 (MCP test run 2026-12-07): catching up reads the whole window newest first, by when Searchable
+// saw each change, with an honest total; a calendar's "changed_at" (the event's new start) is never when it
+// changed; since takes hours and minutes and refuses what it cannot read; filters by tool and by person.
+describe("changes: newest first over the whole window", () => {
+  let itemId = "";
+  before(async () => {
+    itemId = ((await b.db.execute(sql`select id from items where source_id = ${sid}`)).rows as { id: string }[])[0]!.id;
+    // three more moments a sync saw this deal move; the last one says it changed a month ahead (a calendar's start)
+    for (const [at, field, from, to, changedAt] of [
+      ["2026-12-02T10:00:00Z", "owner", "Mia", "Lena", null],
+      ["2026-12-03T09:00:00Z", "closeDate", "2026-12-20", "2026-12-28", null],
+      ["2026-12-03T10:30:00Z", "title", "Globex renewal 2027", "Globex renewal 2027 (signed)", "2027-01-13T18:00:00Z"],
+    ] as const) {
+      await b.db.execute(sql`insert into item_changes (user_id, item_id, source_id, field, old_value, new_value, changed_at, observed_at, basis)
+        values (${userId}, ${itemId}, ${sid}, ${field}, ${JSON.stringify(from)}::jsonb, ${JSON.stringify(to)}::jsonb, ${changedAt}, ${at}::timestamptz, 'sync_diff')`);
+    }
+  });
+
+  it("the newest change comes first and the total is the window's", async () => {
+    const r = await changes(ctx, userId, { since: "2026-11-29T00:00:00Z", order: "newest", limit: 2, tz: "UTC" });
+    assert.equal(r.sort, "newest");
+    assert.equal(r.total, 6, "new, changed, deleted, and the three moves");
+    assert.equal(r.changes[0]!.fields[0]!.field, "title");
+    assert.equal(r.changes[0]!.at, "2026-12-03T10:30:00+00:00");
+    assert.equal(r.changes[1]!.at, "2026-12-03T09:00:00+00:00");
+    assert.equal(r.nextOffset, 2);
+    const at = r.changes.map((c) => Date.parse(c.at));
+    assert.deepEqual(at, [...at].sort((x, y) => y - x));
+  });
+
+  it("paging by offset never repeats and keeps the total", async () => {
+    const seen: string[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const r = await changes(ctx, userId, { since: "2026-11-29T00:00:00Z", order: "newest", limit: 2, offset, tz: "UTC" });
+      assert.equal(r.total, 6);
+      for (const c of r.changes) seen.push(`${c.change}@${c.at}`);
+      offset = r.nextOffset ?? null;
+    }
+    assert.equal(seen.length, 6);
+    assert.equal(new Set(seen).size, 6);
+    assert.equal(seen.at(-1)!.split("@")[0], "new");
+  });
+
+  it("an event time in changed_at is not when it changed, in the feed or in history (B9)", async () => {
+    const r = await changes(ctx, userId, { since: "2026-12-03T10:00:00Z", order: "newest", tz: "UTC" });
+    assert.equal(r.changes[0]!.changedAt, null, "a time after Searchable saw the change is not a change time");
+    const h = await history(ctx, userId, itemId, "UTC");
+    const title = h.fields.find((f) => f.field === "title")!;
+    assert.equal(title.since, "2026-12-03T10:30:00+00:00");
+    assert.equal(title.values.at(-1)!.basis, "sync");
+  });
+
+  it("since reads hours and minutes, and an unreadable one is an error naming since (B10)", async () => {
+    const one = await changes(ctx, userId, { since: "1h", order: "newest", tz: "UTC" });
+    assert.equal(one.timeFilter!.since, "2026-12-03T10:05:00+00:00");
+    assert.deepEqual(one.changes.map((c) => c.at), ["2026-12-03T10:30:00+00:00"]);
+    const ninety = await changes(ctx, userId, { since: "90m", order: "newest", tz: "UTC" });
+    assert.equal(ninety.timeFilter!.since, "2026-12-03T09:35:00+00:00");
+    const words = await changes(ctx, userId, { since: "3 hours ago", order: "newest", tz: "UTC" });
+    assert.equal(words.total, 2);
+    await assert.rejects(changes(ctx, userId, { since: "blursday" }), (e: Error & { code?: string }) => e.code === "bad_request" && /^since: "blursday"/.test(e.message));
+  });
+
+  it("filters by tool and by a person the item involves", async () => {
+    const none = await changes(ctx, userId, { since: "2026-11-29T00:00:00Z", order: "newest", platforms: ["notion"] });
+    assert.equal(none.total, 0);
+    const platform = ((await b.db.execute(sql`select platform from items where id = ${itemId}`)).rows as { platform: string }[])[0]!.platform;
+    const own = await changes(ctx, userId, { since: "2026-11-29T00:00:00Z", order: "newest", platforms: [platform] });
+    assert.equal(own.total, 6);
+    await b.db.execute(sql`insert into entities (id, user_id, type, name, primary_email) values ('ent_chg_priya', ${userId}, 'person', 'Priya Shah', 'priya@globex.com') on conflict do nothing`);
+    await b.db.execute(sql`insert into entities (id, user_id, type, name) values ('ent_chg_owen', ${userId}, 'person', 'Owen Price') on conflict do nothing`);
+    await b.db.execute(sql`insert into entity_links (item_id, entity_id, role, source_id) values (${itemId}, 'ent_chg_priya', 'attendee', ${sid}) on conflict do nothing`);
+    const her = await changes(ctx, userId, { since: "2026-11-29T00:00:00Z", order: "newest", entityId: "ent_chg_priya" });
+    assert.equal(her.total, 6, "a deal she is on counts as about her");
+    const him = await changes(ctx, userId, { since: "2026-11-29T00:00:00Z", order: "newest", entityId: "ent_chg_owen" });
+    assert.equal(him.total, 0);
+  });
+
+  it("the forward cursor still polls oldest first with nothing missed", async () => {
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const r = await changes(ctx, userId, cursor ? { cursor, limit: 2 } : { since: "2026-11-29T00:00:00Z", limit: 2 });
+      if (!r.changes.length) break;
+      seen.push(...r.changes.map((c) => c.at));
+      cursor = r.nextCursor;
+    }
+    assert.equal(seen.length, 6);
+    assert.deepEqual(seen, [...seen].sort());
+  });
+});

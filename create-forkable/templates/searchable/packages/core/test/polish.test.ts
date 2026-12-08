@@ -58,11 +58,18 @@ describe("polish: a negation never applies the positive (item 1)", () => {
 });
 
 describe("polish: replies read as Needs you and Waiting (item 5)", () => {
-  for (const q of ["anything I need to reply to", "what do I need to reply to", "emails waiting on me", "things I haven't answered", "messages I need to answer"]) {
+  for (const q of ["anything I need to reply to", "what do I need to reply to", "emails waiting on me", "messages I need to answer"]) {
     it(`"${q}" is Needs you`, () => {
       const r = U(q);
       assert.ok(r.understood.some((u) => u.filter === "lane:needs-you"), JSON.stringify(r.understood));
       assert.ok(!/\bneed\b/.test(r.query), r.query);
+    });
+  }
+  // what the person has not answered is a fact of the thread (the last message is not theirs), not a judgment (MCP run, improvement 3)
+  for (const q of ["things I haven't answered", "emails I haven't replied to", "mail awaiting my reply", "unanswered emails"]) {
+    it(`"${q}" is is:unanswered`, () => {
+      const r = U(q);
+      assert.ok(r.understood.some((u) => u.filter === "is:unanswered"), JSON.stringify(r.understood));
     });
   }
   for (const q of ["emails waiting on them", "threads I haven't heard back on", "emails with no reply yet"]) {
@@ -90,7 +97,7 @@ describe("polish: channels read as the container filter (item 3)", () => {
 describe("polish on the Acme sample", () => {
   let b: Awaited<ReturnType<typeof testDb>>;
   let ctx: EngineCtx;
-  const read = (q: string, limit = 60) => hybridSearch(ctx, DEMO_USER, { q, limit, understand: true, tz: "America/Los_Angeles" });
+  const read = (q: string, limit = 60) => hybridSearch(ctx, DEMO_USER, { q, limit, understand: true, tz: "America/Los_Angeles", filterCounts: "always" });
   const words = (q: string, limit = 60) => hybridSearch(ctx, DEMO_USER, { q, limit, tz: "America/Los_Angeles" });
   before(async () => {
     b = await testDb("polish");

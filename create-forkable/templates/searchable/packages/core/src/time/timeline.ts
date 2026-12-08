@@ -26,15 +26,59 @@ async function subjectOf(ctx: EngineCtx, userId: string, req: TimelineRequest, t
     return { ids: null, where, subject: { kind: "entity", id: e.id, title: e.name } };
   }
   if (req.itemId) {
-    const r = (await ctx.db.execute(sql`select id, title, source_id, group_key from items where id = ${req.itemId} and user_id = ${userId}`)).rows as { id: string; title: string; source_id: string; group_key: string | null }[];
+    const r = (await ctx.db.execute(sql`select id, title, kind, source_id, group_key from items where id = ${req.itemId} and user_id = ${userId}`)).rows as { id: string; title: string; kind: string; source_id: string; group_key: string | null }[];
     const it = r[0];
     if (!it) return { ids: [], where: null, subject: { kind: "item", id: req.itemId, title: "" } };
-    const where = it.group_key ? sql`i.source_id = ${it.source_id} and i.group_key = ${it.group_key}` : sql`i.id = ${it.id}`;
+    const own = it.group_key ? sql`(i.source_id = ${it.source_id} and i.group_key = ${it.group_key})` : sql`i.id = ${it.id}`;
+    // a mail thread is one item: its timeline also has what shares its subject (a forward, the reply in another
+    // account, the meeting it set up and the answers to it), not only itself (improvement 7)
+    const subj = baseSubject(it.title);
+    const where = (it.kind === "email_thread" || it.kind === "event") && subj.length >= 6
+      ? sql`(${own} or ${SUBJECT_SQL} = ${subj})`
+      : own;
     return { ids: null, where, subject: { kind: "item", id: it.id, title: it.title } };
+  }
+  // words that name one person or company ("Globex", "priya@globex.com") are that entity's timeline, not a search
+  // that also finds newsletters naming it (improvement 7)
+  const named = req.q ? await namedEntity(ctx, userId, req.q) : null;
+  if (named) {
+    const r = await subjectOf(ctx, userId, { ...req, q: undefined, entityId: named.id }, tz);
+    return { ...r, subject: { ...r.subject, readAs: req.q } };
   }
   const res = await hybridSearch(ctx, userId, { q: req.q ?? "", limit: 200, understand: req.understand, tz });
   const ids = res.results.map((x) => x.id);
   return { ids, where: null, subject: { kind: "query", id: null, title: req.q ?? "" } };
+}
+
+/** A subject without reply, forward and calendar-answer prefixes, or an invitation's " @ when" tail, in lower case. */
+export function baseSubject(title: string): string {
+  return title.toLowerCase()
+    .replace(/^\s*((re|fwd?|fw|aw|wg|sv|accepted|declined|tentative|tentatively accepted|invitation|updated invitation|canceled event|cancelled event)\s*(\([^)]*\))?\s*:\s*)+/i, "")
+    .replace(/\s+@\s.*$/, "").trim();
+}
+const SUBJECT_RE = "^[[:space:]]*((re|fwd?|fw|aw|wg|sv|accepted|declined|tentative|tentatively accepted|invitation|updated invitation|canceled event|cancelled event)[[:space:]]*([(][^)]*[)])?[[:space:]]*:[[:space:]]*)+";
+const SUBJECT_SQL = sql`trim(regexp_replace(regexp_replace(lower(i.title), ${SUBJECT_RE}, '', 'i'), '[[:space:]]+@[[:space:]].*$', ''))`;
+
+/** Suffixes a company is often written with that its record may leave out ("Globex Ventures" is Globex). */
+const SUFFIXES = "inc|inc\\.|llc|ltd|ltd\\.|gmbh|ventures|capital|partners|labs|group|co|co\\.|corp|corporation|company|hq|ai";
+const COMPANY_SUFFIX = new RegExp(`\\s+(${SUFFIXES})$`, "i");
+const COMPANY_SUFFIX_RE = `[[:space:]]+(${SUFFIXES})$`;
+
+/**
+ * The one person or company the words name: an address, a domain, or a whole name (with or without a company
+ * suffix). Several of that name: the one with five times the items of the next (at least 20), else none.
+ */
+export async function namedEntity(ctx: EngineCtx, userId: string, q: string): Promise<{ id: string; name: string } | null> {
+  const t = q.trim().toLowerCase();
+  if (!t || t.length > 120 || /[:"]/.test(t)) return null;
+  const names = [...new Set([t, t.replace(COMPANY_SUFFIX, "").trim()])].filter((x) => x.length >= 2);
+  const r = (await ctx.db.execute(sql`select id, name, item_count from entities where user_id = ${userId} and merged_into_id is null and not is_self and item_count > 0
+    and (lower(name) in (${sql.join(names.map((n) => sql`${n}`), sql`, `)}) or (type = 'company' and regexp_replace(lower(name), ${COMPANY_SUFFIX_RE}, '') in (${sql.join(names.map((n) => sql`${n}`), sql`, `)}))
+      or lower(coalesce(primary_email, '')) = ${t} or lower(coalesce(domain, '')) = ${t})
+    order by item_count desc limit 3`)).rows as { id: string; name: string; item_count: number }[];
+  if (!r.length) return null;
+  if (r.length === 1 || (r[0]!.item_count >= 20 && r[0]!.item_count >= 5 * r[1]!.item_count)) return { id: r[0]!.id, name: r[0]!.name };
+  return null;
 }
 
 export async function timeline(ctx: EngineCtx, userId: string, req: TimelineRequest): Promise<TimelineResponse> {

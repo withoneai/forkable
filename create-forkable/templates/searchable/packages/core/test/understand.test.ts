@@ -265,3 +265,25 @@ describe("dates in a time zone (D48)", () => {
     assert.deepEqual(proposeDates("pricing last month", now, "UTC"), [{ phrase: "last month", remove: "last month", insert: "after:2026-10-01 before:2026-11-01", label: "October 2026" }]);
   });
 });
+
+describe("round 2: assigned to, and short units inside a sentence (B12)", () => {
+  const v: Vocab = {
+    ...vocab,
+    entities: [
+      ...vocab.entities,
+      { id: "p_paul_busy", type: "person", name: "Paul Reyes", email: "paul@globex.com", itemCount: 90 },
+      { id: "p_paul_dev", type: "person", name: "Paul Ito", email: "paul@acme.com", itemCount: 12, assignee: true },
+    ],
+  };
+  it("'issues assigned to paul' reads the Paul who is an assignee, not the busiest Paul", () => {
+    const r = understandQuery("issues assigned to paul", v, { now, tz: "UTC" });
+    assert.ok(r.understood.some((u) => u.filter === "to:paul@acme.com"), JSON.stringify(r.understood.map((u) => u.filter)));
+    assert.ok(r.understood.some((u) => u.filter.startsWith("type:")));
+  });
+  it("'3m ago', '2h ago' and '3d ago' read inside a sentence", () => {
+    const m = findDates("notes from 3m ago", now, "UTC").map((d) => d.insert);
+    assert.deepEqual(m, [`after:${new Date(now.getTime() - 3 * 60_000).toISOString()}`]);
+    assert.deepEqual(findDates("mail 2h ago about pricing", now, "UTC").map((d) => d.insert), [`after:${new Date(now.getTime() - 2 * 3_600_000).toISOString()}`]);
+    assert.deepEqual(findDates("the doc 3d ago", now, "UTC").map((d) => d.insert), ["on:2026-11-09"]);
+  });
+});

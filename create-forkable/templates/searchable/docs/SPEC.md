@@ -1336,7 +1336,7 @@ the operator grammar in five lines. Tools:
 | Tool | Input | Output | Scope |
 |---|---|---|---|
 | `search` | `{ query?, source?, type?, from?, with?, after?, before?, limit?: 1..50 (10), offset?, understand?: false }` | `{ query, total, offset, nextOffset, results: [{ id, title, url, source, kind, date, snippet, people: [{ name, email, role }] }] }`, plus `understood`, `searchedAs` with `understand` (text content is a numbered list with the next offset) | `search:read` |
-| `fetch` | `{ id, offset?, max_chars?: 100..50,000 (20,000) }` | `{ id, title, url, text, truncated, offset, totalChars, nextOffset, metadata: { source, kind, date, people, facets } }` | `search:read` |
+| `fetch` | `{ id, offset?, max_chars?: 100..15,000 (12,000) }` | `{ id, title, url, text, truncated, offset, totalChars, nextOffset, metadata: { source, kind, date, people, facets } }` | `search:read` |
 | `get_entity` | `{ query }` (email, domain or name) | entity card: names, emails, company, sources, last 10 items | `search:read` |
 | `list_sources` | `{}` | sources with status, counts, last sync | `search:read` |
 | `ask` | `{ question, query? }` | `{ answer, citations: [{ n, id, title, url, quote }] }` | `search:ask` |

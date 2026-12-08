@@ -97,6 +97,8 @@ interface Counters { pages: number; fetched: number; hydrated: number; upserted:
 
 interface RunState {
   ctx: EngineCtx;
+  /** A call the run could go without (an optional account read, a list of labels) that One refused by the grant: kept so the source says so (round 2, B16.6). */
+  grantRefused?: RunStop;
   /** A re-map from stored records (a map or engine change): not a change at the source, so no change rows. */
   remapping?: boolean;
   /** A re-map left records another writer's lock refused: the source keeps its old map hash so the next run finishes them. */
@@ -319,7 +321,10 @@ async function resolveAccount(st: RunState): Promise<void> {
       }
     }
   } catch (e) {
-    if (acc.optional && !(e instanceof RunStop && (e.kind === "auth_needed"))) { st.account = cached ?? {}; return; }
+    if (acc.optional && !(e instanceof RunStop && (e.kind === "auth_needed"))) {
+      if (e instanceof RunStop && e.kind === "grant_blocked") st.grantRefused = e;
+      st.account = cached ?? {}; return;
+    }
     throw e;
   }
 }
@@ -348,6 +353,7 @@ async function resolveCodes(st: RunState): Promise<void> {
       for (const f of c.fields) map[f] = { ...(map[f] ?? {}), ...m };
     } catch (e) {
       if (e instanceof RunStop && e.kind === "auth_needed") throw e;
+      if (e instanceof RunStop && e.kind === "grant_blocked") st.grantRefused = e;
       st.ctx.log?.(`${st.source.id}: could not list labels for ${c.fields.join(", ")}; keeping the last ones`);
     }
   }
@@ -919,6 +925,11 @@ async function runLocked(ctx: EngineCtx, source: SourceRow, profile: SearchProfi
 
   await rollup.flush(db);
   const finishedAt = ctx.now();
+  // the run finished, but One refused part of what it reads: the source keeps syncing and says what is missing (B16.6)
+  if (outcome === "ok" && !error && st.grantRefused) {
+    const g = st.grantRefused;
+    error = { code: "blocked_by_grant", message: `Part of what this source reads is not allowed in One (${g.extra.actionId ?? "an action"}); the rest is read. Allow it in One to read everything.`, at: ctx.now().toISOString(), actionId: g.extra.actionId, httpStatus: g.extra.status };
+  }
   const ok = outcome === "ok";
   const failures = ok ? 0 : source.consecutiveFailures + 1;
   const every = scheduleMs(profile);

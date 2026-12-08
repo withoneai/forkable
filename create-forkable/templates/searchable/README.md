@@ -114,7 +114,7 @@ Set up Searchable for me on its Acme sample. Run: npm create forkable@latest sea
 Then in the searchable folder start the server in the background: SEARCHABLE_NO_OPEN=1 pnpm dev:server
 Wait until curl -sf http://localhost:52289/api/health answers (a few seconds), then add Searchable to yourself:
 pnpm searchable install <claude-code | codex | cursor | claude-desktop> --sample
-Then tell me to open a new session, call list_sources, and try "Where are we with Globex?".
+Then tell me to open a new session, run sh ls /sources, and try "Where are we with Globex?".
 ```
 
 `--sample` signs the agent in to the Acme sample (made-up data) with no browser. Your own
@@ -167,21 +167,29 @@ When something is off (search by meaning off, a source stuck, Postgres will not 
 ## MCP
 
 Searchable serves MCP at `http://localhost:52289/mcp` (agents added from the Agents screen run the
-stdio bridge `cli/bin/searchable-mcp`, which finds Node 22 or newer each time it starts). Nine
-read-only tools, each result starting with when it was true (As of) and how current each
-source is:
+stdio bridge `cli/bin/searchable-mcp`, which finds Node 22 or newer each time it starts). An
+agent sees two read-only tools. `sh` is a small shell over the index: one command per call,
+plain-text answers that start with when they were true (As of) and how current each source is,
+short rows with ids, and the exact command for the next part of a long answer. `ask` writes one
+cited answer from the person's items only.
 
-| Tool | What it answers |
+| sh command | What it answers |
 |---|---|
-| `search` | Anything, with filters, time both ways (`since`, `until`, `window`), `sort` (newest, upcoming), one row per thing with every tool that holds a copy, and a `suggestion` when little matches |
-| `fetch` | One item in full: a thread as messages with author and time, an event with its attendees, a deal's stage history |
-| `get_entity` | Who a person or company is: role, people, deals, what is coming up; candidates when a name is ambiguous |
-| `timeline` | What happened with a person, company or topic, in order |
-| `changes` | What is new, changed (each field before and after) or removed since a time |
-| `calendar` | Events in a window, in the person's zone |
-| `list_sources` | Each source and account, and how current it is |
-| `review_matches` | Possible duplicates waiting for the person (read only) |
-| `ask` | One cited answer from the person's items only |
+| `ls /`, `ls /sources` | The kinds the index holds; each source, how current, who the person is |
+| `find "<words>" [/mail] [--from me] [--since 7d] [--sort newest]` | Anything, with every filter, time both ways and pages; one row per thing |
+| `ls /mail`, `ls /deals`, ... | The newest of one kind |
+| `cat /items/<id>` | One item in full: a thread as messages, an event with its attendees, a deal's history |
+| `grep "<words>" /items/<id>` | The lines of one long item that have the words |
+| `cat /people/<name>`, `cat /companies/<domain>` | Who a person or company is; candidates when a name is ambiguous |
+| `timeline <who or what>` | What happened, in order |
+| `ls /calendar [today\|next week]` | Events in a window, in the person's zone |
+| `ls /changes [--since 1d]` | What is new, changed or removed since a time |
+| `ls /review` | Possible duplicates waiting for the person |
+| `help`, `cat /guide` | Every command, flag and time word |
+
+The nine older tools (`search`, `fetch`, `get_entity`, `timeline`, `changes`, `calendar`,
+`list_sources`, `review_matches`, `ask`) still answer when called by name; set
+`SEARCHABLE_MCP_TOOLS=classic` to list them again.
 
 Prompts `brief`, `catch_up` and `meeting_prep`, and resources `search://sources` and
 `search://entity/{name}`, are there for apps that list them. Each app may make 600 calls a

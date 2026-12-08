@@ -21,7 +21,7 @@ const SINCE_DAY = new Date(Date.now() - 3 * 86_400_000).toLocaleDateString("en-U
 describe("plain sentences on the Acme sample (final review)", () => {
   let b: Awaited<ReturnType<typeof testDb>>;
   let ctx: EngineCtx;
-  const read = (q: string, limit = 50) => hybridSearch(ctx, DEMO_USER, { q, limit, understand: true, tz: "Asia/Qatar" });
+  const read = (q: string, limit = 50) => hybridSearch(ctx, DEMO_USER, { q, limit, understand: true, tz: "Asia/Qatar", filterCounts: "always" });
   const words = (q: string, limit = 50) => hybridSearch(ctx, DEMO_USER, { q, limit, tz: "Asia/Qatar" });
   before(async () => {
     b = await testDb("understand-search");

@@ -526,7 +526,7 @@ export interface Bearer { userId: string; user: UserRow; clientId: string; scope
 /** Resolves a bearer token for the given resource. Throws TokenProblem. */
 export async function resolveBearer(deps: Deps, provider: PgOAuthProvider, header: string | undefined, path: "mcp" | "api"): Promise<Bearer> {
   const m = /^Bearer\s+(\S+)$/i.exec(header ?? "");
-  if (!m) throw new TokenProblem("unauthorized", "Send Authorization: Bearer <token>. Sign in with `searchable login`.");
+  if (!m) throw new TokenProblem("unauthorized", "Send Authorization: Bearer <token>. Sign in with `pnpm run searchable login` in the Searchable folder.");
   const auth = await provider.verifyAccessToken(m[1]!);
   const kind = resourceKind(deps, auth.resource?.href);
   if (kind !== "root" && kind !== path) throw new TokenProblem("unauthorized", `This token is for ${auth.resource?.href}, not this resource.`);
@@ -539,7 +539,7 @@ export async function resolveBearer(deps: Deps, provider: PgOAuthProvider, heade
 export function wwwAuthenticate(deps: Deps, c: Context, path: "/mcp" | "/api/v1", problem?: TokenProblem): string {
   const base = baseFor(deps, c);
   const err = problem ? `, error="invalid_token", error_description="${problem.message.replace(/"/g, "'")}"` : "";
-  return `Bearer realm="search", resource_metadata="${base}/.well-known/oauth-protected-resource${path}"${err}`;
+  return `Bearer realm="searchable", resource_metadata="${base}/.well-known/oauth-protected-resource${path}"${err}`;
 }
 
 /** /api/v1/*: a bearer request becomes that user with that token's scopes; a cookie request passes through untouched. */

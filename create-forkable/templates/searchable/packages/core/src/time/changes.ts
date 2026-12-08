@@ -11,7 +11,7 @@
 // history(): one item's fields as intervals (valid from, valid to, learned when).
 // valuesAt(): what an item's tracked fields were at a past time.
 
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { EngineCtx } from "../ctx.js";
 import type { ItemKind } from "../contract.js";
 import type { ChangeRow, ChangesRequest, ChangesResponse, FieldHistory, ItemHistory } from "../api-types.js";
@@ -19,6 +19,7 @@ import { toResultRows } from "../search/hybrid.js";
 import { freshnessLine, freshnessOf, sourceClocks, staleSourceIds } from "./freshness.js";
 import { clockText, isoInZone, relativeText, zoneLabel } from "./format.js";
 import { readerZone, resolveZone, zoneNote } from "./zone.js";
+import { resolveDateValue } from "../query/dates.js";
 
 /** The fields whose changes are kept, per kind (facet names, plus title and status on every kind). */
 export const TRACKED: Partial<Record<ItemKind, string[]>> = {
@@ -88,6 +89,60 @@ export function changeSentence(field: string, from: unknown, to: unknown): strin
 
 type ItemRow = Parameters<typeof toResultRows>[1][number] & { first_seen_at?: Date | string | null; deleted_at?: Date | string | null };
 
+/** A source's own change time is kept only when it is not after Searchable saw the change (a calendar sends the event's start there). */
+const SKEW_MS = 5 * 60_000;
+export function plausibleChangedAt(changedAt: number | null, observedAt: number): number | null {
+  return changedAt !== null && changedAt <= observedAt + SKEW_MS ? changedAt : null;
+}
+
+/** Kinds whose occurred_at is the record's creation (time/when.ts CREATED_KINDS). */
+const CREATED_KINDS_SQL = sql`('task', 'deal', 'person', 'company', 'record', 'note')`;
+
+/**
+ * Whether a new-to-Searchable item happened inside the window: made (or, with no creation time, happened)
+ * at or after since, or a thread, doc or issue that moved since. A future start with no creation time
+ * cannot say it is new (it may have been on the calendar for weeks), so it is a first read.
+ */
+function happenedSince(since: string, now: Date): SQL {
+  const created = sql`coalesce(i.created_at_src, case when i.kind in ${CREATED_KINDS_SQL} then i.occurred_at end)`;
+  const happened = sql`(case when i.kind in ('event', 'meeting_note') and (i.facets->>'start') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' then (i.facets->>'start')::timestamptz else i.occurred_at end)`;
+  return sql`((case when ${created} is not null then ${created} >= ${since}::timestamptz
+    else ${happened} <= ${now.toISOString()}::timestamptz and ${happened} >= ${since}::timestamptz end)
+    or (i.kind in ('email_thread', 'doc', 'task') and i.updated_at >= ${since}::timestamptz))`;
+}
+
+/** The item conditions every read of the feed shares: the platforms asked for, and the person or company. */
+async function itemConds(ctx: EngineCtx, userId: string, req: ChangesRequest): Promise<SQL> {
+  const parts: SQL[] = [];
+  if (req.platforms?.length) parts.push(sql`i.platform in (${sql.join(req.platforms.map((p) => sql`${p}`), sql`, `)})`);
+  if (req.entityId) {
+    const e = ((await ctx.db.execute(sql`select id, type, name, domain, primary_email from entities where id = ${req.entityId} and user_id = ${userId}`)).rows as
+      { id: string; type: string; name: string; domain: string | null; primary_email: string | null }[])[0];
+    if (!e) parts.push(sql`false`);
+    else {
+      // the entity and every record merged into it
+      const ids = sql`(select ${e.id}::text union select id from entities where user_id = ${userId} and merged_into_id = ${e.id})`;
+      const arms: SQL[] = [sql`exists (select 1 from entity_links l where l.item_id = i.id and i.user_id = ${userId} and l.entity_id in ${ids})`];
+      // a company: anything with someone who works there
+      if (e.type === "company") arms.push(sql`exists (select 1 from entity_links l join entities pe on pe.id = l.entity_id where pe.user_id = ${userId} and l.item_id = i.id and pe.company_id in ${ids})`);
+      // an item that names it and links no person (a note, a doc)
+      const name = e.name.trim();
+      if (name.length > 1) arms.push(sql`(i.tsv @@ plainto_tsquery('english', search_unaccent(${name})))`);
+      if (e.domain) arms.push(sql`(i.tsv @@ plainto_tsquery('english', ${e.domain}))`);
+      parts.push(sql`(${sql.join(arms, sql` or `)})`);
+    }
+  }
+  return parts.length ? sql` and ${sql.join(parts, sql` and `)}` : sql``;
+}
+
+/** Reads `since` the way every surface writes it: an instant, a date, or a time word (1h, 90m, 7d, yesterday). */
+export function readSince(v: string, now: Date, tz: string): string | null {
+  const s = v.trim();
+  if (/^\d{4}-\d{2}-\d{2}T/i.test(s)) { const t = Date.parse(s); return Number.isNaN(t) ? null : new Date(t).toISOString(); }
+  const r = resolveDateValue(s.toLowerCase().replace(/\s+/g, "-"), now, tz) ?? resolveDateValue(s, now, tz);
+  return r ? r.from : null;
+}
+
 export async function changes(ctx: EngineCtx, userId: string, req: ChangesRequest): Promise<ChangesResponse> {
   const { tz, from: tzFrom } = await resolveZone(ctx, userId, req.tz);
   const now = ctx.now();
@@ -98,43 +153,91 @@ export async function changes(ctx: EngineCtx, userId: string, req: ChangesReques
   let since: string;
   if (cur) since = cur.t;
   else if (req.since) {
-    const t = Date.parse(req.since);
-    if (Number.isNaN(t)) throw Object.assign(new Error(`since: "${req.since}" is not a time.`), { code: "bad_request" });
-    since = new Date(t).toISOString();
+    const t = readSince(req.since, now, tz);
+    if (t === null) throw Object.assign(new Error(`since: "${req.since}" is not a time. Use 2026-12-01, 7d, 1h, 90m, yesterday or monday.`), { code: "bad_request" });
+    since = t;
   } else since = new Date(nowMs - 86_400_000).toISOString();
-  const afterChange = cur?.c ?? 0;
-  const afterItem = cur?.i ?? "";
-  // new items after the cursor (by first seen, then id), and changes after it (by id)
-  const fresh = (await ctx.db.execute(sql`select i.id, i.first_seen_at as at from items i where i.user_id = ${userId} and i.directory = false and not i.first_seen_estimated
-    and (i.first_seen_at, i.id) > (${since}::timestamptz, ${afterItem}::text)
-    order by i.first_seen_at, i.id limit ${limit + 1}`)).rows as { id: string; at: Date | string }[];
-  const moved = (await ctx.db.execute(sql`select c.id, c.item_id, c.field, c.old_value, c.new_value, c.changed_at, c.observed_at, c.basis from item_changes c
-    where c.user_id = ${userId} and c.observed_at >= ${since}::timestamptz and c.id > ${afterChange} order by c.observed_at, c.id limit ${limit * 4 + 1}`)).rows as
-    { id: number | string; item_id: string; field: string; old_value: unknown; new_value: unknown; changed_at: Date | string | null; observed_at: Date | string; basis: string }[];
-  // one entry per item and moment: every field a sync saw move on it together
+  const newest = !cur && req.order === "newest";
+  const conds = await itemConds(ctx, userId, req);
+  const keepNew = req.leaveOutFirstRead && !cur ? happenedSince(since, now) : null;
   type Ev = { at: number; key: string; itemId: string; kind: ChangeRow["change"]; fields: ChangeRow["fields"]; changedAt: number | null; lastChange: number; newId: string };
+  type Moved = { id: number | string; item_id: string; field: string; old_value: unknown; new_value: unknown; changed_at: Date | string | null; observed_at: Date | string; basis: string };
   const evs = new Map<string, Ev>();
-  for (const f of fresh) {
-    const at = new Date(f.at).getTime();
-    evs.set(`n\u0000${f.id}`, { at, key: `n\u0000${f.id}`, itemId: f.id, kind: "new", fields: [], changedAt: null, lastChange: afterChange, newId: f.id });
-  }
-  for (const m of moved) {
+  const addMoved = (m: Moved, newIdDefault: string) => {
     const at = new Date(m.observed_at).getTime();
     const key = `c\u0000${m.item_id}\u0000${at}`;
-    const e = evs.get(key) ?? { at, key, itemId: m.item_id, kind: m.field === "deleted" ? "deleted" : "changed", fields: [], changedAt: null, lastChange: 0, newId: afterItem };
+    const e = evs.get(key) ?? { at, key, itemId: m.item_id, kind: m.field === "deleted" ? "deleted" : "changed", fields: [], changedAt: null, lastChange: 0, newId: newIdDefault };
     if (m.field === "deleted") e.kind = "deleted";
     else e.fields.push({ field: m.field, label: FIELD_LABELS[m.field] ?? m.field, from: m.old_value ?? null, to: m.new_value ?? null, sentence: changeSentence(m.field, m.old_value, m.new_value) });
-    if (m.changed_at) e.changedAt = new Date(m.changed_at).getTime();
+    // the source's own time only when it is a time of change, never an event's start (B9)
+    const ca = plausibleChangedAt(m.changed_at ? new Date(m.changed_at).getTime() : null, at);
+    if (ca !== null) e.changedAt = Math.max(e.changedAt ?? 0, ca);
     e.lastChange = Math.max(e.lastChange, Number(m.id));
     evs.set(key, e);
+  };
+  let page: Ev[];
+  let more: boolean;
+  let nextCursor: string;
+  let total: number | undefined;
+  let nextOffset: number | null | undefined;
+  let firstReadLeftOut: number | undefined;
+  if (newest) {
+    // the whole window, newest first by when Searchable saw each change: one row per new item, and one per
+    // item and moment a sync saw fields move together; counted whole, so the total is the window's
+    const offset = Math.max(0, req.offset ?? 0);
+    const until = now.toISOString();
+    const ev = sql`
+      (select 'n'::text as k, i.id as item_id, i.first_seen_at as at from items i
+        where i.user_id = ${userId} and i.directory = false and not i.first_seen_estimated
+          and i.first_seen_at >= ${since}::timestamptz and i.first_seen_at <= ${until}::timestamptz ${conds}${keepNew ? sql` and ${keepNew}` : sql``})
+      union all
+      (select 'c'::text as k, c.item_id, c.observed_at as at from item_changes c join items i on i.id = c.item_id
+        where c.user_id = ${userId} and c.observed_at >= ${since}::timestamptz and c.observed_at <= ${until}::timestamptz ${conds}
+        group by c.item_id, c.observed_at)`;
+    const got = (await ctx.db.execute(sql`select k, item_id, at, count(*) over ()::int as n from (${ev}) e order by at desc, k, item_id limit ${limit} offset ${offset}`)).rows as { k: string; item_id: string; at: Date | string; n: number }[];
+    total = got[0]?.n ?? (offset > 0 ? Number(((await ctx.db.execute(sql`select count(*)::int as n from (${ev}) e`)).rows[0] as { n: number }).n) : 0);
+    if (keepNew) {
+      firstReadLeftOut = Number(((await ctx.db.execute(sql`select count(*)::int as n from items i where i.user_id = ${userId} and i.directory = false and not i.first_seen_estimated
+        and i.first_seen_at >= ${since}::timestamptz and i.first_seen_at <= ${until}::timestamptz ${conds} and not ${keepNew}`)).rows[0] as { n: number }).n);
+    }
+    const changed = got.filter((g) => g.k === "c");
+    if (changed.length) {
+      const rows = (await ctx.db.execute(sql`select c.id, c.item_id, c.field, c.old_value, c.new_value, c.changed_at, c.observed_at, c.basis from item_changes c
+        where c.user_id = ${userId} and (c.item_id, c.observed_at) in (${sql.join(changed.map((g) => sql`(${g.item_id}, ${new Date(g.at).toISOString()}::timestamptz)`), sql`, `)}) order by c.id`)).rows as Moved[];
+      for (const m of rows) addMoved(m, "");
+    }
+    page = got.map((g) => {
+      const at = new Date(g.at).getTime();
+      if (g.k === "n") return { at, key: `n\u0000${g.item_id}`, itemId: g.item_id, kind: "new" as const, fields: [], changedAt: null, lastChange: 0, newId: g.item_id };
+      return evs.get(`c\u0000${g.item_id}\u0000${at}`)!;
+    }).filter(Boolean);
+    nextOffset = offset + got.length < total ? offset + got.length : null;
+    more = nextOffset !== null;
+    // a cursor from here polls forward from now, for what comes after this answer
+    nextCursor = enc({ t: until, c: Number(((await ctx.db.execute(sql`select coalesce(max(id), 0) as m from item_changes where user_id = ${userId}`)).rows[0] as { m: number | string }).m), i: "" });
+  } else {
+    const afterChange = cur?.c ?? 0;
+    const afterItem = cur?.i ?? "";
+    // new items after the cursor (by first seen, then id), and changes after it (by id)
+    const fresh = (await ctx.db.execute(sql`select i.id, i.first_seen_at as at from items i where i.user_id = ${userId} and i.directory = false and not i.first_seen_estimated
+      and (i.first_seen_at, i.id) > (${since}::timestamptz, ${afterItem}::text) ${conds}${keepNew ? sql` and ${keepNew}` : sql``}
+      order by i.first_seen_at, i.id limit ${limit + 1}`)).rows as { id: string; at: Date | string }[];
+    const moved = (await ctx.db.execute(sql`select c.id, c.item_id, c.field, c.old_value, c.new_value, c.changed_at, c.observed_at, c.basis from item_changes c join items i on i.id = c.item_id
+      where c.user_id = ${userId} and c.observed_at >= ${since}::timestamptz and c.id > ${afterChange} ${conds} order by c.observed_at, c.id limit ${limit * 4 + 1}`)).rows as Moved[];
+    // one entry per item and moment: every field a sync saw move on it together
+    for (const f of fresh) {
+      const at = new Date(f.at).getTime();
+      evs.set(`n\u0000${f.id}`, { at, key: `n\u0000${f.id}`, itemId: f.id, kind: "new", fields: [], changedAt: null, lastChange: afterChange, newId: f.id });
+    }
+    for (const m of moved) addMoved(m, afterItem);
+    const ordered = [...evs.values()].sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
+    page = ordered.slice(0, limit);
+    more = ordered.length > limit || fresh.length > limit || moved.length > limit * 4;
+    const last = page[page.length - 1];
+    nextCursor = last
+      ? enc({ t: new Date(last.at).toISOString(), c: Math.max(afterChange, ...page.filter((p) => p.kind !== "new").map((p) => p.lastChange)), i: page.filter((p) => p.kind === "new").map((p) => p.newId).sort().pop() ?? afterItem })
+      : enc({ t: cur?.t ?? since, c: afterChange, i: afterItem });
   }
-  const ordered = [...evs.values()].sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
-  const page = ordered.slice(0, limit);
-  const more = ordered.length > limit || fresh.length > limit || moved.length > limit * 4;
-  const last = page[page.length - 1];
-  const nextCursor = last
-    ? enc({ t: new Date(last.at).toISOString(), c: Math.max(afterChange, ...page.filter((p) => p.kind !== "new").map((p) => p.lastChange)), i: page.filter((p) => p.kind === "new").map((p) => p.newId).sort().pop() ?? afterItem })
-    : enc({ t: cur?.t ?? since, c: afterChange, i: afterItem });
   const ids = [...new Set(page.map((p) => p.itemId))];
   const list = ids.length ? (await ctx.db.execute(sql`select i.* from items i where i.id in (${sql.join(ids.map((x) => sql`${x}`), sql`, `)})`)).rows as unknown as ItemRow[] : [];
   const clocks = await sourceClocks(ctx, userId);
@@ -154,8 +257,10 @@ export async function changes(ctx: EngineCtx, userId: string, req: ChangesReques
   }
   return {
     asOf: isoInZone(nowMs, tz), tz, timeFilter: { phrase: req.cursor ? "since the cursor" : req.since ?? "last 24 hours", since: isoInZone(Date.parse(since), tz), until: null, field: "happened" },
-    sort: "oldest", tzFrom, freshness, freshnessLine: freshnessLine(freshness, nowMs, tz, zoneNote(tz, tzFrom)),
+    sort: newest ? "newest" : "oldest", tzFrom, freshness, freshnessLine: freshnessLine(freshness, nowMs, tz, zoneNote(tz, tzFrom)),
     changes: out, nextCursor, more,
+    ...(total !== undefined ? { total, nextOffset: nextOffset ?? null } : {}),
+    ...(firstReadLeftOut !== undefined ? { firstReadLeftOut } : {}),
   };
 }
 
@@ -165,9 +270,9 @@ export async function history(ctx: EngineCtx, userId: string, itemId: string, tz
   const it = ((await ctx.db.execute(sql`select id, kind, title, status, facets, first_seen_at, deleted_at, coalesce(created_at_src, occurred_at) as created from items where id = ${itemId} and user_id = ${userId}`)).rows as
     { id: string; kind: ItemKind; title: string; status: string | null; facets: Record<string, unknown>; first_seen_at: Date | string | null; deleted_at: Date | string | null; created: Date | string }[])[0];
   if (!it) throw Object.assign(new Error("No such item."), { code: "not_found" });
-  const ch = (await ctx.db.execute(sql`select field, old_value, new_value, changed_at, observed_at, basis from item_changes where item_id = ${itemId} order by coalesce(changed_at, observed_at), id`)).rows as
+  const ch = (await ctx.db.execute(sql`select field, old_value, new_value, changed_at, observed_at, basis from item_changes where item_id = ${itemId} order by (case when changed_at <= observed_at + interval '5 minutes' then changed_at else observed_at end), id`)).rows as
     { field: string; old_value: unknown; new_value: unknown; changed_at: Date | string | null; observed_at: Date | string; basis: string }[];
-  const iso = (v: Date | string | null) => (v === null ? null : isoInZone(new Date(v).getTime(), tz));
+  const iso = (v: Date | string | number | null) => (v === null ? null : isoInZone(new Date(v).getTime(), tz));
   const fields: FieldHistory[] = [];
   for (const field of [...COMMON, ...(TRACKED[it.kind] ?? [])]) {
     const own = ch.filter((c) => c.field === field);
@@ -181,9 +286,13 @@ export async function history(ctx: EngineCtx, userId: string, itemId: string, tz
     let fromBasis: FieldHistory["values"][number]["basis"] = fromSource ? "source" : it.first_seen_at ? "first_seen" : "unknown";
     let value: unknown = own.length ? own[0]!.old_value : current;
     for (const c of own) {
-      const when = c.changed_at ?? c.observed_at;
+      // when it changed: the source's own time when it is one (never after Searchable saw it: a calendar sends the
+      // event's start there), else when a sync saw it (B9)
+      const seen = new Date(c.observed_at).getTime();
+      const src = plausibleChangedAt(c.changed_at ? new Date(c.changed_at).getTime() : null, seen);
+      const when = src ?? seen;
       spans.push({ value: value ?? null, validFrom: from, validTo: iso(when), learnedAt: from, basis: fromBasis });
-      value = c.new_value; from = iso(when); fromBasis = c.changed_at ? "source" : "sync";
+      value = c.new_value; from = iso(when); fromBasis = src !== null ? "source" : "sync";
     }
     spans.push({ value: value ?? null, validFrom: from, validTo: null, learnedAt: from, basis: fromBasis });
     fields.push({ field, label: FIELD_LABELS[field] ?? field, current: spans[spans.length - 1]!.value, since: from, values: spans });

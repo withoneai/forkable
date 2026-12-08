@@ -44,7 +44,7 @@ function portFree(port: number, host: string): Promise<boolean> {
   });
 }
 
-const PLACEHOLDER = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Searchable</title>
+const PLACEHOLDER = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Searchable</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
 <style>body{font:14px/1.5 Inter,system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{background:#f3f3f3;padding:.1rem .3rem;border-radius:3px}</style></head>
 <body><h1>Searchable</h1><p>The server is up. The UI is not built yet.</p>
 <p>Run <code>pnpm dev</code> for the dev UI on port 5680, or <code>pnpm build</code> and reload this page.</p>

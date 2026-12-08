@@ -212,4 +212,37 @@ describe("consolidation phase 2: guard rails for people", () => {
     assert.equal(h[1]!.domain, "oldco.io");
     assert.match(h[1]!.evidence, /3 items they sent/);
   });
+
+  it("round 2 (B16.1): a person's company is their own address's, never a co-sender's, and a colleague has none from a record", async () => {
+    // a thread with two senders: Priya at Globex and Ravi at Initech. Ravi is not at Globex.
+    await rec({ refs: [{ role: "from", email: "priya@globex.com", name: "Priya Shah" }, { role: "from", email: "ravi@initech.io", name: "Ravi Menon" }], at: "2026-11-01T10:00:00Z" });
+    const ravi = (await personBy("ravi@initech.io"))!;
+    const h = await companyHistory(makeCtx(b, null), U, ravi);
+    assert.deepEqual(h.map((x) => x.domain), ["initech.io"], "only the company of Ravi's own address");
+    // a colleague at the person's own domain, whose CRM record names a company: no "at <company>" from it
+    await b.db.execute(sql`insert into self_addresses (user_id, kind, value) values (${U}, 'domain', 'acme.com') on conflict do nothing`);
+    await rec({ is: { email: "mia@acme.com", name: "Mia Park", companyName: "Park" } as never, platform: "attio" });
+    const mia = (await personBy("mia@acme.com"))!;
+    assert.equal((await entity(mia)).companyId, null, "the record's company field does not give a colleague a company");
+    assert.deepEqual(await companyHistory(makeCtx(b, null), U, mia), []);
+    // someone at a company's domain whose record names another company keeps the company of their address
+    await rec({ is: { email: "lena@umbrella.co", name: "Lena Vogt", companyName: "Vogt" } as never, platform: "attio" });
+    const lena = await entity((await personBy("lena@umbrella.co"))!);
+    const co = await entity(lena.companyId!);
+    assert.equal(co.domain, "umbrella.co");
+  });
+
+  it("round 2 (B16.1): the start-time repair moves stored companies onto the address's, once", async () => {
+    const { repairCompanies } = await import("../src/entities/owner.js");
+    const lena = (await personBy("lena@umbrella.co"))!;
+    const [wrong] = (await b.db.execute(sql`insert into entities (id, user_id, type, name) values ('ent_wrongco', ${U}, 'company', 'Vogt') returning id`)).rows as { id: string }[];
+    await b.db.execute(sql`update entities set company_id = ${wrong!.id} where id = ${lena}`);
+    const mia = (await personBy("mia@acme.com"))!;
+    await b.db.execute(sql`update entities set company_id = ${wrong!.id} where id = ${mia}`);
+    const first = await repairCompanies({ db: b.db }, U);
+    assert.deepEqual(first, { cleared: 1, moved: 1 });
+    assert.equal((await entity((await entity(lena)).companyId!)).domain, "umbrella.co");
+    assert.equal((await entity(mia)).companyId, null);
+    assert.deepEqual(await repairCompanies({ db: b.db }, U), { cleared: 0, moved: 0 }, "idempotent");
+  });
 });

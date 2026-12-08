@@ -1,0 +1,49 @@
+{
+  "$shapedFrom": "conn_mod_def::GJ6Rzy_a8J8::5DPVGp3fTXegRgMN4v11tA Response (One CLI 2.19.0 actions load, 2026-12-07), List Files. The profile asks for the listed fields with fields=; the docs' example answer carries them all. Acme sample files.",
+  "actionId": "conn_mod_def::GJ6Rzy_a8J8::5DPVGp3fTXegRgMN4v11tA",
+  "pages": [
+    {
+      "match": { "cursor": null },
+      "response": {
+        "kind": "drive#fileList",
+        "nextPageToken": "acme-drive-page-2",
+        "incompleteSearch": false,
+        "files": [
+          {
+            "kind": "drive#file", "id": "1AcmeGlobexContract", "name": "Globex renewal 2027 contract.pdf", "mimeType": "application/pdf",
+            "description": "Signed copy goes here once Globex returns it.",
+            "createdTime": { "$rel": "-9d 10:00" }, "modifiedTime": { "$rel": "-1d 16:30" },
+            "webViewLink": "https://drive.google.com/file/d/1AcmeGlobexContract/view",
+            "owners": [ { "displayName": "Dana Oyelaran", "emailAddress": "dana@acme.com" } ],
+            "lastModifyingUser": { "displayName": "Dana Oyelaran", "emailAddress": "dana@acme.com" },
+            "trashed": false
+          },
+          {
+            "kind": "drive#file", "id": "1AcmeInitechRunbook", "name": "Initech pilot import runbook", "mimeType": "application/vnd.google-apps.document",
+            "createdTime": { "$rel": "-20d 09:15" }, "modifiedTime": { "$rel": "-3d 11:05" },
+            "webViewLink": "https://docs.google.com/document/d/1AcmeInitechRunbook/edit",
+            "owners": [ { "displayName": "Dana Oyelaran", "emailAddress": "dana@acme.com" } ],
+            "lastModifyingUser": { "displayName": "Anika Rao", "emailAddress": "anika@initech.io" },
+            "trashed": false
+          }
+        ]
+      }
+    },
+    {
+      "match": { "cursor": "acme-drive-page-2" },
+      "response": {
+        "kind": "drive#fileList",
+        "incompleteSearch": false,
+        "files": [
+          {
+            "kind": "drive#file", "id": "1AcmeOldPricing", "name": "Old pricing sheet", "mimeType": "application/vnd.google-apps.spreadsheet",
+            "createdTime": { "$rel": "-60d 14:00" }, "modifiedTime": { "$rel": "-30d 08:00" },
+            "webViewLink": "https://docs.google.com/spreadsheets/d/1AcmeOldPricing/edit",
+            "owners": [ { "displayName": "Dana Oyelaran", "emailAddress": "dana@acme.com" } ],
+            "trashed": true
+          }
+        ]
+      }
+    }
+  ]
+}

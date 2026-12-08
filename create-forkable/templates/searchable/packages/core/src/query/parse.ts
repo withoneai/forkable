@@ -9,7 +9,7 @@ const ALIASES: Record<string, OperatorKey> = { in: "source" };
 export const SORT_VALUES = ["best", "newest", "oldest", "upcoming"];
 
 export const DATE_KEYS = new Set<OperatorKey>(["before", "after", "on", "updated", "during"]);
-export const IS_VALUES = ["unread", "vip", "needs-you", "waiting", "mine", "open", "upcoming", "past"];
+export const IS_VALUES = ["unread", "vip", "needs-you", "waiting", "mine", "open", "overdue", "unanswered", "awaiting-reply", "upcoming", "past"];
 export const HAS_VALUES = ["attachment", "link", "joinurl", "transcript"];
 export const LANE_VALUES = ["vip", "needs-you", "needs_you", "waiting", "fyi", "low"];
 
@@ -106,9 +106,9 @@ export function parseQuery(text: string, now: Date = new Date(), tz?: string | n
     if (m && key) {
       const errs = (msg: string) => errors.push({ at: tok.start, message: msg });
       const values = splitList(m[2]!).map((v) => parseValue(key, v, now, errs, tz));
-      if (key === "is") for (const v of values) if (v.t === "text" && !IS_VALUES.includes(v.v.toLowerCase())) errs(`is: unknown value "${v.v}"`);
+      if (key === "is") for (const v of values) if (v.t === "text" && !IS_VALUES.includes(v.v.toLowerCase())) errs(`is: unknown value "${v.v}" (use one of: ${IS_VALUES.join(", ")})`);
       if (key === "type") for (const v of values) if (v.t === "text" && !TYPE_ALIASES[v.v.toLowerCase()]) errs(`type: unknown type "${v.v}"`);
-      if (key === "has") for (const v of values) if (v.t === "text" && !HAS_VALUES.includes(v.v.toLowerCase())) errs(`has: unknown value "${v.v}"`);
+      if (key === "has") for (const v of values) if (v.t === "text" && !HAS_VALUES.includes(v.v.toLowerCase())) errs(`has: unknown value "${v.v}" (use one of: ${HAS_VALUES.join(", ")})`);
       if (key === "sort") for (const v of values) if (v.t === "text" && !SORT_VALUES.includes(v.v.toLowerCase())) errs(`sort: unknown order "${v.v}" (best, newest, oldest, upcoming)`);
       clauses.push({ kind: "op", key, values, negate, raw: tok.text });
       continue;

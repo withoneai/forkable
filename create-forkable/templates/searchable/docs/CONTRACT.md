@@ -1204,6 +1204,10 @@ script stays as an alias for `pnpm run search`.
 
 ## 11. MCP contract
 
+Since 2026-12-07 an agent sees two tools, `sh` (a read-only shell, `{ command }`, text only) and `ask` (text
+only); `docs/LAUNCH-CONTRACT.md`, "MCP shell surface", describes them. The tools below still answer when called by
+name and are listed with `SEARCHABLE_MCP_TOOLS=classic`; `sh` runs their handlers.
+
 Tool input schemas (zod), outputs as `content: [{ type: "text", text }]` plus
 `structuredContent` on success only:
 
@@ -1216,7 +1220,7 @@ search:       { query?: string (max 500), source?, type?, container?, from?, wit
                    results: { id: string; title: string; url: string; source: string; kind: ItemKind; date: string; snippet: string | null;
                               people: { name: string; email: string | null; role: EntityRole }[] }[];
                    understood?: { phrase: string; filter: string; label: string }[]; searchedAs?: string; suggestions?: { phrase: string; choices: string[] }[] }  // the last three only when understand is true
-fetch:        { id: string, offset: int >= 0 (0), max_chars: 100..50000 (20000) }
+fetch:        { id: string, offset: int >= 0 (0), max_chars: 100..15000 (12000) }   // fix round 2026-12-07: text once, see LAUNCH-CONTRACT "MCP list rows"
               -> { id: string; title: string; url: string; text: string; truncated: boolean; offset: number; totalChars: number; nextOffset: number | null;
                    metadata: { source: string; kind: ItemKind; date: string; people: string[]; facets: ItemFacets } }
 get_entity:   { query: z.string().min(1) }

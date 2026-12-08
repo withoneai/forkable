@@ -6,7 +6,7 @@
 
 import { sql } from "drizzle-orm";
 import type { Tx } from "../db/client.js";
-import { isFreeMail } from "../decode/address.js";
+import { decodeDomain, isFreeMail } from "../decode/address.js";
 
 const ROLE_LOCALS = new Set([
   "info", "hello", "hi", "hey", "support", "help", "helpdesk", "team", "sales", "contact", "contacts", "contactus", "admin", "administrator",
@@ -31,6 +31,31 @@ export function isRoleAddress(email: string): boolean {
   const local = email.toLowerCase().split("@")[0] ?? "";
   const base = local.split("+")[0]!;
   return ROLE_LOCALS.has(base) || /^(no-?reply|do-?not-?reply|notifications?|bounces?)[-_.]/.test(base) || isRotatingLocal(base);
+}
+
+/** Locals a system sends from (never a team someone answers): nobody is behind them. */
+const SYSTEM_LOCALS = /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|calendar|calendar-notification|mailer-daemon|postmaster|bounces?|receipts|updates|invitations?|invites|scheduling|scheduler|meetings?|automated|system)([-_.].*)?$/;
+/** Booking and scheduling services: their role addresses send invites on behalf of whoever booked. */
+const SCHEDULING_DOMAINS = new Set(["calendly.com", "cal.com", "savvycal.com", "zcal.co", "youcanbook.me", "acuityscheduling.com", "doodle.com", "chilipiper.com", "tidycal.com", "reclaim.ai", "x.ai", "hubspot.com", "meetings.hubspot.com"]);
+
+/**
+ * A service's own sender (noreply@ a booking service, notifications@ a tool): it writes in other people's
+ * names ("Acme Corp via Calendly"), so it never takes a display name, never stands for a person and never
+ * counts as the organizer of a meeting (it only carried the invite).
+ */
+export function isServiceSender(email: string): boolean {
+  const [local = "", domain = ""] = email.toLowerCase().split("@");
+  const base = local.split("+")[0]!;
+  if (SYSTEM_LOCALS.test(base)) return true;
+  return isRoleAddress(email) && (SCHEDULING_DOMAINS.has(domain) || [...SCHEDULING_DOMAINS].some((d) => domain.endsWith(`.${d}`)));
+}
+
+/** The name a service sender goes by: its service, from the domain ("noreply@calendly.com" is "Calendly"). */
+export function serviceSenderName(email: string): string {
+  // the registrable domain ("info.mail.globex.com" is globex.com), so a sending subdomain never names it
+  const domain = decodeDomain(email) ?? (email.toLowerCase().split("@")[1] ?? "");
+  const label = domain.split(".")[0] ?? domain;
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : email;
 }
 
 /** The one key every rotating reply address of a sender shares ("mailbox:service.com:acme alerts"). */

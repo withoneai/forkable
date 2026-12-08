@@ -40,7 +40,7 @@ describe("final review: words that only restate a filter are not required (item 
     ["emails from people at Initech", ["type:mail", "with:initech.io"], "from"],
     ["issues assigned to Mia", ["type:issue"], "to Mia"],
     ["what's on my calendar tomorrow", ["type:event", "on:tomorrow"], ""],
-    ["emails I haven't replied to", ["type:mail", "lane:needs-you"], ""],
+    ["emails I haven't replied to", ["type:mail", "is:unanswered"], ""],
     ["linear issues in review", ["in:linear", "type:issue", 'status:"in review"'], ""],
     ["calendar events next week", ["type:event", "after:2026-11-16 before:2026-11-23"], ""],
     ["anything from Jules since Monday", ["with:jules@hooli.dev", "after:2026-11-09"], ""], // "anything from": anything they are part of (polish item 4)

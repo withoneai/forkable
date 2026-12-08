@@ -2,7 +2,7 @@
 
 import { Hono } from "hono";
 import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
-import {
+import { likeEscape,
   canonicalItemOf,
   changes, story, pendingRelations, countOnly, dbSchema, entityChips, history, hybridSearch, rememberZone, timeline, jevRerank, keepMerged, mergeEntities, reviewMatches, decideReview, decideGroup, undoBatch, lookupEntity, newId, rejectPair, suggest, unmergeEntity,
   type ItemKind, type ReviewDecision, type ReviewGroup, type SearchRequest,
@@ -55,7 +55,9 @@ searchRoutes.get("/search", async (c) => {
   const offset = int(c.req.query("offset"), 0, 0, 10_000);
   const fresh = c.req.query("fresh") === "1";
   const time = TIMES.has(c.req.query("time") ?? "") ? (c.req.query("time") as SearchRequest["time"]) : undefined;
-  const res = await hybridSearch(deps.ctx, u.id, { q, limit: int(c.req.query("limit"), 30, 1, 200), offset, sort, scope, fresh, understand: understandParam(c.req.query("understand"), isBrowser(c)), tz, since: timeArg(c.req.query("since")), until: timeArg(c.req.query("until")), time, consolidate: !/^(0|false|no)$/i.test(c.req.query("consolidate") ?? ""), group: c.req.query("group") === "conversation" ? "conversation" : undefined });
+  const res = await hybridSearch(deps.ctx, u.id, { q, limit: int(c.req.query("limit"), 30, 1, 200), offset, sort, scope, fresh, understand: understandParam(c.req.query("understand"), isBrowser(c)), tz, since: timeArg(c.req.query("since")), until: timeArg(c.req.query("until")), time, consolidate: !/^(0|false|no)$/i.test(c.req.query("consolidate") ?? ""), group: c.req.query("group") === "conversation" ? "conversation" : undefined,
+    // the web app shows what each filter hides on every search; an agent or script gets them when the page is short
+    filterCounts: isBrowser(c) || c.req.query("filterCounts") === "always" ? "always" : "when_few" });
   // recent=0: a search the app runs for her (home Coming up), not one she typed, stays out of Recent
   if (q.trim() && offset === 0 && !c.get("scopes") && c.req.query("recent") !== "0") {
     await deps.db.delete(recentSearches).where(and(eq(recentSearches.userId, u.id), eq(recentSearches.query, q.trim())));
@@ -130,7 +132,7 @@ searchRoutes.get("/entities", async (c) => {
   const limit = int(c.req.query("limit"), 10, 1, 200);
   const r = await deps.db.execute(sql`select id from entities where user_id = ${u.id} and merged_into_id is null and (item_count > 0 or is_self)
     ${type === "person" || type === "company" ? sql`and type = ${type}` : sql``}
-    ${q ? sql`and (lower(name) like ${`%${q}%`} or lower(coalesce(primary_email, '')) like ${`${q}%`} or lower(coalesce(domain, '')) like ${`${q}%`})` : sql``}
+    ${q ? sql`and (lower(name) like ${`%${likeEscape(q)}%`} or lower(coalesce(primary_email, '')) like ${`${likeEscape(q)}%`} or lower(coalesce(domain, '')) like ${`${likeEscape(q)}%`})` : sql``}
     order by is_self desc, item_count desc, name limit ${limit}`);
   return c.json(await entityChips(deps.ctx, (r.rows as { id: string }[]).map((x) => x.id)));
 });
@@ -170,12 +172,14 @@ searchRoutes.get("/timeline", async (c) => {
   }));
 });
 
-/** What is new, changed or removed since a time or a cursor, oldest first; poll with nextCursor (audit D, LAUNCH-CONTRACT `changes`). */
+/** What is new, changed or removed since a time (1h, 7d, 2026-12-01) or a cursor, oldest first; poll with nextCursor. order=newest: the whole window newest first with total and nextOffset (audit D, LAUNCH-CONTRACT `changes`). */
 searchRoutes.get("/changes", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
   try {
-    return c.json(await changes(c.get("deps").ctx, u.id, { since: timeArg(c.req.query("since")), cursor: c.req.query("cursor") || undefined, limit: int(c.req.query("limit"), 50, 1, 500), tz: tzParam(c.req.query("tz")) }));
+    return c.json(await changes(c.get("deps").ctx, u.id, { since: timeArg(c.req.query("since")), cursor: c.req.query("cursor") || undefined, limit: int(c.req.query("limit"), 50, 1, 500), tz: tzParam(c.req.query("tz")),
+      order: c.req.query("order") === "newest" ? "newest" : "oldest", offset: int(c.req.query("offset"), 0, 0, 100_000),
+      platforms: c.req.query("source") ? c.req.query("source")!.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) : undefined }));
   } catch (e) {
     if ((e as { code?: string }).code === "bad_request") throw badRequest((e as Error).message);
     throw e;

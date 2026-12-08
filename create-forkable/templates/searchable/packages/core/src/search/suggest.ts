@@ -3,6 +3,7 @@
 // vocabularies for type/is/lane/has and dates), entity chips for a plain word,
 // and the user's recent searches.
 
+import { likeEscape } from "../like.js";
 import { sql } from "drizzle-orm";
 import type { EntityChip, SuggestResponse } from "../api-types.js";
 import type { EngineCtx } from "../ctx.js";
@@ -10,7 +11,7 @@ import { logoUrl, platformName } from "../platforms.js";
 import { entityChips } from "./hybrid.js";
 
 const TYPES = ["mail", "event", "meeting", "person", "company", "doc", "issue", "message", "deal", "note"];
-const IS = ["unread", "vip", "needs-you", "waiting", "mine", "open", "upcoming", "past"];
+const IS = ["unread", "vip", "needs-you", "waiting", "mine", "open", "overdue", "unanswered", "upcoming", "past"];
 const LANES = ["vip", "needs-you", "waiting", "fyi", "low"];
 const HAS = ["attachment", "link", "joinurl", "transcript"];
 const DATES = ["today", "yesterday", "7d", "30d", "this-week", "last-week", "this-month", "last-month"];
@@ -21,12 +22,12 @@ async function rows<T>(ctx: EngineCtx, q: ReturnType<typeof sql>): Promise<T[]> 
 }
 
 async function entityHits(ctx: EngineCtx, userId: string, part: string, people: boolean, limit: number) {
-  const like = `${part.toLowerCase()}%`;
+  const like = `${likeEscape(part.toLowerCase())}%`;
   return rows<{ id: string; type: "person" | "company"; name: string; primary_email: string | null; domain: string | null; is_self: boolean }>(ctx, sql`
     select id, type, name, primary_email, domain, is_self from entities
     where user_id = ${userId} and merged_into_id is null and (item_count > 0 or is_self)
       ${people ? sql`and type = 'person'` : sql``}
-      and (${part === ""} or lower(name) like ${like} or lower(name) like ${`% ${part.toLowerCase()}%`} or lower(coalesce(primary_email, '')) like ${like} or lower(coalesce(domain, '')) like ${like})
+      and (${part === ""} or lower(name) like ${like} or lower(name) like ${`% ${likeEscape(part.toLowerCase())}%`} or lower(coalesce(primary_email, '')) like ${like} or lower(coalesce(domain, '')) like ${like})
     order by is_self desc, item_count desc limit ${limit}`);
 }
 
@@ -63,6 +64,6 @@ export async function suggest(ctx: EngineCtx, userId: string, prefix: string): P
   const p = prefix.trim().toLowerCase();
   const recent = await rows<{ query: string }>(ctx, sql`
     select query from (select query, max(at) as at from recent_searches where user_id = ${userId} group by query) r
-    where ${p === ""} or lower(query) like ${`${p}%`} or lower(query) like ${`% ${p}%`} order by at desc limit 5`);
+    where ${p === ""} or lower(query) like ${`${likeEscape(p)}%`} or lower(query) like ${`% ${likeEscape(p)}%`} order by at desc limit 5`);
   return { operators: operators.slice(0, 5), entities, recent: recent.map((r) => r.query) };
 }

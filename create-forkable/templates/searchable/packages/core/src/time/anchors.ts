@@ -4,6 +4,7 @@
 // thing it was measured from. When the words could name more than one thing, nothing is applied
 // and the answer says so, with each choice and the filter that would apply it.
 
+import { likeEscape } from "../like.js";
 import { sql } from "drizzle-orm";
 import type { EngineCtx } from "../ctx.js";
 import type { AnchorThing, ItemKind, TimeAnchor } from "../api-types.js";
@@ -59,7 +60,7 @@ export async function readAnchors(ctx: EngineCtx, userId: string, q: string, tz:
     const phrase = q.slice(pm.index, pm.index + pm[0].length);
     const first = name.split(" ")[0]!;
     const ents = ((await ctx.db.execute(sql`select id, name from entities where user_id = ${userId} and merged_into_id is null and type = 'person' and not is_self
-      and (lower(name) = ${name} or lower(name) like ${first + " %"} or lower(coalesce(primary_email, '')) like ${first + "%"}) order by item_count desc limit 3`)).rows as { id: string; name: string }[]);
+      and (lower(name) = ${name} or lower(name) like ${likeEscape(first) + " %"} or lower(coalesce(primary_email, '')) like ${likeEscape(first) + "%"}) order by item_count desc limit 3`)).rows as { id: string; name: string }[]);
     const fullMatch = ents.filter((e) => e.name.toLowerCase() === name || e.name.toLowerCase().startsWith(`${name} `));
     const people = fullMatch.length ? fullMatch : ents;
     if (people.length !== 1) {

@@ -21,7 +21,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 interface Args { _: string[]; flags: Record<string, string | boolean> }
 const VALUE_FLAGS = new Set(["limit", "source", "type", "server", "client", "sort", "query", "as", "offset", "max-chars", "home", "since", "until", "tz", "time", "entity", "item", "upcoming", "from", "with", "container", "status", "amount", "after", "before", "cursor", "as-of"]);
 /** Flags that take no value. Anything else is a usage error (exit 2), never a word in the query (A-20). */
-const BOOL_FLAGS = new Set(["no-vectors", "json", "exact", "literal", "full", "help", "version", "remove", "sample", "yes", "no-open", "raw", "fail-empty"]);
+const BOOL_FLAGS = new Set(["no-vectors", "json", "exact", "literal", "full", "help", "version", "remove", "sample", "yes", "no-open", "raw", "fail-empty", "newest"]);
 function parseArgs(argv: string[]): Args {
   const out: Args = { _: [], flags: {} };
   for (let i = 0; i < argv.length; i++) {
@@ -108,7 +108,7 @@ Usage
                                  --exact searches the words as typed; --fail-empty exits 1 on no results
   searchable timeline "<person, company or words>" [--entity id | --item id] [--limit N] [--upcoming N] [--json]
                                  coming up, then earlier, newest first; --as-of T: what was known then
-  searchable changes [--since 1d | --cursor C] [--limit N] [--json]
+  searchable changes [--since 1d|2h|90m | --cursor C] [--newest] [--source gmail] [--limit N] [--json]
                                  new, changed and removed things, oldest first, with the cursor to poll with
   searchable story <meetingId|dealId> [--json]   a meeting's prep and follow-ups, or a deal's chain
   searchable history <itemId> [--json]   each tracked field now and before (stage, status, due, ...)
@@ -126,6 +126,8 @@ Usage
   searchable mcp-config [--client claude-code|codex|cursor|vscode|claude-desktop|json] [--server URL]
 
 Queries take operators: source: type: from: to: with: after: before: on: is: lane: status: amount:
+is: takes unanswered (mail awaiting your reply), open, overdue, unread, vip, needs-you, waiting, mine,
+upcoming, past: searchable "is:unanswered" --since 7d, searchable "is:open type:issue"
 Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 server not running.`;
 
 // ---------- in-process commands ----------
@@ -475,12 +477,15 @@ async function changesCmd(a: Args): Promise<number> {
   if (typeof a.flags.cursor === "string") params.set("cursor", a.flags.cursor);
   else if (typeof a.flags.since === "string") params.set("since", sinceArg(a.flags.since));
   if (typeof a.flags.limit === "string") params.set("limit", a.flags.limit);
+  if (a.flags.newest && typeof a.flags.cursor !== "string") params.set("order", "newest");
+  if (typeof a.flags.source === "string") params.set("source", a.flags.source);
   const r = await api("GET", `/changes?${params}`);
   if (a.flags.json) { json(r); return 0; }
   asOfLine(r);
   if (!r.changes.length) say(dim(`Nothing new since ${r.timeFilter?.since ?? "then"}.`));
   for (const c of r.changes) say(`${cut(c.change === "new" ? "new" : c.change === "deleted" ? "removed" : "changed", 8)} ${cut(String(c.human).split(", ")[0] ?? "", 16)} ${cut(c.item.sourceName, 16)} ${bold(cut(c.summary, 80))}`);
-  say(dim(`Next: search changes --cursor ${r.nextCursor}${r.more ? "  (more are waiting)" : ""}`));
+  if (r.total !== undefined) say(dim(`${r.changes.length} of ${r.total}, newest first${r.nextOffset != null ? " (raise --limit for more)" : ""}`));
+  say(dim(`Next: searchable changes --cursor ${r.nextCursor}${r.more && r.total === undefined ? "  (more are waiting)" : ""}`));
   return 0;
 }
 /** "1d", "2h", "30m" to an ISO time; anything else is passed as written. */

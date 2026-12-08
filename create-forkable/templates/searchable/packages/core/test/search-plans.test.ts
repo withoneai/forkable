@@ -162,12 +162,16 @@ describe("search plans on the Acme sample (E-01, E-02)", () => {
       assert.equal(r.partial?.reason, "newest");
       assert.equal(r.partial?.read, 5);
       assert.equal(r.partial?.countsExact, true);
-      assert.match(r.partial!.text, /^More than 5 items match, so this list comes from the newest 5 by date\. Add a word/);
+      assert.match(r.partial!.text, /^More than 5 items match these filters; the \d+ listed are the newest of them, not all\. Add a word/);
+      assert.ok(r.partial!.text.includes(` ${r.results.length} listed`), "the note names the rows the page has (B15 item 12)");
+      // round 2: the total is the exact count when it came quickly, never the rows read
+      assert.equal(r.partial?.matches, r.total);
+      assert.equal(r.total, r.counts.scope.all);
       assert.equal(r.counts.scope.email_thread, (await hybridSearch(ctx, DEMO_USER, { q: "type:email", understand: true, limit: 1 })).counts.scope.email_thread);
       // a read "with" past its cap: the counts are of the items read, and the text says so
       const w = await hybridSearch(ctx, DEMO_USER, { q: "where are we with globex", understand: true });
       assert.equal(w.partial?.countsExact, false);
-      assert.match(w.partial!.text, /and so do the counts\./);
+      assert.match(w.partial!.text, /and the counts are of the newest too\./);
       assert.doesNotMatch(w.partial!.text, /[\u2013\u2014!]/);
     } finally { PLAN_OPTS.listingRead = 2000; }
   });

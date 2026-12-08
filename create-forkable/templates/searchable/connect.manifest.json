@@ -66,6 +66,15 @@
       "path": "/calendars/{{calendarId}}/events"
     },
     {
+      "platform": "google-drive",
+      "actionId": "conn_mod_def::GJ6Rzy_a8J8::5DPVGp3fTXegRgMN4v11tA",
+      "access": "read",
+      "usedBy": "profiles/google-drive/pack.json",
+      "reason": "Index Google Drive files for search",
+      "method": "GET",
+      "path": "/files"
+    },
+    {
       "platform": "granola",
       "actionId": "conn_mod_def::GKbJ53hO4Ng::02BNDFnhQ-CVKjaPxMIMrg",
       "access": "read",

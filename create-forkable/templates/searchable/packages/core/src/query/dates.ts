@@ -52,7 +52,34 @@ function startOfMonth(w: Date): Date { const x = startOfDay(w); x.setUTCDate(1);
 function addMonths(w: Date, n: number): Date { const x = new Date(w); x.setUTCMonth(x.getUTCMonth() + n); return x; }
 const wallYmd = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
 
-/** A date word to a range, or null. "30d" means the last 30 days up to now. */
+const UNIT_MS: Record<string, number> = { min: 60_000, h: 3_600_000, d: DAY, w: 7 * DAY, mo: 30 * DAY, y: 365 * DAY };
+/** A unit word to its key in UNIT_MS: m and min are minutes, h hours, mo months (3m is three minutes, as in every duration Searchable reads). */
+function unitOf(u: string): string | null {
+  if (/^(m|mins?|minutes?)$/.test(u)) return "min";
+  if (/^(h|hrs?|hours?)$/.test(u)) return "h";
+  if (/^(d|days?)$/.test(u)) return "d";
+  if (/^(w|wks?|weeks?)$/.test(u)) return "w";
+  if (/^(mo|mos|months?)$/.test(u)) return "mo";
+  if (/^(y|yrs?|years?)$/.test(u)) return "y";
+  return null;
+}
+
+/**
+ * A span back from now, in ms: "90m", "1h", "2 hours", "2 hours ago", "last 3 days", "past-30-minutes", "7d",
+ * "3mo". Spaces and dashes read the same (the MCP and REST layers dash a phrase). Null when it is not one.
+ */
+export function durationMs(v: string): number | null {
+  const s = v.trim().toLowerCase().replace(/[\s-]+/g, " ");
+  const m = /^(?:(?:last|past|the last|the past) )?(\d{1,5}|an?|one|two|three|four|five|six|ten|twelve) ?([a-z]+)(?: ago)?$/.exec(s);
+  if (!m) return null;
+  const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10, twelve: 12 };
+  const n = /^\d+$/.test(m[1]!) ? Number(m[1]) : words[m[1]!]!;
+  const u = unitOf(m[2]!);
+  if (!u || !n) return null;
+  return n * UNIT_MS[u]!;
+}
+
+/** A date word to a range, or null. "30d" means the last 30 days up to now, "2h" the last two hours. */
 export function resolveDateValue(v: string, now: Date = new Date(), tz?: string | null): DateRange | null {
   const zone = zoneOr(tz);
   const s = v.trim().toLowerCase();
@@ -69,12 +96,9 @@ export function resolveDateValue(v: string, now: Date = new Date(), tz?: string 
     case "this-month": { const a = startOfMonth(wnow); return r(a, addMonths(a, 1)); }
     case "last-month": { const b = startOfMonth(wnow); return r(addMonths(b, -1), b); }
   }
-  let m = /^(\d+)([dwmy])$/.exec(s);
-  if (m) {
-    const n = Number(m[1]);
-    const ms = m[2] === "d" ? n * DAY : m[2] === "w" ? n * 7 * DAY : m[2] === "m" ? n * 30 * DAY : n * 365 * DAY;
-    return { from: new Date(now.getTime() - ms).toISOString(), to: now.toISOString() };
-  }
+  const span = durationMs(s);
+  if (span !== null) return { from: new Date(now.getTime() - span).toISOString(), to: now.toISOString() };
+  let m: RegExpExecArray | null;
   // an instant with its zone ("2026-12-07t17:00:00.000z", "2026-12-07t20:00:00+03:00"): that moment (an event anchor, audit D-21)
   m = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})$/.exec(s);
   if (m) {
@@ -213,8 +237,20 @@ export function findDates(text: string, now: Date = new Date(), tz?: string | nu
     if (which === "after") return { insert: `after:${ymd(addDays(d, 1))}`, label: `After ${name}` };
     return { insert: `on:${ymd(d)}`, label: name };
   });
+  // "2 hours ago", "past 30 minutes", "in the last hour": since that moment, to the minute
+  take(new RegExp(`\\b(?:(?:in )?(?:the )?(?:past|last|previous) (?:(\\d{1,3}|${NUMBER_WORDS.join("|")}) )?(hours?|minutes?|mins?)|(\\d{1,3}|${NUMBER_WORDS.join("|")}) ?(hours?|hrs?|h|minutes?|mins?|m) ago)\\b`), (m) => {
+    const n = m[1] !== undefined || m[2] ? (m[1] === undefined ? 1 : numberOf(m[1])) : numberOf(m[3]!);
+    const unit = (m[2] ?? m[4])!;
+    if (!n) return null;
+    const hours = unit.startsWith("h");
+    // "3m ago" is minutes, like every other time unit here ("mo" is months)
+    const at = new Date(now.getTime() - n * (hours ? 3_600_000 : 60_000));
+    const word = `${n} ${hours ? (n === 1 ? "hour" : "hours") : n === 1 ? "minute" : "minutes"}`;
+    return { insert: `after:${at.toISOString()}`, label: `Past ${word}` };
+  });
   // "3 days ago", "two weeks ago"
-  take(new RegExp(`\\b(\\d{1,3}|${NUMBER_WORDS.join("|")}) (days?|weeks?) ago\\b`), (m) => {
+  // short units too ("3d ago", "2w ago"; "3m ago" is minutes, above)
+  take(new RegExp(`\\b(\\d{1,3}|${NUMBER_WORDS.join("|")}) ?(days?|d|weeks?|w) ago\\b`), (m) => {
     const n = numberOf(m[1]!);
     if (!n) return null;
     if (m[2]!.startsWith("d")) { const d = addDays(today, -n); return { insert: `on:${ymd(d)}`, label: `${n} ${n === 1 ? "day" : "days"} ago, ${dayLabel(d)}` }; }
