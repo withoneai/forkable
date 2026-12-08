@@ -26,6 +26,7 @@ import { ApiError } from "./errors.js";
 import { origins, resolveBearer, TokenProblem, wwwAuthenticate, type Bearer, type PgOAuthProvider } from "./oauth.js";
 import { entityDetail, itemDetail, rowsFor, sourcesResponse } from "./views.js";
 import { nearest as nearestNames, runSh, toShellWords } from "./sh/index.js";
+import { shareNewest, tidyMessage } from "./thread-text.js";
 import { SH_COMMAND_HELP, SH_DESCRIPTION } from "./sh/guide.js";
 
 /**
@@ -187,6 +188,20 @@ export function composeQuery(a: SearchFilters, now: Date = new Date(), tz?: stri
 export const FETCH_DEFAULT_CHARS = 12_000;
 /** fetch's real ceiling: with its head and the structured copy of its fields, an answer stays near ANSWER_CAP. */
 export const FETCH_MAX_CHARS = 15_000;
+/**
+ * N6: the other tools a thing is kept in, each named once. Another record in the row's own tool is named only
+ * by an account that says more than the tool's name (a second calendar account), never as the tool again.
+ */
+export function alsoInNames(sources: { platform: string; account?: string | null }[], own: string): string[] {
+  const out: string[] = [];
+  for (const x of sources) {
+    const name = platformName(x.platform);
+    const label = x.platform === own ? (x.account && x.account.toLowerCase() !== name.toLowerCase() ? `${name}, ${x.account}` : null) : name;
+    if (label && !out.includes(label)) out.push(label);
+  }
+  return out;
+}
+const alsoInText = (sources: { platform: string; account?: string | null }[]) => { const n = sources.length > 1 ? alsoInNames(sources.slice(1), sources[0]!.platform) : []; return n.length ? `; also in ${n.join(", ")}` : ""; };
 /** get_entity picks the one person or company that clearly outweighs the others with the same name (Improvement 4). */
 const DOMINANT_MIN = 20, DOMINANT_RATIO = 5;
 
@@ -383,7 +398,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
   /** One result in text: what it is, where it lives, when, and the details an answer needs. */
   const thingText = (t: Thing, n: number, f: Frame): string => {
     const where = `${platformName(t.sources[0]!.platform)}${t.sources[0]!.account ? `, ${t.sources[0]!.account}` : ""}`;
-    const also = t.sources.length > 1 ? `; also in ${t.sources.slice(1).map((s) => platformName(s.platform)).join(", ")}` : "";
+    const also = alsoInText(t.sources);
     const lines = [`${n}. ${t.title} [${where} ${KIND_WORD[t.kind] ?? t.kind}${also}] ${whenWord(t.when.kind, t.when.at, f.now)} ${t.when.human}${t.stale ? " (source not current)" : ""}`, `   id ${t.id} · ${t.url}`];
     const fx = facetLine(t, f);
     if (fx) lines.push(`   ${fx}`);
@@ -477,7 +492,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     const bad = q ? checkFilterValues(q, connected, f.now) ?? (await checkStatusValues(deps, userId, q, f.now)) : null;
     if (bad) return { error: bad };
     const limit = Math.min(a.limit ?? 10, 50), offset = a.offset ?? 0;
-    const res = await hybridSearch(deps.ctx, userId, { q, limit, offset, understand: a.understand === true, sort: a.sort ?? "best", tz: f.tz, since: ta.since, until: ta.until, time: a.time, consolidate: a.consolidate !== false, group: a.group === "message" ? undefined : "conversation", ...(a.debug ? { timings: true, debug: true } : {}) } as Parameters<typeof hybridSearch>[2]);
+    const res = await hybridSearch(deps.ctx, userId, { q, limit, offset, understand: a.understand === true, sort: a.sort ?? "best", tz: f.tz, since: ta.since, until: ta.until, time: a.time, consolidate: a.consolidate !== false, group: a.group === "message" ? "message" : "conversation", ...(a.debug ? { timings: true, debug: true } : {}) } as Parameters<typeof hybridSearch>[2]);
     const timeErr = res.parsed.errors.find((e) => /^(since|until):/.test(e.message));
     if (timeErr) return { error: `${timeErr.message}. ${TIME_HELP}` };
     const results = await things(res.results, f);
@@ -612,6 +627,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       offset: z.number().int().min(0).max(10_000_000).default(0),
       max_chars: capped(100, FETCH_MAX_CHARS, FETCH_DEFAULT_CHARS).describe("Characters of text per call"),
       last: z.number().int().min(1).max(500).optional().describe("A thread: start at its newest N messages"),
+      raw_text: z.boolean().optional().describe("A thread: each message as stored, with the mail it quotes and long links"),
       tz: tzArg,
     }).strict(),
     outputSchema: out("thing", false),
@@ -636,7 +652,16 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     // a thread reads as its messages, each with who and when (A-08); the stored body has neither
     const dated = (at: string | null) => (at ? (/^\d{4}-\d{2}-\d{2}$/.test(at) ? dayOnly(at, f.tz, f.now) ?? at : local(at, f.tz, f.now)) : "");
     const parts = d.parts.filter((p) => p.kind === "message");
-    const msgTexts = parts.map((p, i) => `[${i + 1}/${parts.length}] ${oneLine(p.author ?? "Someone")}${p.at ? `, ${dated(p.at)}` : ""}:\n${p.text.trim() ? p.text : "(No text of its own: it only forwards or quotes earlier mail, or its body was not kept.)"}`);
+    // N1: a reply reads without the earlier mail it quotes and long links read as their host, unless raw_text
+    let quotesCut = 0, linksCut = 0;
+    const shownText = parts.map((p, i) => {
+      if (args.raw_text || !p.text.trim()) return p.text;
+      const t = tidyMessage(p.text, { reply: i > 0, mail: d.row.kind === "email_thread" });
+      if (t.quoteCut) quotesCut++;
+      linksCut += t.links;
+      return t.quoteCut ? `${t.text}\n[Quoted earlier mail left out.]` : t.text;
+    });
+    const msgTexts = parts.map((p, i) => `[${i + 1}/${parts.length}] ${oneLine(p.author ?? "Someone")}${p.at ? `, ${dated(p.at)}` : ""}:\n${shownText[i]!.trim() ? shownText[i] : "(No text of its own: it only forwards or quotes earlier mail, or its body was not kept.)"}`);
     const starts: number[] = [];
     let at = 0;
     for (const m of msgTexts) { starts.push(at); at += m.length + 2; }
@@ -676,11 +701,30 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     // unless the caller split a budget between several items and asked for exactly this much (sh's multi-item cat)
     const left = full.length - (offset + body.length);
     if (!exactChars && left > 0 && left <= body.length / 4 && body.length + left <= FETCH_MAX_CHARS + 2_000) body = full.slice(offset);
-    const end = offset + body.length;
-    const truncated = end < full.length;
+    let end = offset + body.length;
+    let truncated = end < full.length;
+    // N1: --last N over budget: each of the N gets a share from the newest, so the newest message's start is
+    // always shown; each cut message says so with the exact call for its rest
+    const firstAsked = args.last !== undefined ? Math.max(0, parts.length - args.last) : 0;
+    const shared = args.last !== undefined && truncated && parts.length - firstAsked > 1 ? shareNewest(msgTexts.slice(firstAsked).map((m) => m.length), Math.max(300, max - 120 * (parts.length - firstAsked)), 300) : null;
+    const tails: string[] = [];
+    let shownIdx: number[] | null = null;
+    if (shared) {
+      shownIdx = shared.map((g, j) => (g > 0 ? firstAsked + j : -1)).filter((i) => i >= 0);
+      const segs = shownIdx.map((i) => {
+        const g = shared[i - firstAsked]!, len = msgTexts[i]!.length;
+        return g >= len ? msgTexts[i]! : `${msgTexts[i]!.slice(0, g)}\n[Message ${i + 1} cut at ${g.toLocaleString("en-US")} of ${len.toLocaleString("en-US")} characters.]\nRest of message ${i + 1}: call fetch with id ${d.row.id}, offset ${starts[i]! + g} and max_chars ${Math.min(FETCH_MAX_CHARS, len - g)}.`;
+      });
+      const skipped = shownIdx[0]! - firstAsked;
+      if (skipped) tails.push(`Messages ${firstAsked + 1} to ${shownIdx[0]!} did not fit: call fetch with id ${d.row.id}, offset ${starts[firstAsked]} and max_chars ${FETCH_MAX_CHARS}.`);
+      body = segs.join("\n\n");
+      end = starts[parts.length - 1]! + msgTexts[parts.length - 1]!.length;
+      truncated = shownIdx.some((i) => shared[i - firstAsked]! < msgTexts[i]!.length) || skipped > 0;
+    }
+    if (args.last !== undefined && firstAsked > 0) tails.push(`Earlier messages: call fetch with id ${d.row.id}.`);
     // B3: the structured form carries the text once (this part); each message in it is named by author, time and where it starts
-    const messages = parts.map((p, i) => prune({ n: i + 1, author: p.author, at: p.at ? (/^\d{4}-\d{2}-\d{2}$/.test(p.at) ? p.at : isoIn(p.at, f.tz)) : null, offset: starts[i], empty: p.text.trim() ? null : true }))
-      .filter((m, i) => starts[i]! < end && starts[i]! + msgTexts[i]!.length > offset);
+    const messages = parts.map((p, i) => prune({ n: i + 1, author: p.author, at: p.at ? (/^\d{4}-\d{2}-\d{2}$/.test(p.at) ? p.at : isoIn(p.at, f.tz)) : null, offset: starts[i], empty: p.text.trim() ? null : true, ...(shared && shared[i - firstAsked] !== undefined && shared[i - firstAsked]! < msgTexts[i]!.length ? { shownChars: shared[i - firstAsked], chars: msgTexts[i]!.length } : {}) }))
+      .filter((m, i) => (shownIdx ? shownIdx.includes(i) : starts[i]! < end && starts[i]! + msgTexts[i]!.length > offset));
     const event = d.row.kind === "event" ? {
       // an all-day event's days are calendar days, never moved by zone (N3)
       start: fx.allDay ? calendarDay(fx.start) ?? isoIn((fx.start as string) ?? d.row.occurredAt, f.tz) : isoIn((fx.start as string) ?? d.row.occurredAt, f.tz),
@@ -701,7 +745,8 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       asOf: f.asOf, tz: f.tz, tzFrom: f.tzFrom, thing: prune({ ...listRow(t!), entityIds: t!.entityIds }), id: d.row.id, title: t!.title, url: t!.url,
       ...(fieldHistory.length ? { history: fieldHistory } : {}),
       ...(parts.length ? { messageCount: parts.length, messages } : {}), ...(missing ? { messagesNotKept: missing } : {}), ...(event ? { event } : {}),
-      properties: d.properties, text: body, truncated, offset, totalChars: full.length, nextOffset: truncated ? end : null,
+      properties: d.properties, text: body, truncated, offset, totalChars: full.length, nextOffset: truncated && !shared ? end : null,
+      ...(quotesCut || linksCut ? { tidied: { quotesLeftOut: quotesCut, linksShortened: linksCut } } : {}),
     };
     const head = [`${t!.title}`, `${platformName(d.row.platform)}${accountOf(d.row.sourceName) ? `, ${accountOf(d.row.sourceName)}` : ""} ${KIND_WORD[d.row.kind] ?? d.row.kind}; ${whenWord(t!.when.kind, t!.when.at, f.now)} ${t!.when.human}`, t!.url];
     // an empty body or a first-seen date, said plainly (B16): never an empty document, never "edited today"
@@ -724,9 +769,11 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       // each other record by its id, so it can be read on its own (A1)
       const otherIds = memberIds.length ? memberIds : [];
       // A12: a copy in another account of the same tool names that account
-      const memberWhere = (m: string) => { const x = t!.members.find((y) => y.id === m); return `${platformName(x?.platform ?? "")}${x?.platform === d.row.platform && x?.account ? `, ${x.account}` : ""}`; };
+      // N6: a second record in the same tool, with no account that says more, is "another <tool> record", never the tool twice
+      const memberWhere = (m: string) => { const x = t!.members.find((y) => y.id === m); return alsoInNames([{ platform: x?.platform ?? "", account: x?.account }], d.row.platform)[0] ?? `another ${platformName(d.row.platform)} record`; };
+      const alsoOthers = t!.sources.length > 1 ? alsoInNames(t!.sources.slice(1), d.row.platform) : [];
       if (otherIds.length) head.push(`Also in: ${otherIds.map((m) => `${memberWhere(m)} (${m})`).join(", ")}${sections.length ? "; its text is below." : ""}`);
-      else if (t!.sources.length > 1) head.push(`Also in: ${t!.sources.slice(1).map((s) => `${platformName(s.platform)}${s.platform === d.row.platform && s.account ? `, ${s.account}` : ""}`).join(", ")}`);
+      else if (alsoOthers.length) head.push(`Also in: ${alsoOthers.join(", ")}`);
       for (const h of fieldHistory as { label: string; current: unknown; since?: string; values?: { value: unknown; from?: string }[] }[]) {
         const steps = (h.values ?? []).map((v) => `${valueText(v.value, f.tz, f.now)}${v.from ? ` from ${local(v.from, f.tz, f.now)}` : ""}`).join(", then ");
         head.push(`${h.label}: ${valueText(h.current, f.tz, f.now)}${h.since ? ` since ${local(h.since, f.tz, f.now)}` : ""}${steps ? ` (${steps})` : ""}`);
@@ -741,11 +788,15 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
       // the plain "no text" statement only when contentNotes did not already say it (A1: never twice)
       else if (!full.trim() && !notRead.text) head.push("No text was kept for this item (the source gives a title and fields only).");
     }
+    // N1: a --last over budget says how it was shared; what was left out of the messages, once, with the call for the stored text
+    if (shared) head.push(`The newest ${shownIdx!.length} of the ${parts.length - firstAsked} messages asked for, each cut to share ${max.toLocaleString("en-US")} characters; every one starts at its beginning.`);
+    if (quotesCut || linksCut) head.push(`${[quotesCut ? `Quoted earlier mail is left out of ${quotesCut} repl${quotesCut === 1 ? "y" : "ies"}` : "", linksCut ? `${linksCut} long link${linksCut === 1 ? "" : "s"} shortened to ${linksCut === 1 ? "its" : "their"} host` : ""].filter(Boolean).join("; ")}. The text as stored: call fetch with id ${d.row.id} and raw text.`);
     // the next part's call on its own line, last, so sh turns it into a command alone on its line (N8)
     // A6: a cut thread also offers its newest messages (the ones not reached), the newest being what an agent most often needs
-    const unread = truncated ? starts.filter((x) => x >= end).length : 0;
+    const unread = truncated && !shared ? starts.filter((x) => x >= end).length : 0;
     const newest = unread && args.last === undefined ? `\nNewest messages: call fetch with id ${d.row.id} and last ${Math.min(unread, 3)}.` : "";
-    const part = offset > 0 || truncated ? `\n\n[Characters ${offset.toLocaleString("en-US")} to ${end.toLocaleString("en-US")} of ${full.length.toLocaleString("en-US")}.${truncated ? "]\nTruncated: call fetch with id " + d.row.id + " and offset " + end + " for the rest." + newest : " This is the end.]"}` : "";
+    const part = (shared ? "" : offset > 0 || truncated ? `\n\n[Characters ${offset.toLocaleString("en-US")} to ${end.toLocaleString("en-US")} of ${full.length.toLocaleString("en-US")}.${truncated ? "]\nTruncated: call fetch with id " + d.row.id + " and offset " + end + " for the rest." + newest : " This is the end.]"}` : "")
+      + (tails.length ? `\n\n${tails.join("\n")}` : "");
     const headText = head.map(oneLine).join("\n");
     return ok(`${f.head}\n${headText}\n\n${body}${part}`, out, `${f.head}\n${headText}${part}`);
   }));
@@ -862,7 +913,7 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     }
     const t = await timeline(deps.ctx, userId, { entityId, q: entityId ? undefined : args.query, itemId, tz: f.tz, limit: args.limit ?? 30, upcomingLimit: args.upcoming ?? 5 });
     const upcoming = await things(t.upcoming, f), allPast = await things(t.past, f);
-    const line = (x: Thing) => `  ${x.when.human} · ${whenWord(x.when.kind, x.when.at, f.now)} · ${oneLine(x.title)} [${platformName(x.sources[0]!.platform)} ${KIND_WORD[x.kind] ?? x.kind}${x.sources.length > 1 ? `; also in ${x.sources.slice(1).map((s) => platformName(s.platform)).join(", ")}` : ""}] id ${x.id}${x.snippet ? `\n      ${oneLine(x.snippet.slice(0, ROW_SNIPPET))}` : ""}`;
+    const line = (x: Thing) => `  ${x.when.human} · ${whenWord(x.when.kind, x.when.at, f.now)} · ${oneLine(x.title)} [${platformName(x.sources[0]!.platform)} ${KIND_WORD[x.kind] ?? x.kind}${alsoInText(x.sources)}] id ${x.id}${x.snippet ? `\n      ${oneLine(x.snippet.slice(0, ROW_SNIPPET))}` : ""}`;
     // B2: under about 20,000 characters, coming up first; the earliest of the past are what gets left out
     const upRows = upcoming.map(listRow), pastRows = allPast.map(listRow);
     const upChars = upcoming.reduce((n, x) => n + line(x).length + 1, 0), upJson = JSON.stringify(upRows).length;
@@ -870,10 +921,14 @@ export function buildMcpServer(deps: Deps, who: Bearer): McpServer {
     const keptPast = allPast.length ? fits(allPast.map(line), pastRows, f.head.length + 1_500 + upChars, envChars + 2_000 + upJson) : 0;
     const past = allPast.slice(0, keptPast);
     const oldestShown = past[past.length - 1];
-    const notShown = t.pastTotal - past.length;
+    // N4: the total counts records, a row may stand for several (a meeting and its notes): every row read and
+    // shown means nothing is left; else what is left is the records the shown rows do not stand for
+    const allRead = keptPast === allPast.length && allPast.length < (args.limit ?? 30);
+    const notShown = allRead ? 0 : Math.max(0, t.pastTotal - past.reduce((n, x) => n + Math.max(1, x.members?.length ?? 0), 0));
+    const lim = args.limit ?? 30;
     const more = [
       t.upcomingTotal > upcoming.length ? `${t.upcomingTotal - upcoming.length} more coming up (raise upcoming, up to 20, or use calendar).` : "",
-      notShown > 0 ? `${notShown} earlier not shown${keptPast < allPast.length ? ` (${allPast.length - keptPast} of them left out to keep this answer under ${ANSWER_CAP.toLocaleString("en-US")} characters)` : ""}. For those, search with ${entityId ? `with: ${JSON.stringify(args.entity)}` : args.item ? `the thread's words` : `query: ${JSON.stringify(args.query)}`}, sort: "newest"${oldestShown ? ` and until: "${oldestShown.when.at.slice(0, 10)}"` : ""}.` : "",
+      notShown > 0 ? `${notShown} earlier not shown${keptPast < allPast.length ? ` (${allPast.length - keptPast} of them left out to keep this answer under ${ANSWER_CAP.toLocaleString("en-US")} characters)` : ""}${args.item ? (keptPast === allPast.length && lim < 50 ? `. For those, call timeline again with item ${args.item} and limit 50.` : ".") : `. For those, search with ${entityId ? `with: ${JSON.stringify(args.entity)}` : `query: ${JSON.stringify(args.query)}`}, sort: "newest"${oldestShown ? ` and until: "${oldestShown.when.at.slice(0, 10)}"` : ""}.`}` : "",
     ].filter(Boolean).join(" ");
     const readAs = (t.subject as { readAs?: string }).readAs;
     const head = `Timeline for ${oneLine(cleanText(t.subject.title))}${readAs ? ` (read from "${oneLine(readAs)}")` : ""}: ${t.upcomingTotal} coming up, ${t.pastTotal} earlier.`;

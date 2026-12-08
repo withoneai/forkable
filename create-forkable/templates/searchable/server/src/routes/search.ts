@@ -55,7 +55,7 @@ searchRoutes.get("/search", async (c) => {
   const offset = int(c.req.query("offset"), 0, 0, 10_000);
   const fresh = c.req.query("fresh") === "1";
   const time = TIMES.has(c.req.query("time") ?? "") ? (c.req.query("time") as SearchRequest["time"]) : undefined;
-  const res = await hybridSearch(deps.ctx, u.id, { q, limit: int(c.req.query("limit"), 30, 1, 200), offset, sort, scope, fresh, understand: understandParam(c.req.query("understand"), isBrowser(c)), tz, since: timeArg(c.req.query("since")), until: timeArg(c.req.query("until")), time, consolidate: !/^(0|false|no)$/i.test(c.req.query("consolidate") ?? ""), group: c.req.query("group") === "conversation" ? "conversation" : undefined,
+  const res = await hybridSearch(deps.ctx, u.id, { q, limit: int(c.req.query("limit"), 30, 1, 200), offset, sort, scope, fresh, understand: understandParam(c.req.query("understand"), isBrowser(c)), tz, since: timeArg(c.req.query("since")), until: timeArg(c.req.query("until")), time, consolidate: !/^(0|false|no)$/i.test(c.req.query("consolidate") ?? ""), group: c.req.query("group") === "conversation" ? "conversation" : c.req.query("group") === "message" ? "message" : undefined,
     // the web app shows what each filter hides on every search; an agent or script gets them when the page is short
     filterCounts: isBrowser(c) || c.req.query("filterCounts") === "always" ? "always" : "when_few" });
   // recent=0: a search the app runs for her (home Coming up), not one she typed, stays out of Recent

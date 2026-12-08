@@ -42,7 +42,8 @@ export const HELP = `Searchable's sh: one read-only command per call, over the p
                                          event's attendees and answers, a deal's fields and history;
                                          a thing kept in several tools, every one's text, notes first)
   cat /items/<id> --last N               a thread's newest N messages, no offset to guess
-  cat /items/<id> /items/<id> ...        up to 10 items in one call, sharing one answer
+  cat /items/<id> --raw-text             a thread as stored (replies keep the mail they quote)
+  cat /items/<id> /items/<id> ...        up to 10 items in one call, sharing one answer (6,000 each)
   cat /people/<name|email|id>            a person's card; /companies/<name|domain|id> a company's
   timeline <name|email|domain|id|words>  coming up, then earlier, newest first (--limit N --upcoming N)
   timeline --item <id> | --entity <who> | --query <words>   the same, the flag instead of the subject
@@ -121,7 +122,8 @@ source that is not current may be missing recent items; say so in your answer.
 
 Rows are short: one line with the id, then the snippet. cat an id for the full text, every attendee and
 every field. A long answer stops near 20,000 characters and ends with the exact command for the rest;
-a cut thread also prints cat /items/<id> --last N for its newest messages.
+a cut thread also prints cat /items/<id> --last N for its newest messages. In a thread, a reply's
+quoted earlier mail is left out and long links read as their host; --raw-text shows them.
 
 Filters (find, grep in a folder, ls /<kind>)
 ${flagLines("find").join("\n")}

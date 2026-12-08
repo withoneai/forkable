@@ -1,0 +1,36 @@
+{
+ "$comment": "A long Acme mail thread for the cat checks (N1, N3): replies that quote earlier mail in the usual forms, a reply that is only a quote, a forward, and long tracking and image links. Made up; Acme sample people only.",
+ "title": "Initech pilot import, long thread",
+ "messages": [
+  {
+   "from": "Priya Shah <priya@globex.com>",
+   "date": "2026-12-01",
+   "text": "MSG1-START Kickoff notes for the Initech pilot import. Track it here: https://links.acme.example/track/click?u=4f8a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef&id=acme-pilot-0001&utm_source=mail&utm_medium=email\n\n![logo](https://images.acme.example/email/assets/2026/12/header-banner-wide-1200x400-retina-version-final.png?w=1200&h=400&fit=crop)"
+  },
+  {
+   "from": "Dana Oyelaran <dana@acme.com>",
+   "date": "2026-12-02",
+   "text": "MSG2-START Thanks Priya, the CSV export is attached.\n\nOn Tue, Dec 1, 2026 at 9:02 AM Priya Shah <priya@globex.com>\nwrote:\n> QUOTED-HISTORY Kickoff notes for the Initech pilot import.\n> Track it here."
+  },
+  {
+   "from": "Priya Shah <priya@globex.com>",
+   "date": "2026-12-03",
+   "text": "MSG3-START Sounds good, we start the import on Thursday.\n\n________________________________\nFrom: Dana Oyelaran <dana@acme.com>\nSent: Wednesday, December 2, 2026 10:15 AM\nTo: Priya Shah <priya@globex.com>\nSubject: Re: Initech pilot import\n\nQUOTED-HISTORY Thanks Priya, the CSV export is attached."
+  },
+  {
+   "from": "Theo Lund <theo@acme.com>",
+   "date": "2026-12-04",
+   "text": "##- Please type your reply above this line -##\n\nMSG4-START The pilot import finished with 3 warnings.\n\n----------------------------------------------\n\nDana Oyelaran, Dec 3, 2026, 4:02 PM EST\n\nQUOTED-HISTORY Sounds good, we start the import on Thursday."
+  },
+  {
+   "from": "Dana Oyelaran <dana@acme.com>",
+   "date": "2026-12-05",
+   "text": "> ONLY-A-QUOTE The pilot import finished with 3 warnings.\n> Which three?"
+  },
+  {
+   "from": "Theo Lund <theo@acme.com>",
+   "date": "2026-12-06",
+   "text": "MSG6-START FYI, the warnings are below.\n\n---------- Forwarded message ---------\nFrom: Import bot <bot@acme.com>\nDate: Sat, Dec 5, 2026\nSubject: Import warnings\n\nFORWARDED-CONTENT Three rows had no owner."
+  }
+ ]
+}

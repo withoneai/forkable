@@ -638,6 +638,7 @@ async function shellChecks(call: (name: string, args: Record<string, unknown>) =
   check("an older tool (fetch) still answers by name although it is not listed", !old.isError && old.structuredContent?.id === termsId);
   await round3Checks(sh, call);
   await round2Checks(sh, call);
+  await round4Checks(sh);
 }
 
 /**
@@ -844,7 +845,7 @@ async function round3Checks(sh0: (c: string) => Promise<{ text: string; error: b
   check("A6: --last on something that is not a thread says so", notThread.error && /not a thread/.test(notThread.text), notThread.text);
   // A3: a chat row standing for its channel says how many messages, and prints the exact command for each
   const conv = await sh("find in:#deals");
-  const each = /Each message, with its replies \(add --raw for every reply on its own row\):\n(find "in:#deals" --group message)$/m.exec(conv.text)?.[1];
+  const each = /All \d+, one row each:\n(find "in:#deals" --group message --raw)$/m.exec(conv.text)?.[1];
   check("A3: a folded chat row says how many messages it stands for", /· stands for \d+ matching messages and replies ·/.test(conv.text), conv.text);
   check("A3: and prints the exact command that lists each message, alone on its line", !!each, conv.text);
   const eachR = await sh(each ?? 'find "in:#deals" --group message');
@@ -854,7 +855,7 @@ async function round3Checks(sh0: (c: string) => Promise<{ text: string; error: b
   check("A3: cat on that row says it is one message of N and prints the command for the conversation", !!convCmd, convCat.text);
   check("A3: the conversation command runs", (await sh(convCmd ?? "find")).text.includes("#deals"));
   const lsChat = await sh("ls /chat --limit 3");
-  check("A3: ls /chat rows carry the count too, with the --group message command", /stands for \d+ matching/.test(lsChat.text) && /^ls \/chat --limit 3 --group message$/m.test(lsChat.text), lsChat.text);
+  check("A3: ls /chat rows carry the count too, with the --group message command", /stands for \d+ matching/.test(lsChat.text) && /^ls \/chat --limit 3 --group message --raw$/m.test(lsChat.text), lsChat.text);
 
   // A5: is:unanswered outside mail says it covers mail only; suggestions keep the flags they were counted with
   const unChat = await sh("find is:unanswered /chat --since 3d");
@@ -957,8 +958,120 @@ async function round3Checks(sh0: (c: string) => Promise<{ text: string; error: b
   const m1 = await multi([2_000, 7_000, 7_000]);
   check("A4: three items whose rest fits after the short one leaves its share: none is cut", m1.cuts.length === 0 && m1.text.length < 20_000, [m1.cuts, m1.text.length]);
   const m2 = await multi([2_000, 40_000, 12_000]);
-  check("A4: the long items get the unused share (cut well past an even share), the answer stays under the cap", m2.cuts.length === 2 && m2.cuts.every((n) => n > 7_000) && m2.text.length > 18_000 && m2.text.length < 20_500, [m2.cuts, m2.text.length]);
+  // N3: what a short item leaves goes to the long ones, but no one item takes more than about 6,000
+  check("A4, N3: the long items get the unused share up to the 6,000 cap each, the answer well under the cap", m2.cuts.length === 2 && m2.cuts.every((n) => n > 5_500 && n <= 7_500) && m2.text.length < 16_000, [m2.cuts, m2.text.length]);
+  const m3 = await multi([40_000, 40_000]);
+  check("N3: two long items take about 6,000 each, not the whole answer", m3.cuts.length === 2 && m3.cuts.every((n) => n <= 7_500) && m3.text.length < 16_000, [m3.cuts, m3.text.length]);
   const catAge = /; \w+ (\d+ \w+ ago|yesterday|today|\d+ hours? ago)/.exec(mailCat.text)?.[1] ?? null;
   check("A8: find and cat say the same age for one item", !!catAge && ageOf(mailRow.text, mailId) === catAge, [ageOf(mailRow.text, mailId), catAge]);
 }
 
+
+/**
+ * Round 4 (N1 to N6): a thread's replies without the mail they quote, long links shortened, --last over budget
+ * shared from the newest, a multi-item cat that caps one long item and keeps a thread's newest messages, chat
+ * counts that match the printed command, timeline's hidden rows, --from me on issues, also-in names once.
+ */
+async function round4Checks(sh0: (c: string) => Promise<{ text: string; error: boolean }>) {
+  const { resetLimits } = await import("../src/rate-limit.js");
+  const sh = (c: string) => { resetLimits(); return sh0(c); };
+  const { readFileSync } = await import("node:fs");
+  const { cutQuoted, shortenLinks, shareNewest } = await import("../src/thread-text.js");
+  const { alsoInNames } = await import("../src/mcp.js");
+  const { runSh } = await import("../src/sh/index.js");
+  const fx = JSON.parse(readFileSync(new URL("./fixtures/quoted-thread.json", import.meta.url), "utf8")) as { title: string; messages: { from: string; date: string; text: string }[] };
+  const m = fx.messages.map((x) => x.text);
+
+  // N1: the pure parts, on the fixture
+  const q = m.map((t) => cutQuoted(t));
+  check("N1: a reply loses its 'On ... wrote:' history and its > lines", q[1]!.cut > 0 && /MSG2-START/.test(q[1]!.text) && !/QUOTED-HISTORY|wrote:/.test(q[1]!.text), q[1]);
+  check("N1: a reply loses an Outlook From/Sent header block and what follows", q[2]!.cut > 0 && /MSG3-START/.test(q[2]!.text) && !/QUOTED-HISTORY|Sent:/.test(q[2]!.text), q[2]);
+  check("N1: a help desk reply loses the earlier comments under its rule and dated line", q[3]!.cut > 0 && /MSG4-START/.test(q[3]!.text) && !/QUOTED-HISTORY/.test(q[3]!.text), q[3]);
+  check("N1: a message that is only a quote is kept whole, never emptied", q[4]!.cut === 0 && q[4]!.text === m[4], q[4]);
+  check("N1: a forward keeps what it forwards", q[5]!.cut === 0 && /FORWARDED-CONTENT/.test(q[5]!.text), q[5]);
+  const l = shortenLinks(m[0]!);
+  check("N1: long tracking and image links read as their host", l.links === 2 && /https:\/\/links\.acme\.example\/\.\.\./.test(l.text) && /https:\/\/images\.acme\.example\/\.\.\./.test(l.text) && !/utm_source/.test(l.text), l);
+  const s4 = shareNewest([5_000, 5_000, 5_000, 5_000], 2_000);
+  check("N1: four long messages over budget each get an even share", s4.every((g) => g === 500), s4);
+  const s3 = shareNewest([100, 5_000, 5_000], 3_000);
+  check("N1: a short message takes what it needs, the long ones share the rest", s3[0] === 100 && s3[1] === 1_450 && s3[2] === 1_450, s3);
+  const s10 = shareNewest(Array(10).fill(5_000), 1_000);
+  check("N1: with too many for a useful share, only the newest that fit are shown (the newest always)", s10[9]! > 0 && s10.filter((g) => g > 0).length === 2 && s10[0] === 0, s10);
+
+  // N1 end to end: a made-up long Acme thread kept as its chunks (one per message), each message padded long
+  const pad = " Acme pilot status line.".repeat(100);
+  const src = (await server.deps.db.execute(sql`select * from items where platform = 'gmail' and kind = 'email_thread' and deleted_at is null order by id limit 1`)).rows[0] as Record<string, unknown>;
+  const id = "itm_4c0ae1f0a0a0a0a0a0a0a0a1";
+  // every column but the generated ones, copied from a sample thread with a new id and title
+  const cols = ((await server.deps.db.execute(sql`select column_name from information_schema.columns where table_name = 'items' and table_schema = current_schema() and is_generated = 'NEVER'`)).rows as { column_name: string }[]).map((r) => `"${r.column_name}"`).join(", ");
+  await server.deps.db.execute(sql`insert into items (${sql.raw(cols)}) select ${sql.raw(cols)} from jsonb_populate_record(null::items, (select to_jsonb(i) || jsonb_build_object('id', ${id}::text, 'external_id', 'acme-long-thread', 'raw_item_id', 'raw_none', 'title', ${fx.title}::text, 'group_key', null) from items i where i.id = ${src.id as string}))`);
+  for (const [i, x] of fx.messages.entries()) {
+    const text = `${fx.title} | ${x.from} | ${x.date}\n${i === 4 ? x.text : x.text.replace(/(MSG\d-START[^\n]*)/, `$1${pad}`)}`;
+    await server.deps.db.execute(sql`insert into chunks (id, item_id, user_id, ord, text, text_hash, tokens) values (${`chk_long${i}`}, ${id}, ${src.user_id as string}, ${i}, ${text}, ${`h${i}`}, 10)`);
+  }
+  const whole = await sh(`cat /items/${id} --max-chars 15000`);
+  check("N1: cat leaves quoted history out of the replies and says so once, with the --raw-text command alone on its line", /Quoted earlier mail is left out of 3 replies; 2 long links shortened to their host\. The text as stored:$/m.test(whole.text) && new RegExp(`^cat /items/${id} --raw-text$`, "m").test(whole.text) && !/QUOTED-HISTORY|utm_source/.test(whole.text) && /ONLY-A-QUOTE/.test(whole.text) && /FORWARDED-CONTENT/.test(whole.text), whole.text.slice(0, 900));
+  const raw = await sh(`cat /items/${id} --raw-text --max-chars 2000`);
+  check("N1: --raw-text shows the text as stored, and its next-part command keeps --raw-text", /utm_source/.test(raw.text) && !/Quoted earlier mail is left out/.test(raw.text) && new RegExp(`^cat /items/${id} --offset \\d+ --raw-text$`, "m").test(raw.text), raw.text.slice(-500));
+  const last = await sh(`cat /items/${id} --last 4 --max-chars 2000`);
+  const rest6 = new RegExp(`^Rest of message 6:\\n(cat /items/${id} --offset \\d+ --max-chars \\d+)$`, "m").exec(last.text)?.[1];
+  check("N1: --last 4 over budget starts each of the 4 at its beginning, the newest included", ["[3/6]", "[4/6]", "[5/6]", "[6/6]"].every((x) => last.text.includes(x)) && /MSG3-START/.test(last.text) && /MSG6-START/.test(last.text) && !/\[2\/6\]/.test(last.text) && last.text.length < 4_000, last.text);
+  check("N1: each cut message prints the exact command for its rest, and the earlier messages' command", !!rest6 && /\[Message 6 cut at [\d,]+ of [\d,]+ characters\.\]/.test(last.text) && new RegExp(`^Earlier messages:\\ncat /items/${id}$`, "m").test(last.text), last.text.slice(-700));
+  const r6 = await sh(rest6 ?? "cat");
+  check("N1: the rest-of-message command reads on from where the message was cut", !r6.error && /Acme pilot status line\./.test(r6.text) && !/MSG6-START/.test(r6.text), r6.text.slice(0, 400));
+  const last1 = await sh(`cat /items/${id} --last 1 --max-chars 300`);
+  check("N1: --last 1 with a small budget starts at the newest message", /\[6\/6\]/.test(last1.text) && /MSG6-START/.test(last1.text), last1.text.slice(0, 600));
+
+  // N3: several items: one long thread is capped near 6,000 and shows its newest messages, not its oldest
+  const others = (await server.deps.db.execute(sql`select id from items where platform = 'gmail' and kind = 'email_thread' and deleted_at is null and id <> ${id} order by id limit 2`)).rows.map((r) => (r as { id: string }).id);
+  const many = await sh(`cat /items/${id} /items/${others[0]} /items/${others[1]}`);
+  const part = many.text.split("\n----------\n")[0] ?? "";
+  check("N3: in a multi-item cat a long thread shows its newest messages, capped near 6,000", /MSG6-START/.test(part) && !/MSG1-START/.test(part) && part.length < 7_500 && new RegExp(`^Earlier messages:\\ncat /items/${id}$`, "m").test(part), [part.length, part.slice(-400)]);
+  await server.deps.db.execute(sql`delete from chunks where item_id = ${id}`);
+  await server.deps.db.execute(sql`delete from items where id = ${id}`);
+
+  // N2: a folded chat row's count is what the printed command returns
+  const conv = await sh("find in:#deals");
+  const all = /All (\d+), one row each:\n(find "in:#deals" --group message --raw)$/m.exec(conv.text);
+  const stands = Number(/stands for (\d+) matching messages and replies/.exec(conv.text)?.[1] ?? -1);
+  const allR = await sh(all?.[2] ?? "find");
+  check("N2: a folded chat row prints the command that lists all of them, one row each", !!all && Number(all[1]) === stands, conv.text.slice(-500));
+  check("N2: that command returns as many as the row said", Number(/(\d+) match/.exec(allR.text)?.[1] ?? -1) === stands && !/stands for/.test(allR.text), allR.text.slice(0, 300));
+  const rawOnly = await sh("find in:#deals --raw");
+  check("N2: --raw alone lists every chat message, never one folded row", Number(/(\d+) match/.exec(rawOnly.text)?.[1] ?? -1) === stands && !/stands for/.test(rawOnly.text), rawOnly.text.slice(0, 300));
+  {
+    // per message, a row with replies folded under it says so and prints the --raw form
+    const row = { id: "itm_000000000000000000000002", kind: "message", title: "#deals Pricing question", source: "slack", when: { kind: "sent", at: new Date().toISOString() }, people: [], facets: { conversationMatches: 5 } };
+    const fake = async () => ({ content: [{ type: "text" as const, text: "As of now." }], structuredContent: { results: [row], total: 1, offset: 0, tz: "UTC", message: "As of now.\n1 match for x (hybrid)." } });
+    const r = await runSh('find --container "#deals" --group message', { call: fake, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    check("N2: per message, a row says '1 message with 4 matching replies' and prints the --raw command", /1 message with 4 matching replies/.test(r.text) && /^find --container "#deals" --group message --raw$/m.test(r.text), r.text);
+  }
+
+  // N4: a timeline row may stand for several records; with every row shown nothing is said hidden, and never a placeholder command
+  const ev = /\b((?:thg|itm)_[0-9a-f]{24})\b/.exec((await sh('find "Globex contract review" /events --limit 1')).text)?.[1];
+  const tl = await sh(`timeline --item ${ev}`);
+  check("N4: timeline --item on a meeting with its notes says nothing is hidden, and prints no placeholder", !!ev && !/not shown/.test(tl.text) && !/<the thread's words>/.test(tl.text), tl.text.slice(0, 600));
+  {
+    const fake = async () => ({ content: [{ type: "text" as const, text: "As of now.\nTimeline for x: 0 coming up, 60 earlier.\n20 earlier not shown. For those, call timeline again with item itm_000000000000000000000003 and limit 50." }] });
+    const r = await runSh("timeline --item itm_000000000000000000000003 --limit 30", { call: fake, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    check("N4: hidden timeline rows print the exact command that shows them", /^For those:\ntimeline --item itm_000000000000000000000003 --limit 50$/m.test(r.text), r.text);
+  }
+
+  // N5: --from me on issues that finds nothing points at is:mine with the exact command and its count
+  {
+    const calls: Record<string, unknown>[] = [];
+    const fake = async (_n: string, a: Record<string, unknown>) => {
+      calls.push(a);
+      const mine = /is:mine/.test(String(a.query ?? ""));
+      return { content: [{ type: "text" as const, text: "As of now." }], structuredContent: { results: [], total: mine ? 4 : 0, offset: 0, tz: "UTC", message: "As of now.\nNo results." } };
+    };
+    const r = await runSh("find /issues is:open --from me --since 7d --sort newest --limit 30", { call: fake, dataNote: "(note)", guard: (t) => t, oneLine: (t) => t, human: (x) => x, whenWord: (k) => k, platformName: (x) => x });
+    check("N5: --from me on issues with nothing points at is:mine, keeping the other flags", /Assigned to the person is is:mine; 4 match:\nfind \/issues is:open is:mine --since 7d --sort newest --limit 30$/m.test(r.text) && calls.some((a) => a.from === undefined && /is:mine/.test(String(a.query))), r.text);
+  }
+  const gran = await sh('find "meeting notes" /granola');
+  check("a tool name used as a folder says to add --source for one tool", gran.error && /For one tool, add --source granola\./.test(gran.text), gran.text);
+
+  // N6: also-in names each tool once; another record in the same tool is never the tool's name twice
+  check("N6: a second record of the same tool whose account is the tool's name is not named again", alsoInNames([{ platform: "attio", account: "Attio" }], "attio").length === 0, alsoInNames([{ platform: "attio", account: "Attio" }], "attio"));
+  check("N6: two copies in another tool name it once; another account of the same tool names the account", JSON.stringify(alsoInNames([{ platform: "granola" }, { platform: "granola" }, { platform: "google-calendar", account: "dana@acme.com" }, { platform: "google-calendar", account: null }], "google-calendar")) === JSON.stringify(["Granola", "Google Calendar, dana@acme.com"]), alsoInNames([{ platform: "granola" }, { platform: "granola" }, { platform: "google-calendar", account: "dana@acme.com" }], "google-calendar"));
+}

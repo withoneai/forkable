@@ -361,8 +361,12 @@ export interface SearchRequest {
   time?: "happened" | "edited" | "due";
   /** false: one row per record (each with `thingId`), as before consolidation. Default true: one row per thing. */
   consolidate?: boolean;
-  /** "conversation": chat messages of one channel or chat are one row (groupCount says how many); default: one row per message or thread. */
-  group?: "conversation";
+  /**
+   * "conversation": chat messages of one channel or chat are one row (groupCount says how many); "message": each
+   * chat message its own row, its replies folded under it (consolidate false lists them too); default: one row per
+   * message or thread, a channel's messages of one day as one row.
+   */
+  group?: "conversation" | "message";
   /**
    * What each filter hides (hiddenBy, hiddenByFilters) is one more search per filter. "always" (the web app's chips)
    * runs them for every search; "when_few" (default) only when the page is empty, where they say what to drop.

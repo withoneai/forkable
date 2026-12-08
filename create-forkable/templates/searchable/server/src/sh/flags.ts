@@ -8,7 +8,7 @@ import { IS_VALUES } from "@searchable/core/query/parse";
 export const SEARCH_FLAGS: Record<string, string> = { source: "source", type: "type", container: "container", in: "container", from: "from", with: "with", since: "since", until: "until", window: "window", time: "time", status: "status", amount: "amount", sort: "sort", tz: "tz", understand: "understand", exact: "", raw: "consolidate", group: "group", debug: "debug", limit: "limit", offset: "offset" };
 export const FLAGS: Record<string, Record<string, string>> = {
   find: SEARCH_FLAGS,
-  cat: { offset: "offset", "max-chars": "max_chars", last: "last", tz: "tz" },
+  cat: { offset: "offset", "max-chars": "max_chars", last: "last", "raw-text": "raw_text", tz: "tz" },
   timeline: { limit: "limit", upcoming: "upcoming", tz: "tz", entity: "entity", query: "query", item: "item" },
   calendar: { window: "window", with: "with", query: "query", others: "others", tz: "tz", limit: "limit", offset: "offset" },
   changes: { since: "since", entity: "entity", query: "query", source: "source", cursor: "cursor", tz: "tz", limit: "limit", offset: "offset" },
@@ -16,7 +16,7 @@ export const FLAGS: Record<string, Record<string, string>> = {
   sources: { tz: "tz" },
 };
 /** Flags that take no value. */
-export const BOOL = new Set(["others", "raw", "understand", "exact", "help", "debug"]);
+export const BOOL = new Set(["others", "raw", "raw-text", "understand", "exact", "help", "debug"]);
 /** Flags kept for old habits, never shown in help (in = --container, exact = the default). */
 export const HIDDEN = new Set(["in", "exact"]);
 
@@ -42,7 +42,8 @@ export const FLAG_ABOUT: Record<string, string> = {
   limit: "how many rows (find and ls up to 50, ls /changes up to 100)",
   offset: "where a page starts; every cut answer prints the exact next command",
   "max-chars": "how much text cat reads (up to 15000)",
-  last: "a thread: start at its newest N messages (cat /items/<id> --last 2)",
+  last: "a thread: start at its newest N messages (cat /items/<id> --last 2); too long for one answer, each gets a share from the newest",
+  "raw-text": "a thread's messages as stored: with the earlier mail each reply quotes and every link whole",
   upcoming: "how many coming-up rows a timeline shows (up to 20)",
   entity: "a person or company: a name, email, domain or id (instead of the subject: timeline --entity Priya)",
   query: "words about a topic (instead of the subject: timeline --query \"pilot launch\")",

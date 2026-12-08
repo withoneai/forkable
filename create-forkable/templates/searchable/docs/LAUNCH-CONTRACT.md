@@ -74,9 +74,22 @@ costs. On MCP, list rows (`search`, `calendar`, `timeline`, `get_entity` upcomin
   `author`, `at`, `offset` where it starts in the text, `empty` when it has no text of its own) without
   repeating it. `max_chars` is 100 to 15,000 (12,000); a rest of a quarter of the part or less comes with it
   (round 3, A4). `last: N` starts at a thread's Nth newest message (A6); a cut thread also prints that call.
+  When the N messages are over `max_chars`, each gets a share from the newest, so every one (the newest
+  always) starts at its beginning; each cut message ends with the call for its rest (`messages[].shownChars`,
+  `chars`), and earlier messages get their own call (round 4, N1). A reply in a mail thread reads without the
+  earlier mail it quotes ("On ... wrote:", an Original Message rule, an Outlook From/Sent block, a help desk
+  rule with a dated line, lines starting with ">"; never a message that is only a quote or a forward) and a
+  link over 80 characters reads as its host (`tidied` counts both); `raw_text: true` (sh `--raw-text`) gives
+  the text as stored. Offsets are in the text as shown, so a next part keeps the same `raw_text`. In sh, a
+  multi-item cat gives one item about 6,000 characters at most unless `--max-chars` asks, and a cut thread
+  there shows its newest messages (N3).
   A thing kept in several tools (a calendar event and its meeting notes) reads as every member's text, notes
   first, each under a line with its kind, tool, size and id; the event's own "no text" note says so once (A1).
   A chat message says how many messages its channel keeps and the call that reads the conversation (A3).
+  `group: "message"` lists each chat message (a channel's day is no longer one row; replies still fold under
+  the message they answer unless `consolidate: false`). In sh, `--raw` in chat implies `--group message`, and a
+  folded row's count is what its printed command returns: `--group message --raw` for "all N, one row each",
+  "1 message with N matching replies" per message (round 4, N2).
 - `freshness` is in the structured form only when a source is not current; `message` always has the line.
 - Events read from someone else's calendar (a colleague's, named by their address) carry `otherCalendar`
   and `invited`; their `selfResponse` is the person's own answer as an attendee or absent, never the calendar

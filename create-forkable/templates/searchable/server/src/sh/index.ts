@@ -251,6 +251,10 @@ export function toShellWords(t: string, o: { args?: string[]; entityId?: string;
     .replace(/^To poll for what comes next: changes with cursor (\S+)$/gm, (_m, c: string) => nextLine("Later, for only what comes after this:", nextCommand(o.pollArgs ?? ["ls", "/changes"], "cursor", c)))
     .replace(/Truncated: call fetch with id (\S+) and offset (\d+) for the rest\./g, (_m, id: string, n: string) => nextLine("Truncated. For the rest:", `cat /items/${id} --offset ${n}`))
     .replace(/ The conversation, newest first: call search with container ("(?:[^"\\]|\\.)*"), group message, sort newest\./g, (_m, c: string) => nextLine(" The conversation, newest first:", `find --container ${c} --group message --sort newest`))
+    .replace(/^Rest of message (\d+): call fetch with id (\S+), offset (\d+) and max_chars (\d+)\.$/gm, (_m, n: string, id: string, o: string, c: string) => nextLine(`Rest of message ${n}:`, `cat /items/${id} --offset ${o} --max-chars ${c}`))
+    .replace(/^Messages (\d+) to (\d+) did not fit: call fetch with id (\S+), offset (\d+) and max_chars (\d+)\.$/gm, (_m, a: string, b: string, id: string, o: string, c: string) => nextLine(`Messages ${a} to ${b} did not fit:`, `cat /items/${id} --offset ${o} --max-chars ${c}`))
+    .replace(/^Earlier messages: call fetch with id (\S+)\.$/gm, (_m, id: string) => nextLine("Earlier messages:", `cat /items/${id}`))
+    .replace(/ The text as stored: call fetch with id (\S+) and raw text\./g, (_m, id: string) => nextLine(" The text as stored:", `cat /items/${id} --raw-text`))
     .replace(/^Newest messages: call fetch with id (\S+) and last (\d+)\.$/gm, (_m, id: string, n: string) => nextLine("Or only the newest messages:", `cat /items/${id} --last ${n}`))
     .replace(/ More after these: call changes again with cursor\./g, o.nextCursor ? ` More after these: ls /changes --cursor ${o.nextCursor}` : " More after these: ls /changes --cursor <nextCursor>.")
     .replace(/To run it: search \{ query: ("(?:[^"\\]|\\.)*") \}\./g, (_m, q: string) => `To run it: find ${q}`)
@@ -262,7 +266,7 @@ export function toShellWords(t: string, o: { args?: string[]; entityId?: string;
     .replace(/\(raise upcoming, up to 20, or use calendar\)/g, "(add --upcoming 20, or ls /calendar)")
     .replace(/ For those, search with with: ("[^"]*"), sort: "newest"(?: and until: "([^"]+)")?\./g, (_m, w: string, u?: string) => `\nFor those:\nfind --with ${w} --sort newest${u ? ` --until ${u}` : ""}`)
     .replace(/ For those, search with query: ("[^"]*"), sort: "newest"(?: and until: "([^"]+)")?\./g, (_m, q: string, u?: string) => `\nFor those:\nfind ${q} --sort newest${u ? ` --until ${u}` : ""}`)
-    .replace(/ For those, search with the thread's words, sort: "newest"(?: and until: "([^"]+)")?\./g, (_m, u?: string) => ` For those: find "<the thread's words>" --sort newest${u ? ` --until ${u}` : ""}`)
+    .replace(/ For those, call timeline again with item (\S+) and limit (\d+)\./g, (_m, id: string, n: string) => `\nFor those:\ntimeline --item ${id} --limit ${n}`)
     .replace(/use search with query and with/g, 'use find "<words>" --with <who>')
     .replace(/raise limit or narrow since/g, "add --limit N or a later --since")
     .replace(/use calendar or search with sort upcoming/g, "use ls /calendar, or find with --sort upcoming")
@@ -305,7 +309,8 @@ function rowLines(rows: any[], start: number, tz: string, ctx: ShCtx, withSnippe
     const fx0 = { ...(r.facets ?? {}), ...(linked && r.facets?.assignee ? { assignee: linked.replace(/^assignee /, "") } : {}) };
     const names = (r.people ?? []).map(strip).filter((p: string) => !(r.kind === "task" && fx0.assignee && (/^assignee /.test(p) || p.replace(/^\w+ /, "") === String(fx0.assignee)))).slice(0, 2).join(", ");
     // a due date already said as the row's time is not said twice
-    const fx = facetBits(r.kind, { ...fx0, ...(w.kind === "due" ? { due: undefined } : {}), ...(eachMessage ? { conversationMatches: undefined } : {}) }, tz, ctx);
+    // N2: listed per message, a row standing for more is one message with its matching replies folded under it
+    const fx = facetBits(r.kind, { ...fx0, ...(w.kind === "due" ? { due: undefined } : {}), ...(eachMessage ? { conversationMatches: undefined, foldedReplies: Number(fx0.conversationMatches ?? 1) - 1 } : {}) }, tz, ctx);
     const head = ctx.oneLine(`${start + i + 1}. ${r.title} [${where}] ${when}${names ? ` · ${names}` : ""}${fx ? ` · ${fx}` : ""}${r.stale ? " (source not current)" : ""} · ${r.id}`);
     const snip = withSnippet && r.snippet ? `\n   ${ctx.oneLine(String(r.snippet)).slice(0, SNIPPET)}` : "";
     return head + snip + (r.debug ? `\n   debug: ${debugText(r.debug)}` : "");
@@ -334,6 +339,7 @@ function facetBits(kind: string, x: Record<string, unknown>, tz: string, ctx: Sh
   } else if (kind === "message") {
     // A3: a row standing for its conversation says how many messages it stands for
     if (typeof x.conversationMatches === "number" && x.conversationMatches > 1) p.push(`stands for ${x.conversationMatches} matching messages and replies`);
+    if (typeof x.foldedReplies === "number" && x.foldedReplies > 0) p.push(`1 message with ${x.foldedReplies} matching repl${x.foldedReplies === 1 ? "y" : "ies"}`);
   } else if (kind === "email_thread") {
     if (typeof x.messageCount === "number" && x.messageCount > 1) p.push(`${x.messageCount} messages`);
     if (x.unread) p.push("unread");
@@ -514,7 +520,7 @@ async function cat(pos: string[], flags: Flags, ctx: ShCtx): Promise<ShOut> {
     const a = toArgs("cat", flags, "cat /items/<id>");
     if ("error" in a) return fail(String(a.error));
     const r = await ctx.call("fetch", { id: second, ...a });
-    return passThrough(r, ctx);
+    return keepRawText(passThrough(r, ctx), flags);
   }
   const folder = folderOf(t);
   if (folder === "people" || folder === "companies") {
@@ -531,13 +537,21 @@ async function cat(pos: string[], flags: Flags, ctx: ShCtx): Promise<ShOut> {
   return fail(notFound(s));
 }
 
+/** With --raw-text, every cat command an answer prints keeps it, so the next part reads the same text. */
+function keepRawText(o: ShOut, flags: Flags): ShOut {
+  if (!flags.has("raw-text")) return o;
+  return { ...o, text: o.text.split("\n").map((l) => (/^cat \/items\/\S+/.test(l) && !/--raw-text/.test(l) ? `${l} --raw-text` : l)).join("\n") };
+}
+
 /**
  * Up to CAT_MAX items in one call, sharing one answer: each first gets an even share, then what the short
  * ones left unused goes to the long ones (A4), and an item whose rest would be small (a quarter of what it
- * shows or less) comes whole. Each cut item keeps its own command for the rest.
+ * shows or less) comes whole. No one item takes more than ITEM_CAP unless --max-chars asks (N3); a cut
+ * thread shows its newest messages, not its oldest. Each cut item keeps its own commands for the rest.
  */
 const CAT_MAX = 10;
 const FETCH_CAP = 15_000;
+const ITEM_CAP = 6_000;
 async function catMany(paths: string[], flags: Flags, ctx: ShCtx): Promise<ShOut> {
   if (paths.length > CAT_MAX) return fail(`cat reads up to ${CAT_MAX} items at a time; split them over two calls.`);
   const idsIn = paths.map((x) => { const seg = segments(/^(itm|thg)_/i.test(x) ? `/items/${x}` : x); return seg[0] === "items" && seg[1] && seg.length === 2 ? seg[1] : null; });
@@ -548,19 +562,21 @@ async function catMany(paths: string[], flags: Flags, ctx: ShCtx): Promise<ShOut
   if ("error" in a) return fail(String(a.error));
   const budget = SH_CAP - 700;
   const sep = "\n\n----------\n\n";
-  const asked = a.max_chars !== undefined ? Math.min(Number(a.max_chars), FETCH_CAP) : FETCH_CAP;
+  const asked = a.max_chars !== undefined ? Math.min(Number(a.max_chars), FETCH_CAP) : ITEM_CAP;
   const share = Math.max(500, Math.min(asked, Math.floor(budget / paths.length) - 400));
-  const read = async (id: string, max: number) => {
-    const r = await ctx.call("fetch", { ...a, id, max_chars: max, _exact: true });
+  const read = async (id: string, max: number, last?: number) => {
+    const r = await ctx.call("fetch", { ...a, id, max_chars: max, _exact: true, ...(last && a.last === undefined ? { last } : {}) });
     const x = sc(r);
     const shown = typeof x.text === "string" ? x.text.length : 0;
     const start = typeof x.offset === "number" ? x.offset : 0;
-    return { r, body: toShellWords(textOf(r)).replace(ctx.dataNote, "").trimEnd(), shown, start, total: typeof x.totalChars === "number" ? x.totalChars : shown };
+    const messages = typeof x.messageCount === "number" ? x.messageCount : 0;
+    return { r, body: toShellWords(textOf(r)).replace(ctx.dataNote, "").trimEnd(), shown, start, total: typeof x.totalChars === "number" ? x.totalChars : shown, messages };
   };
   const got: Awaited<ReturnType<typeof read>>[] = [];
   for (const id of idsIn as string[]) got.push(await read(id, share));
   // what each cut item still has after its start, and what it could take
-  const want = got.map((g) => (g.r.isError ? 0 : Math.max(0, Math.min(g.total - g.start, asked) - g.shown)));
+  // (an item with a quarter of the cap or less past it still comes whole, A4)
+  const want = got.map((g) => (g.r.isError ? 0 : Math.max(0, (g.total - g.start <= asked * 1.25 ? g.total - g.start : asked) - g.shown)));
   // every part after the first loses its As of line, so it is not counted
   const firstLine = (t: string) => (t.indexOf("\n") >= 0 ? t.indexOf("\n") + 1 : 0);
   let spare = budget - got.reduce((n, g, i) => n + g.body.length - (i && !g.r.isError ? firstLine(g.body) : 0), 0) - sep.length * (got.length - 1);
@@ -573,7 +589,14 @@ async function catMany(paths: string[], flags: Flags, ctx: ShCtx): Promise<ShOut
     const now = got[i]!.shown + give[i]!, rest = want[i]! - give[i]!;
     if (rest > 0 && rest <= now / 4 && rest <= spare + 1_000) { give[i] = want[i]!; spare -= rest; }
   }
-  for (const i of order) if (give[i]! > 0) got[i] = await read(idsIn[i]!, got[i]!.shown + give[i]!);
+  for (let i = 0; i < got.length; i++) {
+    const g = got[i]!;
+    if (g.r.isError) continue;
+    const stillCut = g.total - g.start > g.shown + give[i]!;
+    // N3: a thread still cut shows its newest messages (each a share of what it has), not its oldest
+    if (stillCut && g.messages > 1 && a.last === undefined) got[i] = await read(idsIn[i]!, g.shown + give[i]!, Math.min(3, g.messages));
+    else if (give[i]! > 0) got[i] = await read(idsIn[i]!, g.shown + give[i]!);
+  }
   const parts: string[] = [];
   let haveHead = false;
   got.forEach((g, i) => {
@@ -582,7 +605,7 @@ async function catMany(paths: string[], flags: Flags, ctx: ShCtx): Promise<ShOut
     parts.push(haveHead ? g.body.split("\n").slice(1).join("\n") : g.body);
     haveHead = true;
   });
-  return done(parts.join(sep), ctx);
+  return keepRawText(done(parts.join(sep), ctx), flags);
 }
 
 /** find "<words>" [in] [/<kind>] [--flags]: search, laid out one line per row with a snippet. */
@@ -597,7 +620,7 @@ async function find(pos: string[], flags: Flags, raw: string[], ctx: ShCtx, fold
       const f = folderOf(s[0]);
       if (!f || s.length > 1) {
         if (s[0] === "items" && s[1]) return fail(`To search inside one item: grep ${words.length ? quoteArg(words.join(" ")) : '"<words>"'} /items/${s[1]}`);
-        return fail(`find searches the whole index or one kind folder, not ${a}. Kinds: ${Object.keys(FOLDERS).map((k) => `/${k}`).join(" ")}.`);
+        return fail(`find searches the whole index or one kind folder, not ${a}. Kinds: ${Object.keys(FOLDERS).map((k) => `/${k}`).join(" ")}.${s.length === 1 && /^[a-z][a-z0-9-]*$/i.test(s[0]!) ? ` For one tool, add --source ${s[0]!.toLowerCase()}.` : ""}`);
       }
       if (folder && folder !== f) return fail(`Give one kind: /${folder} or /${f}. For both, leave the folder out.`);
       folder = f;
@@ -614,6 +637,8 @@ async function find(pos: string[], flags: Flags, raw: string[], ctx: ShCtx, fold
   const query = words.join(" ").trim();
   if (query) a.query = query;
   if (a.limit === undefined && defLimit) a.limit = defLimit;
+  // N2: --raw is one row per record, so in chat it lists every message and reply (never one row per conversation)
+  if (a.consolidate === false && a.group === undefined) a.group = "message";
   if (!query && !Object.keys(a).some((k) => !["limit", "offset", "sort", "tz", "consolidate", "group", "understand"].includes(k))) {
     return fail('find needs words or a filter: find "globex renewal", find /mail --since 7d, find --from me --sort newest.');
   }
@@ -646,6 +671,24 @@ async function find(pos: string[], flags: Flags, raw: string[], ctx: ShCtx, fold
   const tryLine = sug?.query
     ? nextLine("To run the suggested search:", ["find", quoteArg(sug.query), ...flagArgs(flags, ["offset", "understand", "debug", "source", "type", "container", "in", "from", "with", "status", "amount", ...(sug.kind === "widen_time" ? ["since", "until", "window", "time"] : [])])].join(" "))
     : "";
+  // N5: --from me on issues reads only what the person wrote; what is assigned to them is is:mine, said with its count
+  let mineLine = "";
+  const fromMe = /^me$/i.test(String(a.from ?? "")) || /(?:^|\s)from:me(?=\s|$)/i.test(query);
+  if (!rows.length && offset === 0 && fromMe && kindAsked === "issues" && !/(?:^|\s)is:mine(?=\s|$)/i.test(query)) {
+    const wordsLeft = words.filter((w) => !/^from:me$/i.test(w));
+    const mineArgs: Record<string, unknown> = { ...a, query: [...wordsLeft, "is:mine"].join(" ") };
+    delete mineArgs.from;
+    delete mineArgs.offset;
+    const count = async (x: Record<string, unknown>) => { const mr = await ctx.call("search", { ...x, limit: 1 }); return mr.isError ? 0 : Number(sc(mr).total ?? 0); };
+    const cmd = (drop: string[]) => ["find", ...(folder ? [`/${folder}`] : []), ...wordsLeft.map(quoteArg), "is:mine", ...flagArgs(flags, ["from", "offset", ...(folder ? ["type"] : []), ...drop])].join(" ");
+    const TIME = ["since", "until", "window", "time"];
+    const n = await count(mineArgs);
+    const timed = TIME.some((k) => mineArgs[k] !== undefined);
+    const nAll = !n && timed ? await count(Object.fromEntries(Object.entries(mineArgs).filter(([k]) => !TIME.includes(k)))) : 0;
+    mineLine = n ? nextLine(`--from me finds what the person wrote. Assigned to the person is is:mine; ${n.toLocaleString("en-US")} match:`, cmd([]))
+      : nAll ? nextLine(`--from me finds what the person wrote. Assigned to the person is is:mine; none in that time, ${nAll.toLocaleString("en-US")} without the time limit:`, cmd(TIME))
+      : "--from me finds what the person wrote. Assigned to the person is is:mine, which finds none either.";
+  }
   // an empty kind folder: the index holds none of that kind, said plainly (I8)
   const onlyPaging = ![...flags.keys()].some((k) => !["sort", "limit", "offset", "tz"].includes(k));
   if (folderIn && !query && !rows.length && offset === 0 && onlyPaging) {
@@ -666,10 +709,17 @@ async function find(pos: string[], flags: Flags, raw: string[], ctx: ShCtx, fold
     : "";
   const tail = rows.length ? "Read one: cat /items/<id>." : "";
   // A3: chat rows folded into one per conversation: how many messages they stand for, and the exact command for each
-  const folded = a.group === "message" ? [] : rows.slice(0, kept).filter((r) => r.kind === "message" && Number(r.facets?.conversationMatches) > 1);
-  const each = folded.length ? nextLine(`${folded.length === 1 ? "A chat row stands" : "Chat rows stand"} for a whole conversation (${folded.reduce((n, r) => n + Number(r.facets.conversationMatches), 0)} matching messages and replies in ${folded.length === 1 ? "the one" : "the ones"} above). Each message, with its replies (add --raw for every reply on its own row):`, nextCommand(raw, "group", "message", ["offset"])) : "";
+  // N2: the count says what the printed command returns: every message and reply, one row each (--group message --raw);
+  // listed per message, a row with replies folded under it prints the --raw form of the same command
+  const folded = rows.slice(0, kept).filter((r) => r.kind === "message" && Number(r.facets?.conversationMatches) > 1);
+  const foldedN = folded.reduce((n, r) => n + Number(r.facets.conversationMatches), 0);
+  const withRaw = (cmd: string) => (/(^| )--raw( |$)/.test(cmd) ? cmd : `${cmd} --raw`);
+  const each = !folded.length || a.consolidate === false ? ""
+    : a.group === "message"
+      ? nextLine(`${folded.length === 1 ? "A row above is one message" : `${folded.length} rows above are each one message`} with its matching replies folded under it (${foldedN} messages and replies in all). Every reply on its own row:`, withRaw(nextCommand(raw, "offset", 0, []).replace(/ --offset 0$/, "")))
+      : nextLine(`${folded.length === 1 ? "A chat row stands" : "Chat rows stand"} for a whole conversation (${foldedN} matching messages and replies in ${folded.length === 1 ? "the one" : "the ones"} above). All ${foldedN}, one row each:`, withRaw(nextCommand(raw, "group", "message", ["offset"])));
   const next = nextOffset !== null ? nextLine("Next page:", nextCommand(raw, "offset", nextOffset)) : rows.length ? "That is every match." : "";
-  return done([headText, ...lines.slice(0, kept), "", tail, each, status, tryLine, next].filter((x, i) => x || i === 0).join("\n"), ctx);
+  return done([headText, ...lines.slice(0, kept), "", tail, each, status, tryLine, mineLine, next].filter((x, i) => x || i === 0).join("\n"), ctx);
 }
 
 /** grep "<words>" /items/<id>: the lines of one item that have every word; grep in a kind folder is find. */
