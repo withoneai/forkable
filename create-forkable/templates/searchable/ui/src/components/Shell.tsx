@@ -303,7 +303,7 @@ function ShellInner() {
               {!folded && (
                 <span className="flex min-w-0 flex-1 flex-col leading-none">
                   <span className="truncate text-xs font-medium">{user.name ?? user.email}</span>
-                  <span className="mt-0.5 truncate text-11 text-muted-foreground">{user.isSample ? "Acme sample" : user.email}</span>
+                  <span className="mt-0.5 truncate text-11 text-muted-foreground">{user.isSample ? "Demo · Acme Inc" : user.email}</span>
                 </span>
               )}
             </NavLink>
