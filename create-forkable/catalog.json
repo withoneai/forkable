@@ -67,8 +67,8 @@
       ],
       "status": "available",
       "kind": "Personal search",
-      "tagline": "One search box for everything you connect.",
-      "description": "One search box over your CRM, mail, calendars, docs, issues, chat and meeting notes, with an AI that answers with citations. Built in for HubSpot, Attio, Gmail, Outlook, Google and Outlook Calendar, Notion, Linear, Slack, Teams and Granola. Add a profile for any other tool.",
+      "tagline": "Your AI searches every tool you use.",
+      "description": "Your email, calendar, docs, chat and CRM in one place you own. Ask Claude, Codex or Cursor and it searches all of it, usually in under a second. The app has the same search, with an assistant that cites every source. Built in for HubSpot, Attio, Gmail, Outlook, Google and Outlook Calendar, Notion, Linear, Slack, Teams, Granola and Intercom. Add any other tool in One from Settings.",
       "platforms": [
         "hubspot",
         "attio",
