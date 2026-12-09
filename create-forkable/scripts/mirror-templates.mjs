@@ -270,6 +270,8 @@ function exportTemplate(id, dir) {
   writeFileSync(readmePath, withMirrorNote(readme, id, cfg));
 }
 
+const MIRROR_NOTE_MARK = "<!-- mirror-note -->";
+
 function withMirrorNote(readme, id, cfg) {
   const run = cfg.pm === "pnpm" ? "pnpm install\npnpm start" : "npm install\nnpm start";
   const note = `> [!NOTE]
@@ -298,6 +300,9 @@ project in \`package.json\` and \`forkable.json\`.
 ${cfg.builders ? `\n${cfg.builders}\n` : ""}
 ---
 `;
+  // A README can place the note itself with a <!-- mirror-note --> line,
+  // for one that opens with a banner instead of a # title.
+  if (readme.includes(MIRROR_NOTE_MARK)) return readme.replace(MIRROR_NOTE_MARK, note.replace(/\n---\n$/, "").trimEnd());
   // Keep the template's own title first, then the note.
   const m = readme.match(/^# .*\n/);
   if (!m) return `${note}\n${readme}`;
