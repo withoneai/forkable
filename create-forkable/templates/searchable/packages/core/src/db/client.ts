@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Capability } from "../contract.js";
 import { schema } from "./schema.js";
 import { VECTOR_DDL, VECTOR_DIMS } from "./schema-vector.js";
+import { pgliteFor } from "./engine.js";
 
 export type Db = NodePgDatabase<typeof schema> & { $client: pg.Pool };
 
@@ -28,7 +29,8 @@ function searchPath(o: DbOptions): string | null {
 
 export function createDb(url: string, maxOrOpts: number | DbOptions = 10): Db {
   const o: DbOptions = typeof maxOrOpts === "number" ? { max: maxOrOpts } : maxOrOpts;
-  const sp = searchPath(o);
+  // PGlite is one session whose search_path was set when it opened (db/pglite.ts); it ignores startup options
+  const sp = pgliteFor(url) ? null : searchPath(o);
   const pool = new pg.Pool({ connectionString: url, max: o.max ?? 10, ...(sp ? { options: `-c search_path=${sp}` } : {}) });
   pool.on("error", () => { /* idle client dropped (restart, shutdown): never crash the process */ });
   return drizzle(pool, { schema }) as Db;
@@ -112,9 +114,11 @@ export async function vectorSchemaOf(db: Db): Promise<string | null> {
  * Creates the extension when it is available and not installed.
  */
 export async function detectCapability(db: Db, opts: { embedded: boolean; extDir: string | null; force?: "keyword" }): Promise<Capability> {
-  const where = opts.embedded ? "embedded" : "external";
+  // PGlite ships its own vector build, loaded when it opens: no build to resolve, no flags to check
+  const lite = !!pgliteFor(db);
+  const where = lite ? "pglite" : opts.embedded ? "embedded" : "external";
   if (opts.force === "keyword") return { mode: "keyword", reason: "forced", where };
-  if (opts.embedded && !opts.extDir) return { mode: "keyword", reason: "no_build_for_platform", where };
+  if (!lite && opts.embedded && !opts.extDir) return { mode: "keyword", reason: "no_build_for_platform", where };
   const [st] = await rows<{ available: boolean; installed: string | null }>(db, sql`select
       exists (select 1 from pg_available_extensions where name = 'vector') as available,
       (select extversion from pg_extension where extname = 'vector') as installed`);
@@ -124,7 +128,7 @@ export async function detectCapability(db: Db, opts: { embedded: boolean; extDir
   if (!st.installed) {
     try {
       const [ext] = await rows<{ ok: boolean }>(db, sql`select exists (select 1 from pg_namespace where nspname = 'extensions') as ok`);
-      if (ext?.ok && !opts.embedded) await db.execute(sql`create extension if not exists vector with schema extensions`);
+      if (ext?.ok && !opts.embedded && !lite) await db.execute(sql`create extension if not exists vector with schema extensions`);
       else await db.execute(sql`create extension if not exists vector`);
     } catch {
       return { mode: "keyword", reason: "cannot_create_extension", where };

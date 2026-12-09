@@ -4,6 +4,13 @@ Each release of the Searchable template (called Search before 2026-12-07). To ta
 `npm create forkable@latest update` in the fork's folder (README, "Update your fork").
 The version is in `forkable.json` (`starter`) and every `package.json`.
 
+## PGlite, an optional database engine (2026-12-09, in create-forkable 0.7.2)
+
+- Set `SEARCHABLE_DB=pglite` and Searchable runs on PGlite, Postgres compiled to WASM inside the Searchable process. No Postgres program is started. Leave it unset and nothing changes: the embedded Postgres stays the default, and `SEARCHABLE_DATABASE_URL` still points at your own Postgres.
+- Its data lives in `~/.searchable/pglite` (`SEARCHABLE_PGLITE_DIR` moves it). Switching engine moves nothing: export from one and import into the other.
+- Search by meaning works the same. The first read of your tools is slower than on Postgres, and a search waits while an update is writing. It has been checked up to 20,000 items. The details are in `docs/PGLITE.md`.
+- No database updates in this release.
+
 ## 0.3.0, Search is now Searchable (2026-12-07)
 
 The product has a new name. Nothing you set up stops working.

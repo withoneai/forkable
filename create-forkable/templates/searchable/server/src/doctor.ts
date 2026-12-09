@@ -2,7 +2,7 @@
 // prints when Searchable is running, and what an agent's setup can call.
 
 import { eq } from "drizzle-orm";
-import { databaseChecks, dbSchema, doctorReport, embeddedPostgresCheck, homeChecks, nodeCheck, otherServerOnHome, platformName, semanticStatus, type DoctorCheck, type DoctorReport } from "@searchable/core";
+import { databaseChecks, dbSchema, doctorReport, embeddedPostgresCheck, homeChecks, pgliteCheck, nodeCheck, otherServerOnHome, platformName, semanticStatus, type DoctorCheck, type DoctorReport } from "@searchable/core";
 import { connectConfigured } from "./config.js";
 import type { Deps } from "./deps.js";
 
@@ -11,7 +11,8 @@ const { sources, users } = dbSchema;
 export async function deepHealth(deps: Deps): Promise<DoctorReport & { version: string }> {
   const checks: DoctorCheck[] = [nodeCheck()];
   checks.push(...await databaseChecks(deps.db));
-  if (deps.dbInfo.kind === "embedded") { checks.push(...homeChecks(deps.env.HOME)); checks.push(embeddedPostgresCheck(deps.env.HOME)); }
+  if (deps.dbInfo.kind === "pglite") { checks.push(...homeChecks(deps.env.HOME, { engine: "pglite" })); checks.push(pgliteCheck(deps.dbInfo.dataDir)); }
+  else if (deps.dbInfo.kind === "embedded") { checks.push(...homeChecks(deps.env.HOME)); checks.push(embeddedPostgresCheck(deps.env.HOME)); }
   else checks.push({ id: "database_where", label: "Database", status: "info", detail: `Your own Postgres (${deps.dbInfo.url})` });
   const other = otherServerOnHome(deps.env.HOME);
   if (other) checks.push({ id: "second_server", label: "Two copies of Searchable", status: "fail", detail: `Another Searchable (pid ${other.pid}) also runs on ${deps.env.HOME}. Two servers on one folder share one database and get in each other's way.`, fix: `Stop one of them (kill ${other.pid}), or give the second its own SEARCHABLE_HOME and ports.` });

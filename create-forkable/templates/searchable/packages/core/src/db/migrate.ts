@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
+import { lockOnClient } from "./locks.js";
 
 export interface MigrationFile { tag: string; when: number; hash: string; statements: string[]; transactional: boolean }
 
@@ -65,8 +66,10 @@ export async function applyMigrations(pool: pg.Pool, sets: (MigrationSet & { kin
   // a pooled client keeps the pool's search_path (the scratch schema in tests and the demo)
   const client = await pool.connect();
   const applied: string[] = [];
+  // Postgres: a session advisory lock on this client. PGlite: a lock in this process (db/locks.ts).
+  let unlock: (() => Promise<void>) | null = null;
   try {
-    await client.query("select pg_advisory_lock(hashtext($1))", [`search_migrations:${book}`]);
+    unlock = await lockOnClient(pool, client, `search_migrations:${book}`);
     await client.query(`create schema if not exists ${ident(book)}`);
     for (const set of sets) {
       const files = readMigrations(set.folder);
@@ -93,7 +96,8 @@ export async function applyMigrations(pool: pg.Pool, sets: (MigrationSet & { kin
       }
     }
   } finally {
-    await client.query("select pg_advisory_unlock_all()").catch(() => {});
+    // a client the lock statement failed on never got the lock: release what it may hold all the same
+    if (unlock) await unlock(); else await client.query("select pg_advisory_unlock_all()").catch(() => {});
     client.release();
   }
   return applied;

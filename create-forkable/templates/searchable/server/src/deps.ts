@@ -11,7 +11,7 @@ import type { Scheduler } from "./scheduler.js";
 export type UserRow = typeof dbSchema.users.$inferSelect;
 
 export interface DbInfo {
-  kind: "embedded" | "external";
+  kind: "embedded" | "external" | "pglite";
   /** Masked connection string, safe to show. */
   url: string;
   dataDir: string | null;

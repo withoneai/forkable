@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dbEngineFromEnv, PGLITE_MEMORY, type DbEngine } from "@searchable/core/db/engine";
 import { adoptLegacyEnv, adoptOldHome, assertHomeAllowed, defaultSearchHome, followMovedHome } from "@searchable/core/home";
 import { CONNECT_NAMES, type ConnectName, type ConnectStore } from "./connect-store.js";
 
@@ -28,6 +29,10 @@ export interface ServerEnv {
   HOME: string;
   PG_PORT: number;
   DATABASE_URL?: string;
+  /** SEARCHABLE_DB: "postgres" (default; embedded, or DATABASE_URL) or "pglite" (docs/PGLITE.md). */
+  DB: DbEngine;
+  /** SEARCHABLE_PGLITE_DIR: PGlite's folder, default <HOME>/pglite. Ignored when a caller sets its own HOME (tests). */
+  PGLITE_DIR?: string;
   PUBLIC_URL: string;
   UI_URL?: string;
   FORCE_KEYWORD: boolean;
@@ -82,6 +87,8 @@ export function loadEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
   const port = Number(overrides.PORT ?? str("SEARCHABLE_PORT") ?? DEFAULT_PORT);
   const pgPort = Number(overrides.PG_PORT ?? str("SEARCHABLE_PG_PORT") ?? DEFAULT_PG_PORT);
   const p = Number.isFinite(port) && port > 0 ? port : DEFAULT_PORT;
+  // throws in plain words for a value it does not know, and for PGlite together with an external database
+  const dbChoice = dbEngineFromEnv(process.env, { databaseUrl: overrides.DATABASE_URL ?? str("SEARCHABLE_DATABASE_URL") ?? null });
   const secrets = str("SEARCHABLE_SECRETS");
   const cfg: ServerEnv = {
     ONE_CLIENT_ID: str("ONE_CLIENT_ID"),
@@ -94,6 +101,8 @@ export function loadEnv(overrides: Partial<ServerEnv> = {}): ServerEnv {
     HOME: followMovedHome(expandHome(str("SEARCHABLE_HOME") ?? defaultSearchHome())),
     PG_PORT: Number.isFinite(pgPort) && pgPort > 0 ? pgPort : DEFAULT_PG_PORT,
     DATABASE_URL: str("SEARCHABLE_DATABASE_URL"),
+    DB: dbChoice.engine,
+    PGLITE_DIR: overrides.HOME === undefined && dbChoice.pgliteDir ? (dbChoice.pgliteDir === PGLITE_MEMORY ? PGLITE_MEMORY : resolve(expandHome(dbChoice.pgliteDir))) : undefined,
     PUBLIC_URL: (str("SEARCHABLE_PUBLIC_URL") ?? `http://localhost:${p}`).replace(/\/$/, ""),
     UI_URL: str("SEARCHABLE_UI_URL")?.replace(/\/$/, ""),
     FORCE_KEYWORD: str("SEARCHABLE_FORCE_KEYWORD") === "1",

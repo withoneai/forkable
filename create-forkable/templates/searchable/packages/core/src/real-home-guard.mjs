@@ -23,7 +23,7 @@ export function realSearchHome() {
   return !existsSync(next) && existsSync(old) ? old : next;
 }
 
-const LIVE = new Set(["db", "logs", "pg-ext", "server.json"]);
+const LIVE = new Set(["db", "pglite", "pglite.lock", "logs", "pg-ext", "server.json"]);
 
 function walk(dir, rel, out) {
   let names;

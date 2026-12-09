@@ -99,9 +99,10 @@ try {
   await fetch(`${base}/api/v1/search?q=${encodeURIComponent(SECRET_QUERY)}`, { headers: { authorization: `Bearer ${tok.access_token}` } });
   await fetch(`${base}/api/v1/search?q=x`, { headers: { authorization: "Bearer sat_notarealtokenatall" } });
   // E-53, E-54: the data folder is the person's alone, Postgres only on 127.0.0.1
-  check("SEARCHABLE_HOME and its db folder are 0700", (statSync(home).mode & 0o777) === 0o700 && (statSync(join(home, "db")).mode & 0o777) === 0o700, ((statSync(home).mode & 0o777).toString(8)));
+  check("SEARCHABLE_HOME and its db folder are 0700", (statSync(home).mode & 0o777) === 0o700 && (statSync(server.deps.dbInfo.dataDir ?? join(home, "db")).mode & 0o777) === 0o700, ((statSync(home).mode & 0o777).toString(8)));
   const la = await server.deps.db.execute(sql`show listen_addresses`);
-  check("the embedded Postgres listens on 127.0.0.1 only", (la.rows[0] as { listen_addresses: string }).listen_addresses === "127.0.0.1", la.rows);
+  // PGlite has no listener of its own: Searchable serves it, on 127.0.0.1 (db/pglite.ts)
+  check("the database listens on 127.0.0.1 only", server.deps.dbInfo.kind === "pglite" ? /@127\.0\.0\.1:/.test(server.deps.dbInfo.url) : (la.rows[0] as { listen_addresses: string }).listen_addresses === "127.0.0.1", la.rows);
   sink.flush();
   const all = lines.join("\n");
   check("the server logged something, each line timestamped", lines.length > 0 && lines.every((l) => /^\d{4}-\d\d-\d\dT/.test(l)), lines.slice(0, 3));

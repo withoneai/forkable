@@ -259,7 +259,12 @@ describe("a person's call never hangs behind background work (E-11, E-25)", () =
 
   it("a One call that never answers is cut off and counts as a network error", async () => {
     const { withTimeout, OneTimeout } = await import("../src/one.js");
-    await assert.rejects(withTimeout(new Promise(() => {}), 50), OneTimeout);
-    assert.equal(await withTimeout(Promise.resolve(7), 50), 7);
+    // the timeout's own timer is unref'd, so it cannot keep this process alive. On Postgres an open
+    // socket happened to; on PGlite nothing is left open once the database above is done.
+    const keep = setTimeout(() => {}, 5_000);
+    try {
+      await assert.rejects(withTimeout(new Promise(() => {}), 50), OneTimeout);
+      assert.equal(await withTimeout(Promise.resolve(7), 50), 7);
+    } finally { clearTimeout(keep); }
   });
 });

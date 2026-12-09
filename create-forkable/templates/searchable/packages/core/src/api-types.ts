@@ -13,7 +13,7 @@ export interface ApiUser { id: string; name: string | null; email: string | null
 export interface MeResponse { user: ApiUser | null; signedIn: boolean; connect: { configured: boolean; signInUrl: string | null }; capability: Capability; settings: SettingsData | null; database?: DatabaseInfo | null }
 /** Where this Searchable keeps its data, as the running server knows it (Settings, Database). Signed-in callers only. */
 export interface DatabaseInfo {
-  kind: "embedded" | "external";
+  kind: "embedded" | "external" | "pglite";
   /** The connection string with its password masked. */
   url: string;
   /** The embedded data folder, with the home folder shown as ~; null for an external database. */

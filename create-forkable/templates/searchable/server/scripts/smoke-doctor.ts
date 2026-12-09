@@ -45,7 +45,7 @@ try {
   const out = JSON.parse((cli as { stdout: string }).stdout);
   check("searchable doctor --json reads the server's checks and exits 0", out.ok === true && out.checks.some((c: any) => c.id === "migrations_core") && !("code" in cli && (cli as { code: number }).code), out.checks?.map((c: any) => c.id));
   const plain = await run(process.execPath, [join(ROOT, "cli/bin/searchable.mjs"), "doctor", "--server", base], { env: { ...process.env, SEARCHABLE_HOME: home, NO_COLOR: "1" }, timeout: 60_000 });
-  check("searchable doctor prints plain lines", /Database: Postgres \d+/.test(plain.stdout) && /Nothing is broken/.test(plain.stdout), plain.stdout);
+  check("searchable doctor prints plain lines", /Database: (PGlite, )?Postgres \d+/.test(plain.stdout) && /Nothing is broken/.test(plain.stdout), plain.stdout);
 
   // a second Searchable on the same folder
   decoy = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });

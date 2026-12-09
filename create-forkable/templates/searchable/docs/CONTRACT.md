@@ -140,6 +140,8 @@ writes, which is ids only):
 | `SEARCHABLE_PORT` | `52289` | server port (changing it changes the redirect; the Connect app must match) |
 | `SEARCHABLE_PG_PORT` | `55441` | embedded Postgres port |
 | `SEARCHABLE_DATABASE_URL` | unset | external Postgres; unset means embedded |
+| `SEARCHABLE_DB` | `postgres` | `postgres` (embedded or external, as above) or `pglite` (PGlite in the server process, `docs/PGLITE.md`); `pglite` with `SEARCHABLE_DATABASE_URL` is a start-up error |
+| `SEARCHABLE_PGLITE_DIR` | `<SEARCHABLE_HOME>/pglite` | PGlite's data folder (0700); `memory://` keeps nothing. Read by the server and the cli, never by `bootDatabase`; ignored when a caller passes its own `HOME` (tests) |
 | `SEARCHABLE_PUBLIC_URL` | `http://localhost:<SEARCHABLE_PORT>` | OAuth issuer and resource base |
 | `SEARCHABLE_UI_URL` | unset | dev only: non-API paths redirect here |
 | `SEARCHABLE_SECRETS` | auto | `keychain` or `file` |
@@ -1281,7 +1283,12 @@ itself (a remote chat app cannot reach localhost).
 - `EngineCtx` and `CallCtx` live in `packages/core/src/ctx.ts`, not `contract.ts`, so `contract.ts`
   stays browser-safe. `EngineCtx` gains `sleep?(ms)` (retry backoff; tests replace it).
 - `bootDatabase(opts)` is a core export (`db/boot.ts`), shared by the server and the cli:
-  `{ home, pgPort?, databaseUrl?, forceKeyword?, schema?, dbName?, log? } -> { db, url, kind, dataDir, port, capability, extDir, serverVersion, startedEmbedded, stop() }`.
+  `{ home, pgPort?, databaseUrl?, forceKeyword?, schema?, dbName?, log?, engine?, pgliteDir? } -> { db, url, kind, dataDir, port, capability, extDir, serverVersion, startedEmbedded, stop() }`.
+  `engine` is `"postgres" | "pglite"` (not given: `SEARCHABLE_DB`); `kind` is `"embedded" | "external" | "pglite"`, and so are
+  `Capability.where`, `DatabaseInfo.kind` and `db` in `GET /api/health`. On PGlite `url` is a loopback Postgres URL served by
+  `db/pglite-wire.ts`, `port` its port, `dataDir` the PGlite folder (null in memory), `extDir` null. Always call `stop()`:
+  it is what closes PGlite. Locks that must exclude go through `db/locks.ts` (`tryLease`, `leasesHeld`), never a
+  session advisory lock written by hand: on PGlite every connection is the same session (`docs/PGLITE.md`).
   `createDb(url, { max?, schema?, extraSearchPath? })`, `runMigrations(db, { schema? })`, `dropSchema(db, name)`.
   `Db` is the Drizzle client with `$client: pg.Pool`; `Tx` is a Db or an open transaction.
 - Engine calls pass `path: ""` to `one.call`: `runAction` then looks method, path and the

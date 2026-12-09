@@ -6,7 +6,7 @@ import { maybeAnalyze } from "../db/analyze.js";
 import { diffTracked } from "../time/changes.js";
 import { historyFromRecord, type SourceChange } from "../time/history.js";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import pg from "pg";
+import { leasesHeld, tryLease } from "../db/locks.js";
 import type { Incremental, NormalizeEnv, PartitionSpec, ProfileSetting, RawRecord, RunOptions, RunOutcome, RunSummary, SearchProfile, SourceError, SourceHealth, SourceStatus , RequestSpec } from "../contract.js";
 import type { CallCtx, EngineCtx } from "../ctx.js";
 import type { Db, Tx } from "../db/client.js";
@@ -766,21 +766,7 @@ export async function sourceHealth(db: Db, sourceId: string): Promise<SourceHeal
  * second server on the same data never cancels the runs the first one is still doing.
  */
 export async function heldSourceLeases(db: Db, sourceIds: string[]): Promise<Set<string>> {
-  const held = new Set<string>();
-  if (!sourceIds.length) return held;
-  const probe = new pg.Client((db.$client as pg.Pool).options);
-  probe.on("error", () => { /* Postgres went away: nothing is held */ });
-  await probe.connect();
-  try {
-    for (const id of sourceIds) {
-      const r = await probe.query("select pg_try_advisory_lock(hashtext($1)) as ok", [id]);
-      if (r.rows[0]?.ok) await probe.query("select pg_advisory_unlock(hashtext($1))", [id]);
-      else held.add(id);
-    }
-  } finally {
-    await probe.end().catch(() => {});
-  }
-  return held;
+  return leasesHeld(db, sourceIds);
 }
 
 export async function runSource(ctx: EngineCtx, sourceId: string, opts: RunOptions = { trigger: "manual" }): Promise<RunSummary> {
@@ -795,26 +781,20 @@ export async function runSource(ctx: EngineCtx, sourceId: string, opts: RunOptio
     return { runId: newId("run"), sourceId, outcome: "cancelled", fullPass: false, pages: 0, fetched: 0, hydrated: 0, upserted: 0, unchanged: 0, tombstoned: 0, skipped: 0, calls: 0, retries: 0, startedAt: at, finishedAt: at, error: { code: "not_connected", message: `${source.platform} is not in your grant yet`, at } };
   }
 
-  // lease: one run per source at a time, across processes. The advisory lock
-  // lives on its own connection, outside the pool: a run holds it for minutes,
-  // and pooled lock holders once took every pool slot so /me never answered.
-  const lockClient = new pg.Client((db.$client as pg.Pool).options);
-  lockClient.on("error", () => { /* Postgres restarted under a run: never crash the process */ });
-  await lockClient.connect();
+  // lease: one run per source at a time, across processes (db/locks.ts). On Postgres the advisory
+  // lock lives on its own connection, outside the pool: a run holds it for minutes, and pooled lock
+  // holders once took every pool slot so /me never answered. On PGlite it is a lock in this process.
+  const lease = await tryLease(db, sourceId);
   const startedAt = ctx.now();
   const runId = newId("run");
-  let locked = false;
   try {
-    const lr = await lockClient.query("select pg_try_advisory_lock(hashtext($1)) as ok", [sourceId]);
-    locked = !!lr.rows[0]?.ok;
-    if (!locked) {
+    if (!lease) {
       return { runId, sourceId, outcome: "cancelled", fullPass: false, pages: 0, fetched: 0, hydrated: 0, upserted: 0, unchanged: 0, tombstoned: 0, skipped: 0, calls: 0, retries: 0, startedAt: startedAt.toISOString(), finishedAt: startedAt.toISOString(), error: { code: "conflict", message: "a run is already in flight", at: startedAt.toISOString() } };
     }
     // the map hash as this engine computes it: a newer normalize re-maps a source stored under an older one
     return await runLocked(ctx, source, profile, { fetchHash: version.fetchHash, mapHash: hashProfile(profile).mapHash, indexHash: version.indexHash }, opts, runId, startedAt);
   } finally {
-    if (locked) await lockClient.query("select pg_advisory_unlock(hashtext($1))", [sourceId]).catch(() => {});
-    await lockClient.end().catch(() => {});
+    await lease?.release();
   }
 }
 

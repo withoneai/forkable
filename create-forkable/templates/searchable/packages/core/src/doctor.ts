@@ -10,6 +10,8 @@ import type { Db } from "./db/client.js";
 import { localMigrationsFolder, migrationsFolder } from "./db/client.js";
 import { bundledPgMajor, dataDirPgMajor, liveEmbedded } from "./db/boot.js";
 import { readMigrations } from "./db/migrate.js";
+import { pgliteFor, type DbEngine } from "./db/engine.js";
+import { pgliteHolder } from "./db/pglite.js";
 
 export type CheckStatus = "ok" | "warn" | "fail" | "info";
 export interface DoctorCheck { id: string; label: string; status: CheckStatus; detail: string; fix?: string }
@@ -64,11 +66,13 @@ export function fmtBytes(n: number | null): string {
   return `${x >= 10 || i === 0 ? Math.round(x) : x.toFixed(1)} ${u[i]}`;
 }
 
-export function homeChecks(home: string): DoctorCheck[] {
+export function homeChecks(home: string, o: { engine?: DbEngine } = {}): DoctorCheck[] {
   const out: DoctorCheck[] = [];
   const dataDir = resolve(home, "db");
   const used = diskUse(home);
   out.push({ id: "disk", label: "Data folder", status: "info", detail: `${home} uses ${fmtBytes(used)}.` });
+  // the Postgres folder is not in use on PGlite: an old one beside it is no problem
+  if (o.engine === "pglite") return out;
   const have = dataDirPgMajor(dataDir), want = bundledPgMajor();
   if (have && want && have !== want) out.push({ id: "pg_major", label: "Database version", status: "fail", detail: `The data folder was made by Postgres ${have}; this Searchable ships Postgres ${want}.`, fix: `Export with the Searchable version that made it, or move ${dataDir} aside and start again (README, Your data).` });
   return out;
@@ -92,13 +96,22 @@ export function embeddedPostgresCheck(home: string): DoctorCheck {
   return live ? { id: "postgres", label: "Embedded Postgres", status: "ok", detail: `running (pid ${live.pid}, port ${live.port})` } : { id: "postgres", label: "Embedded Postgres", status: "info", detail: "not running; Searchable starts it" };
 }
 
+/** PGlite's folder: open in which process, or closed. `dir` null is the in-memory mode. */
+export function pgliteCheck(dir: string | null): DoctorCheck {
+  if (!dir) return { id: "postgres", label: "PGlite", status: "info", detail: "in memory; nothing is kept when Searchable stops" };
+  const h = pgliteHolder(dir);
+  return h
+    ? { id: "postgres", label: "PGlite", status: "ok", detail: `open in ${h.pid === process.pid ? "this Searchable" : `Searchable (pid ${h.pid})`}, ${dir}` }
+    : { id: "postgres", label: "PGlite", status: "info", detail: `not open (${dir}); Searchable opens it when it starts` };
+}
+
 // ---------- the database ----------
 
 export async function databaseChecks(db: Db, o: { schema?: string } = {}): Promise<DoctorCheck[]> {
   const out: DoctorCheck[] = [];
   try {
     const r = await db.execute(sql`select current_setting('server_version') as v`);
-    out.push({ id: "database", label: "Database", status: "ok", detail: `Postgres ${String((r.rows[0] as { v: string }).v).split(" ")[0]} answers.` });
+    out.push({ id: "database", label: "Database", status: "ok", detail: `${pgliteFor(db) ? "PGlite, Postgres" : "Postgres"} ${String((r.rows[0] as { v: string }).v).split(" ")[0]} answers.` });
   } catch (e) {
     out.push({ id: "database", label: "Database", status: "fail", detail: `The database does not answer: ${(e as Error).message}`, fix: "Restart Searchable. If it keeps failing, run search doctor and read the Postgres lines it prints." });
     return out;

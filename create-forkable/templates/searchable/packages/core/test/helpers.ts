@@ -11,6 +11,7 @@ import type { FixtureAnswer, FixtureRequest, FixtureTransport, SearchProfile, Se
 import type { EngineCtx } from "../src/ctx.js";
 import { bootDatabase, type BootedDatabase } from "../src/db/boot.js";
 import { dropSchema } from "../src/db/client.js";
+import { PGLITE_MEMORY } from "../src/db/engine.js";
 import { users } from "../src/db/schema.js";
 import { upsertProfileVersion, createSource } from "../src/profile/builtins.js";
 import { SAMPLE_SETTINGS } from "../src/settings.js";
@@ -49,9 +50,16 @@ function sweepOldRuns(): void {
 /** 56100 to 56890 in steps of 10, by checkout (clear of the app's 55441 and the smokes' 555xx); the first free port at or after it is used. */
 export const TEST_PG_PORT = Number(process.env.SEARCHABLE_TEST_PG_PORT ?? 56100 + (parseInt(CHECKOUT_KEY, 16) % 80) * 10);
 
+/** Which engine the tests run on. Tests never follow SEARCHABLE_DB: a person's own setting must not move them. */
+export const TEST_ON_PGLITE = (process.env.SEARCHABLE_TEST_DB ?? "").trim().toLowerCase() === "pglite";
+// a query that waits behind a transaction its own process holds open fails after 15 s instead of hanging the run
+if (TEST_ON_PGLITE) process.env.SEARCHABLE_PGLITE_STALL_FAIL_MS ??= "15000";
+export const TEST_ENGINE = TEST_ON_PGLITE ? { engine: "pglite" as const, pgliteDir: PGLITE_MEMORY } : { engine: "postgres" as const };
+
 export async function testDb(name: string, opts: { keyword?: boolean } = {}): Promise<BootedDatabase & { schema: string; done(): Promise<void> }> {
   const schema = `t_${name}_${process.pid}`;
-  const b = await bootDatabase({ home: TEST_HOME, pgPort: TEST_PG_PORT, schema, forceKeyword: opts.keyword, dbName: "search_test" });
+  // SEARCHABLE_TEST_DB=pglite: the same tests on PGlite, a fresh in-memory instance per test database (docs/PGLITE.md)
+  const b = await bootDatabase({ home: TEST_HOME, pgPort: TEST_PG_PORT, schema, forceKeyword: opts.keyword, dbName: "search_test", ...TEST_ENGINE });
   return {
     ...b, schema,
     async done() {

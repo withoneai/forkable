@@ -102,7 +102,7 @@ describe("round 3 H: on a scratch index", () => {
     await rec({ refs: [{ role: "from", email: "a@globex.com", name: "Ann Lee" }] });
     await rec({ refs: [{ role: "from", email: "c@globex.ca", name: "Cy Ray" }] });
     await rec({ refs: [{ role: "from", email: "d@globex.com.au", name: "Di Fox" }] });
-    await rec({ refs: [{ role: "from", email: "e@initech.com", name: "Ed Moe" }] });
+    await rec({ refs: [{ role: "from", email: "e@initech.com", name: "Ed Mora" }] });
     await rec({ refs: [{ role: "from", email: "f@initechlabs.io", name: "Fay Lu" }] });
     await b.db.execute(sql`update entities set name = 'Globex' where user_id = ${U} and type = 'company' and domain like 'globex.%'`);
     await b.db.execute(sql`update entities set name = 'Initech' where user_id = ${U} and type = 'company' and domain in ('initech.com', 'initechlabs.io')`);

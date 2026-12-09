@@ -507,7 +507,7 @@ export interface Capability {
   mode: "hybrid" | "keyword";
   reason?: "no_build_for_platform" | "extension_unavailable" | "cannot_create_extension" | "flags_missing" | "forced" | "embedding_not_granted";
   pgvector?: string;
-  where: "embedded" | "external";
+  where: "embedded" | "external" | "pglite";
   vectorSchema?: string;
 }
 

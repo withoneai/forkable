@@ -39,6 +39,17 @@ own brand. Swap them for your own when you ship a fork under your name.
   GNU libiconv and libintl (LGPL-2.1, as separate shared libraries). Their notices
   travel inside those npm packages.
 
+### PGlite (only used with `SEARCHABLE_DB=pglite`)
+
+- What: PostgreSQL compiled to WebAssembly, from the npm packages `@electric-sql/pglite` 0.6.3
+  (with its bundled `pg_trgm` and `unaccent`) and `@electric-sql/pglite-pgvector` 0.1.3 (pgvector
+  0.8.7). `@electric-sql/pglite-socket` 0.3.3 is a development dependency, used only by the
+  spike scripts in `packages/core/scripts/pglite-spike/`.
+- License: Apache-2.0 for the packages (Electric DB Limited). PostgreSQL and pgvector inside
+  them are under the PostgreSQL License. Their notices travel
+  inside those npm packages.
+- Home: https://pglite.dev
+
 ### Fonts in the web app
 
 Bundled into `ui/dist` by Fontsource. All three are under the SIL Open Font License 1.1

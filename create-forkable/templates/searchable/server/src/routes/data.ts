@@ -97,5 +97,5 @@ dataRoutes.get("/data/usage", async (c) => {
   const db = await databaseUsage(deps.db);
   // the sample's session cannot export or delete once a real person uses this Searchable (E-43)
   const sampleKeptOut = u.isSample && (await hasRealPerson(deps.db));
-  return c.json({ folder: deps.dbInfo.kind === "embedded" ? diskUse(deps.env.HOME) : null, database: db.bytes, tables: db.tables, sampleKeptOut });
+  return c.json({ folder: deps.dbInfo.kind !== "external" ? diskUse(deps.env.HOME) : null, database: db.bytes, tables: db.tables, sampleKeptOut });
 });

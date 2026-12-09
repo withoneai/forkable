@@ -212,6 +212,7 @@ Everything lives in Postgres through Drizzle: sources, raw records, items, chunk
 
 - **Local (default).** Searchable starts its own embedded Postgres 18 with its data in `~/.searchable/db` on port 55441 (or the first free port after it). pgvector 0.8.7 ships prebuilt for macOS (universal) and Linux (x64, arm64) in `packages/pgvector`. On any other platform Searchable runs keyword-only and says so.
 - **Your own Postgres.** Set `SEARCHABLE_DATABASE_URL` in `.env`. Searchable then uses `vector` if the extension is there or can be created, and keyword-only search if not.
+- **PGlite (optional).** Set `SEARCHABLE_DB=pglite` and Searchable runs on [PGlite](https://pglite.dev), Postgres compiled to WASM inside the Searchable process, with its data in `~/.searchable/pglite`. No Postgres program is started. Search by meaning works the same (pgvector 0.8.7 ships with it). One program can have that folder open at a time, so with Searchable running, `pnpm searchable export` and `import` ask you to stop it first (the app's own Export still works). It keeps its own data: switching engine does not move anything, an export from one and an import into the other does. Not together with `SEARCHABLE_DATABASE_URL`. What differs is in [docs/PGLITE.md](docs/PGLITE.md).
 - **Supabase.** Use the session pooler or the direct connection (port 5432). The transaction pooler on 6543 gets refused at boot, since Searchable needs session settings. pgvector is available there; Searchable creates it in the `extensions` schema and puts that on its search path.
 
 `SEARCHABLE_FORCE_KEYWORD=1` turns semantic search off, which is handy for testing the fallback. Settings, Database shows which database is in use and whether search by meaning is on (hybrid) or off (keyword-only).
@@ -221,6 +222,8 @@ Everything lives in Postgres through Drizzle: sources, raw records, items, chunk
 | `SEARCHABLE_HOME` | `~/.searchable` | data directory |
 | `SEARCHABLE_PG_PORT` | `55441` | embedded Postgres port |
 | `SEARCHABLE_DATABASE_URL` | unset | use this Postgres instead of the embedded one |
+| `SEARCHABLE_DB` | `postgres` | `pglite` runs on PGlite inside the Searchable process instead of Postgres |
+| `SEARCHABLE_PGLITE_DIR` | `~/.searchable/pglite` | PGlite's data folder (`memory://` keeps nothing) |
 | `SEARCHABLE_PORT` | `52289` | server port (the Connect redirect must match) |
 | `SEARCHABLE_FORCE_KEYWORD` | unset | `1` skips pgvector |
 

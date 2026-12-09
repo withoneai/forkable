@@ -13,6 +13,9 @@ export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..
 export const GUARDED_FILES = ["connect.extra.json", "connect.manifest.json", ".env", ".env.local", "one.connect.ts"];
 
 process.env.SEARCHABLE_SMOKE = "1";
+// On PGlite (SEARCHABLE_DB=pglite or SEARCHABLE_TEST_DB=pglite) a query that waits behind a transaction its own
+// process holds open would wait for ever; in a test or a smoke it fails after 15 s and says why (db/pglite-wire.ts).
+process.env.SEARCHABLE_PGLITE_STALL_FAIL_MS ??= "15000";
 // The person's real ~/.searchable too: core refuses it under SEARCHABLE_SMOKE, and this fails the run loudly
 // if anything there still appeared or changed (real-home-guard.mjs).
 watchRealHome(process.argv[1] ? `this run (${process.argv[1].split("/").slice(-2).join("/")})` : "this run");

@@ -181,9 +181,12 @@ async function demo(): Promise<number> {
 
 /** Boots the database of SEARCHABLE_HOME in process (reusing the running embedded Postgres if Searchable is up). */
 async function bootHomeDb(quiet: string[]) {
-  const { bootDatabase } = await import("@searchable/core");
+  const { bootDatabase, dbEngineFromEnv } = await import("@searchable/core");
   const home = searchHome();
+  // SEARCHABLE_DB=pglite: only one program can have that folder open, so with Searchable running this says so and stops
+  const choice = dbEngineFromEnv();
   const b = await bootDatabase({
+    engine: choice.engine, pgliteDir: choice.pgliteDir,
     home, pgPort: Number(process.env.SEARCHABLE_PG_PORT || 55441), databaseUrl: process.env.SEARCHABLE_DATABASE_URL || null,
     forceKeyword: process.env.SEARCHABLE_FORCE_KEYWORD === "1", log: (l) => quiet.push(l),
   });
@@ -233,7 +236,12 @@ async function importCmd(a: Args): Promise<number> {
 async function doctorCmd(a: Args): Promise<number> {
   const core = await import("@searchable/core");
   const home = searchHome();
-  const checks: import("@searchable/core").DoctorCheck[] = [core.nodeCheck(), ...core.homeChecks(home)];
+  // which engine this install is set to (SEARCHABLE_DB); a setting that cannot work is the first thing to say
+  let choice: import("@searchable/core").DbEngineChoice = { engine: "postgres", pgliteDir: null };
+  let badChoice: string | null = null;
+  try { choice = core.dbEngineFromEnv(); } catch (e) { badChoice = (e as Error).message; }
+  const checks: import("@searchable/core").DoctorCheck[] = [core.nodeCheck(), ...core.homeChecks(home, { engine: choice.engine })];
+  if (badChoice) checks.push({ id: "database_setting", label: "Database setting", status: "fail", detail: badChoice, fix: "Fix it in .env or your shell, then start Searchable again." });
   let url: string | null = null;
   try { url = serverUrl(typeof a.flags.server === "string" ? a.flags.server : undefined); } catch { url = null; }
   let server: any = null;
@@ -250,7 +258,7 @@ async function doctorCmd(a: Args): Promise<number> {
       if (i >= 0) checks[i] = c; else if (!seen.has(c.id)) checks.push(c);
     }
   } else {
-    checks.push(core.embeddedPostgresCheck(home));
+    checks.push(choice.engine === "pglite" ? core.pgliteCheck(core.pgliteDirFor(home, choice.pgliteDir)) : core.embeddedPostgresCheck(home));
     checks.push({ id: "server", label: "Searchable", status: "info", detail: `Not running${url ? ` at ${url}` : ""}, so the database, sources and sign-in were not checked.`, fix: "Start it with pnpm dev (or search start), then run search doctor again." });
   }
   const r = core.doctorReport(checks);

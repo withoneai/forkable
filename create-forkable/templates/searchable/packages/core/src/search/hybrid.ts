@@ -7,6 +7,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { EntityChip, ItemFacets, ItemKind, Lane, OpValue, ParsedQuery, ResultRow, SearchRequest, SearchResponse } from "../api-types.js";
 import type { EntityRole } from "../contract.js";
 import type { EngineCtx } from "../ctx.js";
+import { pgliteFor } from "../db/engine.js";
 import { pickEmbedder, embedQueryWithStatus, semanticStatus, vectorLiteral } from "../embed/index.js";
 import { newId } from "../ids.js";
 import { logoUrl, PLATFORM_NAMES, platformName } from "../platforms.js";
@@ -512,8 +513,23 @@ function partialNote(countsExact: boolean, shown: number): NonNullable<SearchRes
   };
 }
 
+/**
+ * PGlite cannot give up on a statement: `statement_timeout` never fires there and a cancel is ignored, so
+ * a count would run to its end with every other query waiting behind it (docs/PGLITE.md). There the two
+ * helpers below stop counting after this many matching rows instead and answer null ("gave up") past it:
+ * 500 rows for each millisecond of the budget (a count ran at about 700 matches a millisecond on PGlite in
+ * the audit), never under 20,000. It bounds the usual slow case, a filter that matches a great many rows.
+ * It does not bound a filter that matches few rows but has to read many to find them.
+ */
+export const pgliteCountCap = (ms: number): number => Math.max(20_000, Math.round(ms) * 500);
+
 /** Counts by kind and tool for a where, given `ms` before it gives up (null) so a page never waits on a count. */
 async function countsWithin(ctx: EngineCtx, where: SQL, ms: number): Promise<{ kind: ItemKind; platform: string; n: number }[] | null> {
+  if (pgliteFor(ctx.db)) {
+    const cap = pgliteCountCap(ms);
+    const r = (await ctx.db.execute(sql`select x.kind, x.platform, count(*)::int as n from (select i.kind, i.platform from items i where ${where} limit ${cap + 1}) x group by 1, 2`)).rows as { kind: ItemKind; platform: string; n: number }[];
+    return r.reduce((n, x) => n + x.n, 0) > cap ? null : r;
+  }
   try {
     return await ctx.db.transaction(async (tx) => {
       await tx.execute(sql.raw(`set local statement_timeout = ${Math.max(1, Math.round(ms))}`));
@@ -1105,8 +1121,15 @@ export async function keywordTimeIds(ctx: EngineCtx, where: SQL, q: string, sort
   return { ids: r.slice(0, cap).map((x) => x.id), more: r.length > cap };
 }
 
-/** A count given `ms` before it gives up (null), so a page never waits long on a number. */
-export async function countWithin(ctx: EngineCtx, q: SQL, ms: number): Promise<number | null> {
+/** How many items match `where` (`from items i where ...`), given `ms` before it gives up (null), so a page never waits long on a number. */
+export async function countWithin(ctx: EngineCtx, where: SQL, ms: number): Promise<number | null> {
+  if (pgliteFor(ctx.db)) {
+    // no timeout can fire on PGlite: stop after a cap of matches instead (pgliteCountCap)
+    const cap = pgliteCountCap(ms);
+    const n = Number(((await ctx.db.execute(sql`select count(*)::int as n from (select 1 from items i where ${where} limit ${cap + 1}) x`)).rows[0] as { n: number | string } | undefined)?.n ?? 0);
+    return n > cap ? null : n;
+  }
+  const q = sql`select count(*)::int as n from items i where ${where}`;
   try {
     return await ctx.db.transaction(async (tx) => {
       await tx.execute(sql.raw(`set local statement_timeout = ${Math.max(1, Math.round(ms))}`));
@@ -1604,7 +1627,7 @@ export async function hybridSearch(ctx: EngineCtx, userId: string, req: SearchRe
     const allWhere = sql`(${wordMatchSql(kwText)}${vecOnly.length ? sql` or i.id in (${sql.join(vecOnly.map((x) => sql`${x}`), sql`, `)})` : sql``})`;
     const ranked = !timeSort && fused.filter((f) => f.kw != null).length >= WORD_CAPS.ranked;
     if (kwMore || ranked) {
-      const n = await countWithin(ctx, sql`select count(*)::int as n from items i where ${filters.where} and ${allWhere}${sort === "upcoming" ? sql` and ${MOMENT_SQL} > ${ctx.now().toISOString()}::timestamptz` : sql``}`, MATCH_COUNT_MS);
+      const n = await countWithin(ctx, sql`${filters.where} and ${allWhere}${sort === "upcoming" ? sql` and ${MOMENT_SQL} > ${ctx.now().toISOString()}::timestamptz` : sql``}`, MATCH_COUNT_MS);
       const all = n === null ? null : Math.max(grouped.length, n - collapsed.length);
       if (kwMore) {
         if (all !== null) total = all;

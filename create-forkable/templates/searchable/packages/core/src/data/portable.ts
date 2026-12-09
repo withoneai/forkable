@@ -82,6 +82,9 @@ export function notSampleWhere(table: string, columns: Set<string>): string | nu
  */
 export async function exportData(db: Db, write: (line: string) => Promise<void> | void, o: { version?: string; vectors?: boolean; sample?: "auto" | "include" | "exclude" } = {}): Promise<ExportHeader> {
   const tables = (await dataTables(db)).filter((t) => o.vectors !== false || !VECTOR_TABLES.has(t));
+  // read on the pool BEFORE the transaction below opens on its own client. PGlite is one session: a pool
+  // query made while that transaction is open would wait for it to end, and it would be waiting for us.
+  const migrations = await appliedMigrations(db);
   const client = await db.$client.connect();
   try {
     // one snapshot for the whole export: counts and rows agree even while Searchable keeps updating
@@ -93,7 +96,7 @@ export async function exportData(db: Db, write: (line: string) => Promise<void> 
     const from = (t: string) => `${q(t)}${filter.has(t) ? ` where ${filter.get(t)}` : ""}`;
     const counts: Record<string, number> = {};
     for (const t of tables) counts[t] = Number((await client.query<{ n: string }>(`select count(*) as n from ${from(t)}`)).rows[0]!.n);
-    const header: ExportHeader = { format: EXPORT_FORMAT, version: o.version ?? "0.0.0", exportedAt: new Date().toISOString(), migrations: await appliedMigrations(db), tables: counts, vectors: o.vectors !== false };
+    const header: ExportHeader = { format: EXPORT_FORMAT, version: o.version ?? "0.0.0", exportedAt: new Date().toISOString(), migrations, tables: counts, vectors: o.vectors !== false };
     await write(JSON.stringify(header));
     for (const t of tables) {
       const cols = [...(await insertableColumns(client, t))].map(q).join(", ");

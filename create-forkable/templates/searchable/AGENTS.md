@@ -65,7 +65,8 @@ Tests that touch agent configs must set `SEARCHABLE_AGENT_HOME` to a temp folder
   Sign in with One, then one short "Secured by One" line. Never type a
   platform count; fetch it.
 - **Runs never hold the database.** A sync run must not keep a pooled pg
-  client for its length (its advisory lock uses its own `pg.Client`), and
+  client for its length (its lease comes from `packages/core/src/db/locks.ts`: an
+  advisory lock on its own `pg.Client` on Postgres, a lock in the process on PGlite), and
   every run, scheduled or kicked, waits for one of `SEARCHABLE_SYNC_CONCURRENCY`
   slots (default 4, `server/src/scheduler.ts`). On start the scheduler closes
   runs a previous process left `running` and queues their sources again.
@@ -201,6 +202,7 @@ site               the landing page (static)
 | Server | 52289 (pinned, the Connect redirect depends on it) |
 | UI (Vite dev) | 5680 |
 | Embedded Postgres | 55441 (first free at or after) |
+| PGlite (only with `SEARCHABLE_DB=pglite`) | data in `~/.searchable/pglite` (`SEARCHABLE_PGLITE_DIR`), served to the app on a loopback port the system picks; one process per folder (`docs/PGLITE.md`) |
 | Landing site | 5690 |
 | Data dir | `~/.searchable` (`SEARCHABLE_HOME`; an existing `~/.search` moves there once, on the first start when nothing holds it) |
 | Core tests | their own Postgres per checkout: a tmp dir named for the checkout and the run, first free port from 56100 to 56890 by checkout (`SEARCHABLE_TEST_PG_PORT`, `SEARCHABLE_TEST_HOME` override) |
@@ -215,6 +217,9 @@ it runs each main search shape, EXPLAINs every statement and fails on a read of 
 whole items, chunks or chunk_embeddings table. The root `pnpm test` runs it after every
 package's tests. The core tests and `check:perf` pick a test Postgres of their own per
 checkout, so two worktrees can run them at once (`SEARCHABLE_TEST_PG_PORT` and
-`SEARCHABLE_TEST_HOME` still override). Time or sample changes: `pnpm check:aged` (about 2
+`SEARCHABLE_TEST_HOME` still override). Database layer changes (`packages/core/src/db`, a lock, a
+migration, raw SQL that leans on a session): run the core tests and `check:perf` once more with
+`SEARCHABLE_TEST_DB=pglite`, and `SEARCHABLE_DB=pglite pnpm start` and the server smokes with
+`SEARCHABLE_DB=pglite` in front (`docs/PGLITE.md`). Time or sample changes: `pnpm check:aged` (about 2
 minutes, more with `AGED_UI=consol,launch`) loads the sample 1, 7 and 40 days in the past,
 moves the clock to today, restarts, and checks the answers still hold.

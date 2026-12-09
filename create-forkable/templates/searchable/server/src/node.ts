@@ -63,7 +63,7 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
     throw Object.assign(new Error(`port ${env.PORT} is in use. Searchable pins it because the One Connect redirect http://localhost:${env.PORT}/api/one/callback is registered once. Stop the other process.`), { code: "EADDRINUSE" });
   }
 
-  const database = await bootDatabase({ home: env.HOME, pgPort: env.PG_PORT, databaseUrl: env.DATABASE_URL ?? null, forceKeyword: env.FORCE_KEYWORD, log: (l) => log(`[search] ${l}`) });
+  const database = await bootDatabase({ home: env.HOME, pgPort: env.PG_PORT, databaseUrl: env.DATABASE_URL ?? null, engine: env.DB, pgliteDir: env.PGLITE_DIR, forceKeyword: env.FORCE_KEYWORD, log: (l) => log(`[search] ${l}`) });
   // planner statistics missing or behind (an unclean stop loses them): analyze in the background (perf item 4)
   void analyzeStale(database.db, (l) => log(`[search] ${l}`));
   const packs = loadBuiltinPacks(join(env.ROOT, "profiles"));
@@ -205,7 +205,7 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
   // Where this Searchable answers, for the CLI on the same SEARCHABLE_HOME (`searchable install` and friends).
   const runtimeFile = resolve(env.HOME, "server.json");
   try { writeFileSync(runtimeFile, `${JSON.stringify({ url, pid: process.pid, at: new Date().toISOString() })}\n`, { mode: 0o600 }); } catch { /* a hint only */ }
-  const db = database.kind === "embedded" ? `embedded Postgres ${database.serverVersion} on ${database.port}` : `external ${maskDatabaseUrl(database.url)}`;
+  const db = database.kind === "pglite" ? `PGlite (Postgres ${database.serverVersion}) in ${database.dataDir ?? "memory"}` : database.kind === "embedded" ? `embedded Postgres ${database.serverVersion} on ${database.port}` : `external ${maskDatabaseUrl(database.url)}`;
   const cap = database.capability.mode === "hybrid" ? `hybrid (pgvector ${database.capability.pgvector})` : `keyword-only (${database.capability.reason})`;
   log(`Searchable · ${url} · ${db} · ${cap} · sign in: ${pod ? "pod owner (One Connect)" : connectConfigured(env) ? `on (${deps.connectSetup.resolution.source === "store" ? "setup screen" : ".env + store"})` : "off, open /setup/connect"}`);
 

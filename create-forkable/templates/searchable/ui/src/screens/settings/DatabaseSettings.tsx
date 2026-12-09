@@ -20,7 +20,9 @@ export function DatabaseSettings() {
   const cap = me.data?.capability;
   if (!cap || !me.data) return <Skeleton className="h-48 w-full rounded-lg" />;
   const db = me.data.database ?? null;
-  const embedded = (db?.kind ?? cap.where) === "embedded";
+  const kind = db?.kind ?? cap.where;
+  // PGlite keeps the index on this computer too, inside the app itself
+  const embedded = kind === "embedded" || kind === "pglite";
   const meaning = meaningState(me.data);
   return (
     <div className="flex flex-col gap-8">
@@ -46,7 +48,7 @@ export function DatabaseSettings() {
         <div className="mt-3 flex flex-col gap-6">
           <SettingsCard>
             <SettingRow label="Database" hint={db?.version ? `Postgres ${db.version}` : undefined}>
-              <span className="text-xs text-muted-foreground">{embedded ? "Embedded, started with Searchable" : "External"}</span>
+              <span className="text-xs text-muted-foreground">{kind === "pglite" ? "PGlite, inside Searchable" : embedded ? "Embedded, started with Searchable" : "External"}</span>
             </SettingRow>
             {db?.dataDir && (
               <SettingRow label="Data folder"><span className="font-mono text-xs text-muted-foreground" data-testid="data-dir">{db.dataDir}</span></SettingRow>

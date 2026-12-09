@@ -2,6 +2,10 @@
 // external Postgres when a URL is given, else the embedded Postgres in <home>/db with
 // our pgvector loaded from <home>/pg-ext through two -c flags. Then migrations and the
 // capability check (hybrid or keyword-only).
+//
+// A second engine, off unless asked for: PGlite (SEARCHABLE_DB=pglite, db/engine.ts, db/pglite.ts,
+// docs/PGLITE.md). Nothing below the PGlite branch runs for it: no Postgres process, no pid file,
+// no tuned flags, no ensureDatabase, no pgvector build to resolve.
 
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
@@ -14,6 +18,9 @@ import pg from "pg";
 import { postgresFlags, resolvePgvector } from "@searchable/pgvector";
 import type { Capability } from "../contract.js";
 import { retireEmbeddingCache } from "../embed/retire.js";
+import { dbEngineFromEnv, DbConfigError, pgliteDirFor, PGLITE_MEMORY, type DbEngine } from "./engine.js";
+import { openPglite, PgliteStartError } from "./pglite.js";
+import { assertHomeAllowed } from "../home.js";
 import { createDb, detectCapability, ensureDatabase, ensureVectorSchema, runMigrations, vectorSchemaOf, type Db } from "./client.js";
 
 type EmbeddedPostgresInstance = { initialise(): Promise<void>; start(): Promise<void>; stop(): Promise<void> };
@@ -32,12 +39,20 @@ export interface BootOptions {
   schema?: string;
   dbName?: string;              // "search"
   log?: (line: string) => void;
+  /** "postgres" or "pglite". Not given: SEARCHABLE_DB decides (postgres when unset). */
+  engine?: DbEngine;
+  /**
+   * PGlite's folder, default <home>/pglite; PGLITE_MEMORY ("memory://") keeps nothing. Never read from the
+   * environment here: the server and the CLI pass SEARCHABLE_PGLITE_DIR themselves, so a demo or a test
+   * with a home of its own can never land in the person's real folder through a variable left in a shell.
+   */
+  pgliteDir?: string | null;
 }
 
 export interface BootedDatabase {
   db: Db;
   url: string;                  // contains the embedded password; mask before printing
-  kind: "embedded" | "external";
+  kind: "embedded" | "external" | "pglite";
   dataDir: string | null;
   port: number | null;
   capability: Capability;
@@ -191,6 +206,13 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
   const log = o.log ?? (() => {});
   const dbName = o.dbName ?? "search";
 
+  // an explicit engine wins; else the environment. PGlite with an external database is refused either way.
+  const engine: DbEngine = o.engine ?? dbEngineFromEnv(process.env, { databaseUrl: o.databaseUrl ?? null }).engine;
+  if (engine === "pglite") {
+    if (o.databaseUrl) throw new DbConfigError("SEARCHABLE_DB=pglite and SEARCHABLE_DATABASE_URL are both set. PGlite keeps its data in a folder on this computer, so it cannot use another database. Remove one of the two.");
+    return bootPglite(o, pgliteDirFor(o.home, o.pgliteDir), log);
+  }
+
   if (o.databaseUrl) {
     const u = new URL(o.databaseUrl);
     if (u.port === "6543") throw new Error("SEARCHABLE_DATABASE_URL points at a transaction pooler (port 6543). Use the session pooler or a direct connection (port 5432): Searchable needs session settings and advisory locks.");
@@ -332,6 +354,61 @@ export async function bootDatabase(o: BootOptions): Promise<BootedDatabase> {
       await waitGone(still.pid, 15000);
     },
   };
+}
+
+/**
+ * On PGlite the extensions are part of the build that opened the folder, and a missing one fails without
+ * a word: migration 0000 makes accent folding a no-op for good and 0010 skips the trigram index. So a start
+ * that lacks one stops here, in plain words, instead of running as a lesser Searchable.
+ */
+export async function assertPgliteSchema(db: Db, capability: Capability, forcedKeyword = false): Promise<void> {
+  const [r] = (await db.execute(sql`select
+      (select array_agg(extname::text) from pg_extension where extname in ('vector', 'pg_trgm', 'unaccent')) as ext,
+      (select prosrc from pg_proc where proname = 'search_unaccent' and pronamespace = current_schema()::regnamespace limit 1) as fold,
+      exists (select 1 from pg_indexes where schemaname = current_schema() and indexname = 'items_title_trgm_idx') as trgm_index`)).rows as { ext: string[] | null; fold: string | null; trgm_index: boolean }[];
+  const have = new Set(r?.ext ?? []);
+  const problems: string[] = [];
+  for (const e of ["pg_trgm", "unaccent"]) if (!have.has(e)) problems.push(`the ${e} extension is not installed`);
+  if (!forcedKeyword && (!have.has("vector") || capability.mode !== "hybrid")) problems.push("the vector extension did not load, so search by meaning cannot work");
+  if (!/unaccent\s*\(/i.test(r?.fold ?? "")) problems.push("accents are not folded (search_unaccent was created without the unaccent extension)");
+  if (!r?.trgm_index) problems.push("the title index for near matches (items_title_trgm_idx) is missing");
+  if (!problems.length) return;
+  throw new PgliteStartError(
+    `This PGlite database is not complete: ${problems.join("; ")}.\n` +
+    `It was probably first opened by a program that did not load PGlite's vector, pg_trgm and unaccent extensions. ` +
+    `Searchable will not run on it as it is, because search would quietly give worse results. ` +
+    `Move the folder aside and start again (Searchable reads everything again from your tools), or import an export into a new folder.`);
+}
+
+/** PGlite: open the folder (or memory), serve it on loopback, then the same migrations and capability check. */
+async function bootPglite(o: BootOptions, dir: string, log: (line: string) => void): Promise<BootedDatabase> {
+  const memory = dir === PGLITE_MEMORY;
+  if (!memory) {
+    // a test must never open the person's own data, whichever variable pointed there
+    assertHomeAllowed(dir);
+    ensurePrivateDir(o.home);
+  }
+  const lite = await openPglite({ dir, schema: o.schema ?? null, log });
+  let db: Db | null = null;
+  try {
+    db = createDb(lite.url, { schema: o.schema });
+    await runMigrations(db, { schema: o.schema, log: o.schema ? undefined : log });
+    const capability = await detectCapability(db, { embedded: false, extDir: null, force: o.forceKeyword ? "keyword" : undefined });
+    await assertPgliteSchema(db, capability, !!o.forceKeyword);
+    await ensureVectorSchema(db, capability);
+    if (capability.mode === "hybrid") await retireEmbeddingCache(db, { log });
+    const pool = db;
+    return {
+      db, url: lite.url, kind: "pglite", dataDir: memory ? null : dir, port: lite.port, capability, extDir: null,
+      serverVersion: await serverVersion(db), startedEmbedded: false,
+      // closing PGlite is what writes the last of its data to disk: always stop() before the process ends
+      async stop() { await pool.$client.end().catch(() => {}); await lite.close(); },
+    };
+  } catch (e) {
+    await db?.$client.end().catch(() => {});
+    await lite.close();
+    throw e;
+  }
 }
 
 const PRESENCE_KEY = "search_server_presence";

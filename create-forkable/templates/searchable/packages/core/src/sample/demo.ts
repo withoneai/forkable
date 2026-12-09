@@ -28,7 +28,7 @@ export interface DemoDeps {
   capability: Capability;
   /** Repo root (holds profiles/ and fixtures/sample/). */
   root: string;
-  database: { kind: "embedded" | "external"; version: string; port: number | null };
+  database: { kind: "embedded" | "external" | "pglite"; version: string; port: number | null };
   now?: Date;
   log?: (line: string) => void;
   forkable?: boolean;
@@ -85,7 +85,7 @@ export async function runDemo(deps: DemoDeps, out: (line: string) => void): Prom
   const qTop = (q: string): string[] | undefined => { const v = expect.queries?.[q]; return (typeof v === "object" ? v?.top : undefined) ?? expect.queryDetails?.[q]?.top; };
 
   out("Searchable · keyless demo · Acme Inc sample");
-  const pg = deps.database.kind === "embedded" ? `embedded Postgres ${deps.database.version} on ${deps.database.port}` : `external Postgres ${deps.database.version}`;
+  const pg = deps.database.kind === "pglite" ? `PGlite (Postgres ${deps.database.version} in this process)` : deps.database.kind === "embedded" ? `embedded Postgres ${deps.database.version} on ${deps.database.port}` : `external Postgres ${deps.database.version}`;
   out(`Database   ${pg} · ${deps.capability.mode === "hybrid" ? `hybrid (pgvector ${deps.capability.pgvector})` : `keyword-only (${deps.capability.reason ?? "no pgvector"})`}`);
   out(`Embedder   ${LOCAL_LABEL} · ${LOCAL_MODEL}${deps.capability.mode === "hybrid" ? "" : " · not used, semantic search is off"}`);
   out("");

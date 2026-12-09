@@ -11,7 +11,9 @@ import pg from "pg";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
-import { bootDatabase, dbSchema, runSource } from "@searchable/core";
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { bootDatabase, dbSchema, engineOf, pgliteLockFile, runSource, tryLease } from "@searchable/core";
 import { installCrashGuard, startServer } from "../src/node.js";
 
 const { runs, sources } = dbSchema;
@@ -89,9 +91,17 @@ try {
   const busy = ids[1]!;
   await server.deps.db.insert(runs).values({ id: "run_live_smoke", sourceId: busy, trigger: "schedule", startedAt: old, outcome: "running" });
   await server.deps.db.update(sources).set({ status: "syncing", lastAttemptAt: old }).where(eq(sources.id, busy));
-  const owner = new pg.Client({ connectionString: `postgres://search:search@127.0.0.1:${server.deps.dbInfo.port}/search` });
-  await owner.connect();
-  await owner.query("select pg_advisory_lock(hashtext($1))", [busy]);
+  // SEARCHABLE_DB=pglite runs this smoke on PGlite (docs/PGLITE.md). There the lease is a lock in this process,
+  // and a second server in this process shares the one open PGlite.
+  const lite = engineOf(server.deps.db) === "pglite";
+  const owner = lite ? null : new pg.Client({ connectionString: `postgres://search:search@127.0.0.1:${server.deps.dbInfo.port}/search` });
+  await owner?.connect();
+  await owner?.query("select pg_advisory_lock(hashtext($1))", [busy]);
+  const held = lite ? await tryLease(server.deps.db, busy) : null;
+  if (lite) check("the lease of a source nobody runs can be taken", !!held);
+  // a run of a source whose lease is held never starts, on either engine
+  const refused = await runSource(server.deps.ctx, busy, { trigger: "manual" });
+  check("a run of a source that already runs is refused, not started twice", refused.outcome === "cancelled" && refused.error?.code === "conflict", refused);
   const second = await startServer({ env: { ...env, PORT: PORT + 1 }, serveUi: false, startScheduler: true, log: () => {} });
   await new Promise((r) => setTimeout(r, 1500));
   const [liveRun] = await server.deps.db.select({ outcome: runs.outcome }).from(runs).where(eq(runs.id, "run_live_smoke"));
@@ -100,12 +110,42 @@ try {
   await second.stop();
   const alive = await server.deps.db.execute(sql`select 1 as one`).then(() => true, () => false);
   check("the second server's clean stop leaves Postgres running for the first (E-46)", alive);
-  await owner.query("select pg_advisory_unlock_all()");
-  await owner.end();
+  await owner?.query("select pg_advisory_unlock_all()");
+  await owner?.end();
+  await held?.release();
+  if (lite) {
+    // every source at once, each twice: the second of a pair is refused or waits its turn, nothing hangs
+    const both = await Promise.race([
+      Promise.all(ids.flatMap((id) => [runSource(server.deps.ctx, id, { trigger: "manual" }), runSource(server.deps.ctx, id, { trigger: "manual" })])),
+      new Promise<null>((r) => setTimeout(() => r(null), 120_000)),
+    ]);
+    check("two runs of every source at once all end (no deadlock)", !!both, "timed out after 120 s");
+    const pairs = both ? ids.map((_, i) => [both[i * 2]!.outcome, both[i * 2 + 1]!.outcome]) : [];
+    check("and in each pair at most one ran", pairs.length > 0 && pairs.every((p) => p.filter((o) => o !== "cancelled").length <= 1), pairs);
+    const after = await runSource(server.deps.ctx, busy, { trigger: "manual" });
+    check("a released lease can be taken again", after.error?.code !== "conflict", after);
+  }
   await server.deps.db.update(runs).set({ outcome: "cancelled", finishedAt: new Date() }).where(eq(runs.id, "run_live_smoke"));
   await server.deps.db.update(sources).set({ status: "healthy" }).where(eq(sources.id, busy));
   await server.stop();
 
+  if (lite) {
+    // 5 on PGlite: one process per folder. A second process is refused in plain words while this one has it
+    // open, and a lock file a dead process left is replaced.
+    const dir = server.deps.dbInfo.dataDir!;
+    server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
+    const probe = `import { bootDatabase } from "@searchable/core"; try { const b = await bootDatabase({ home: ${JSON.stringify(home)}, engine: "pglite" }); await b.stop(); console.log("OPENED"); } catch (e) { console.log("REFUSED " + e.message); }`;
+    const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", probe], { encoding: "utf8", cwd: import.meta.dirname, env: { ...process.env, SEARCHABLE_SMOKE: "1" } });
+    check("a second process on the open PGlite folder is refused, with this process named", child.stdout.includes(`REFUSED Another Searchable (process ${process.pid})`), `${child.stdout} ${child.stderr}`.slice(0, 400));
+    const alive = await server.deps.db.execute(sql`select 1 as one`).then(() => true, () => false);
+    check("and the first keeps working", alive);
+    await server.stop();
+    check("a clean stop removes the lock file", !existsSync(pgliteLockFile(dir)));
+    writeFileSync(pgliteLockFile(dir), JSON.stringify({ pid: 2 ** 22 - 3, started: "long ago", port: 1, at: "2020-01-01T00:00:00Z" }));
+    server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
+    const n = await server.deps.db.select({ n: sql<number>`count(*)::int` }).from(sources);
+    check("a lock file a dead process left is replaced, and the data is still there", (n[0]?.n ?? 0) === ids.length, n);
+  } else {
   // 5. E-46: a Postgres a crashed server left running is adopted and stopped on a clean exit
   const orphan = await bootDatabase({ home, pgPort: PG_PORT, log: () => {} });
   await orphan.db.$client.end();
@@ -123,6 +163,7 @@ try {
   for (let i = 0; i < 50 && !gone; i++) { try { process.kill(orphanPid, 0); await new Promise((r) => setTimeout(r, 100)); } catch { gone = true; } }
   check("and its clean stop stops that Postgres too (E-46)", gone && !existsSync(pidFile));
   server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
+  }
 
   // 6. E-50: a stray rejection is logged and Searchable keeps going; an uncaught error stops cleanly, then exits 1
   const lines: string[] = [];

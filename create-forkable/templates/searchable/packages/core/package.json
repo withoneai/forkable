@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --import ./src/test-guard.ts --test --test-concurrency=1 'test/**/*.test.ts'",
+    "test": "node --import tsx --import ./src/test-guard.ts --import ./test/no-ambient-db.ts --test --test-concurrency=1 'test/**/*.test.ts'",
     "test:profiles": "node --import tsx --import ./src/test-guard.ts --test test/profiles.test.ts",
     "gen:schema": "tsx scripts/gen-schema.ts",
     "check:plans": "tsx --import ./src/test-guard.ts scripts/check-plans.ts",
@@ -18,12 +18,15 @@
     "generate:local": "drizzle-kit generate --config drizzle.local.config.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgvector": "0.1.3",
+    "@electric-sql/pglite-socket": "0.3.3",
+    "@searchable/pgvector": "workspace:*",
     "@withone/connect": "^1.1.0",
     "drizzle-orm": "^0.45.4",
+    "embedded-postgres": "18.4.0-beta.17",
     "pg": "^8.16.0",
-    "zod": "^4.0.0",
-    "@searchable/pgvector": "workspace:*",
-    "embedded-postgres": "18.4.0-beta.17"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
