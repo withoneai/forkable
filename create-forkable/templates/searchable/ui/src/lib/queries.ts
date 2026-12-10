@@ -46,7 +46,9 @@ export function useSearch(q: string, sort: string, scope: ItemKind | "all", enab
 }
 
 export const useItem = (id: string | null) => useQuery({ queryKey: keys.item(id ?? ""), queryFn: () => api.item(id!), enabled: !!id, staleTime: 30_000 });
-export const useEntity = (id: string | null) => useQuery({ queryKey: keys.entity(id ?? ""), queryFn: () => api.entity(id!), enabled: !!id });
+export const useEntity = (id: string | null, source?: string | null) => useQuery({
+  // the tool filter is a server read (its counts are that tool's), so it is part of the key; keys.entity(id) still invalidates every filter
+  queryKey: [...keys.entity(id ?? ""), source ?? ""] as const, queryFn: () => api.entity(id!, source), enabled: !!id, placeholderData: (prev) => prev });
 /** `poll` (ms) rereads while something is moving, like a first index on home. */
 // while a fresh sign-in is still making her sources, look again every 1.5 s (B-16)
 export const useSources = (o: { poll?: number | false } = {}) => useQuery({ queryKey: keys.sources, queryFn: api.sources, refetchInterval: (q) => (q.state.data?.settingUp ? 1500 : o.poll ?? false) });

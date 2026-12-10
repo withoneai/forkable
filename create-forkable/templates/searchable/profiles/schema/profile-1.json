@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://search.forkable.dev/schema/profile-1.json",
-  "title": "Search profile",
+  "title": "Searchable profile",
   "type": "object",
   "properties": {
     "$schema": {
@@ -623,6 +623,9 @@
               "$ref": "#/$defs/__schema13"
             },
             "companyName": {
+              "$ref": "#/$defs/__schema13"
+            },
+            "avatar": {
               "$ref": "#/$defs/__schema13"
             },
             "allEmails": {

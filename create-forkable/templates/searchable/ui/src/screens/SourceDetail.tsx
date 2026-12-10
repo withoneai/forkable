@@ -203,7 +203,7 @@ function Overview({ s, runs, siblings }: { s: ApiSource; runs: ApiRun[] | undefi
         {((progress && (h.status === "syncing" || h.status === "new")) || firstDone) && (
           <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5" data-testid="first-run">
             <div className="flex items-center justify-between text-13">
-              <span className="flex items-center gap-2 font-medium"><HealthDot status={firstDone ? h.status : "syncing"} />{firstDone ? "First update done" : h.status === "new" ? "First update" : COPY.updating}</span>
+              <span className="flex items-center gap-2 font-medium"><HealthDot status={firstDone ? h.status : "syncing"} />{firstDone ? "First update done" : progress?.waiting ? "Waiting its turn" : h.status === "new" ? "First update" : COPY.updating}</span>
               <span className="tnum text-xs text-muted-foreground">{firstDone ? `${fmtNum(first!.upserted)} indexed` : healthLine(h)}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">

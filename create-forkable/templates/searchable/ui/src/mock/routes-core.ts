@@ -67,10 +67,10 @@ route("GET", "/entities", ({ url }) => {
   const type = url.searchParams.get("type");
   return ENTITIES.filter((e) => (!type || e.type === type) && (!q || e.name.toLowerCase().includes(q) || e.emails.some((m) => m.includes(q)))).slice(0, Math.min(200, Number(url.searchParams.get("limit") ?? 10))).map(entityChip);
 });
-route("GET", "/entities/:id", ({ params }) => {
+route("GET", "/entities/:id", ({ params, url }) => {
   const e = ENTITIES.find((x) => x.id === params.id);
   if (!e) fail(404, "not_found", "No such person or company.");
-  return entityDetail(e!);
+  return entityDetail(e!, url.searchParams.get("source"));
 });
 route("POST", "/entities/:id/merge", ({ params }) => entityDetail(ENTITIES.find((x) => x.id === params.id)!));
 // the review queue: the mock has nothing waiting (the real sample has Ravi)

@@ -241,7 +241,7 @@ for (const { tz, theme } of passes) {
     await page.goto(`${base}/?q=globex`);
     await searchDone(page);
     const t = (await page.getByTestId("as-of").textContent()) ?? "";
-    check(tag(`a tool behind shows in the pill ("${t}")`), /tools? behind/.test(t), t);
+    check(tag(`a tool behind shows in the pill ("${t}")`), /needs? you to sign in|behind|not updating/.test(t), t);
     await page.getByTestId("as-of").click();
     check(tag("needs sign-in offers Sign in again"), (await page.getByTestId("as-of-list").getByRole("button", { name: "Sign in again" }).count()) > 0);
     await shot(page, "asof-behind");

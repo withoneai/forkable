@@ -70,7 +70,7 @@ export const HELPER_TEXT: Record<string, string> = {
 
 /** A source's status as one word, beside its dot. */
 export const STATUS_WORD: Record<SourceStatus, string> = {
-  healthy: "Up to date", syncing: "Updating", new: "Starting", degraded: "Needs attention", rate_limited: "Slowed down",
+  healthy: "Up to date", syncing: "Updating", new: "Waiting its turn", degraded: "Needs attention", rate_limited: "Slowed down",
   auth_needed: "Needs sign-in", grant_blocked: "No access", awaiting_grant: "Waiting for access", paused: "Paused", error: "Failed",
 };
 

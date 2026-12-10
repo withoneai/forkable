@@ -151,7 +151,7 @@ const entityType = z.enum(["person", "company"]);
 const entitiesSchema = z.strictObject({
   is: z.strictObject({
     type: entityType, email: exprSchema.optional(), domain: exprSchema.optional(), name: exprSchema.optional(),
-    externalId: exprSchema.optional(), title: exprSchema.optional(), companyName: exprSchema.optional(),
+    externalId: exprSchema.optional(), title: exprSchema.optional(), companyName: exprSchema.optional(), avatar: exprSchema.optional(),
     allEmails: z.boolean().optional(),
   }).optional(),
   refs: z.array(z.strictObject({

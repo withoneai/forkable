@@ -23,6 +23,7 @@ export function everyLabel(every: string): string {
 /** "Updated 4 min ago · next in 11 min", or the live progress while a run is going. */
 export function healthLine(h: SourceHealth, o: { short?: boolean } = {}): string {
   if ((h.status === "syncing" || h.status === "new") && h.progress) {
+    if (h.progress.waiting && !h.progress.done) return "Waiting its turn";
     const est = h.progress.estimate;
     return est && est >= h.progress.done ? `${fmtNum(h.progress.done)} of about ${fmtNum(est)}` : `${fmtNum(h.progress.done)} so far`;
   }

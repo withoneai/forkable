@@ -33,7 +33,6 @@ import { Input } from "@/components/ui/Input";
 import { COPY, meaningOffReason, meaningWaiting, MEANING_DB_REASON } from "@/lib/copy";
 import { GettingStarted } from "@/components/onboarding/GettingStarted";
 import { ComingUp } from "@/components/onboarding/ComingUp";
-import { HomeShapes } from "@/components/Shapes";
 import { NothingShared } from "@/components/onboarding/NothingShared";
 import { markDone, noteBaseline } from "@/lib/onboarding";
 import { STATUS_WORD } from "@/lib/copy";
@@ -95,7 +94,6 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
 
   return (
     <div className="@container relative min-h-0 flex-1 overflow-y-auto">
-      <HomeShapes />
       <div className="relative mx-auto flex w-full max-w-[640px] flex-col gap-6 px-6 pb-16 pt-[14vh]">
         <div className="slide-up flex flex-col gap-2">
           <SearchBox ref={box} value="" onCommit={onCommit} onAsk={onAsk} size="home" autoFocus

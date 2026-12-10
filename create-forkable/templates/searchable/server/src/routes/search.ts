@@ -149,7 +149,8 @@ searchRoutes.get("/entities/lookup", async (c) => {
 searchRoutes.get("/entities/:id", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
-  return c.json(await entityDetail(c.get("deps"), u.id, c.req.param("id"), tzParam(c.req.query("tz"))));
+  const platform = c.req.query("source");
+  return c.json(await entityDetail(c.get("deps"), u.id, c.req.param("id"), tzParam(c.req.query("tz")), platform && /^[a-z0-9-]{1,64}$/.test(platform) ? platform : null));
 });
 
 /** One person's, company's, search's or thread's items in time order, split at now (audit D, LAUNCH-CONTRACT). */

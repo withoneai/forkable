@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Search as SearchIcon } from "lucide-react";
 import type { ResultRow } from "@/contract/api-types";
 import { useEntity } from "@/lib/queries";
-import { cn, KIND_LABEL, platformName } from "@/lib/utils";
+import { cn, fmtNum, KIND_LABEL, platformName } from "@/lib/utils";
 import { TimeCell } from "@/components/results/TimeCell";
 import { AsOfPill } from "@/components/results/AsOfPill";
 
@@ -46,16 +46,15 @@ function TimelineText({ r }: { r: ResultRow }) {
 /** /people/:id and /companies/:id: the relationship card and a timeline by source (SPEC 15.1). */
 export function EntityPage() {
   const { entityId } = useParams();
-  const q = useEntity(entityId ?? null);
-  const nav = useNavigate();
   const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => { setSrc(null); }, [entityId]);
+  // the tool filter is read on the server, so Coming up, Earlier and their counts are that tool's
+  const q = useEntity(entityId ?? null, src);
+  const nav = useNavigate();
   const d = q.data;
   useEffect(() => { if (d) markDone("person"); }, [d]);
-  // a row kept in two tools (a person in Slack, Attio and HubSpot) counts for each tool it is in
-  const inSrc = (r: ResultRow) => !src || r.platform === src || (r.alsoIn ?? []).includes(src) || (r.sources ?? []).some((x) => x.platform === src);
-  const timeline = useMemo(() => (d?.timeline ?? []).filter(inSrc), [d, src]); // eslint-disable-line react-hooks/exhaustive-deps
-  // still ahead, soonest first; the server sends the next 3 and how many there are
-  const upcoming = useMemo(() => (d?.upcoming ?? []).filter(inSrc), [d, src]); // eslint-disable-line react-hooks/exhaustive-deps
+  const timeline = d?.timeline ?? [];
+  const upcoming = d?.upcoming ?? [];
 
   if (q.isError) return <LoadError what="This person" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
   if (!d) return <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-6 pt-7"><Skeleton className="h-20 w-full rounded-lg" /><Skeleton className="h-64 w-full rounded-lg" /></div>;
@@ -64,12 +63,12 @@ export function EntityPage() {
   // The header says the number every card that opens this page shows (e.itemCount). The
   // timeline counts its own rows and says what makes them differ, when they do.
   const rows = d.timeline.length;
-  // the header's number already has a company's people's items; the reasons below are why the rows are fewer
+  const pastTotal = d.pastTotal ?? rows;
+  const upTotal = d.upcomingTotal ?? 0;
+  // why fewer lines show than the counts say, each reason only when it applies
   const timelineNote = [
-    rows >= 50 && "only the newest 50",
-    "copies in two tools appear as one line",
-    e.type === "person" ? "their own contact records left out" : "its own records left out",
-  ].filter(Boolean).join(", ");
+    rows >= 50 && pastTotal > rows && `Newest ${rows} shown.`,
+  ].filter(Boolean) as string[];
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -114,7 +113,7 @@ export function EntityPage() {
 
         {(d.upcomingTotal ?? 0) > 0 && (
           <section className="flex flex-col" aria-label="Coming up" data-testid="coming-up">
-            <p className="label-caps mb-1.5">Coming up</p>
+            <p className="label-caps mb-1.5">Coming up · {fmtNum(upTotal)}</p>
             <TimelineList rows={upcoming} name={e.name} />
             {d.upcomingTotal > (d.upcoming?.length ?? 0) && (
               <Link to={`/?q=${encodeURIComponent(`with:"${e.name}"`)}&sort=upcoming`} data-testid="coming-up-more" className="mt-1 w-fit pl-6 text-11 text-muted-foreground hover:text-foreground">
@@ -125,8 +124,9 @@ export function EntityPage() {
         )}
 
         <section className="flex flex-col" aria-label="Earlier" data-testid="earlier">
-          <p className="label-caps mb-1.5" data-testid="timeline-count">Earlier · {rows >= 50 ? "newest 50" : rows}</p>
-          {rows + (d.upcomingTotal ?? 0) !== e.itemCount && <p className="-mt-1 mb-1.5 text-11 text-muted-foreground" data-testid="timeline-note">{e.itemCount} items in your tools, each thing shown once: {timelineNote}.</p>}
+          <p className="label-caps mb-1.5" data-testid="timeline-count">Earlier · {fmtNum(pastTotal)}</p>
+          {timelineNote.length > 0 && <p className="-mt-1 mb-1.5 text-11 text-muted-foreground" data-testid="timeline-note">{timelineNote.join(" ")}</p>}
+          {rows === 0 && <p className="text-xs text-muted-foreground" data-testid="timeline-empty">Nothing {src ? `from ${platformName(src)} ` : ""}has happened with {e.type === "person" ? "them" : "it"} yet.</p>}
           <TimelineList rows={timeline} name={e.name} />
         </section>
       </div>

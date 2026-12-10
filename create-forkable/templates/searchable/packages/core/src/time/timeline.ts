@@ -96,7 +96,8 @@ export async function timeline(ctx: EngineCtx, userId: string, req: TimelineRequ
   const freshness = freshnessOf(clocks, nowMs, tz);
   const envelope = { asOf: isoInZone(nowMs, tz), tz, timeFilter: null, sort: "newest" as const, freshness, tzFrom, freshnessLine: freshnessLine(freshness, nowMs, tz, zoneNote(tz, tzFrom)) };
   if (ids && !ids.length) return { ...envelope, subject, upcoming: [], past: [], upcomingTotal: 0, pastTotal: 0 };
-  const set = where ?? sql`i.id in (${sql.join(ids!.map((x) => sql`${x}`), sql`, `)})`;
+  const set0 = where ?? sql`i.id in (${sql.join(ids!.map((x) => sql`${x}`), sql`, `)})`;
+  const set = req.platform ? sql`${set0} and i.platform = ${req.platform}` : set0;
   const base = past
     ? sql`i.user_id = ${userId} and (i.deleted_at is null or i.deleted_at > ${now.toISOString()}::timestamptz) and i.directory = false and ${set}
         and (i.kind in ('event', 'task', 'deal') or coalesce(i.created_at_src, i.occurred_at) <= ${now.toISOString()}::timestamptz)`

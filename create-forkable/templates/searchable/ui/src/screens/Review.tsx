@@ -90,6 +90,7 @@ export function Review() {
   }, { priority: 10 });
 
   return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-6" data-testid="review">
       <header className="flex flex-col gap-1.5">
         <h1 className="text-xl font-display font-normal tracking-[-0.01em] text-foreground">Review</h1>
@@ -132,6 +133,7 @@ export function Review() {
         );
       })}
       {q.data && q.data.total > (q.data.items.length) && <p className="text-xs text-muted-foreground">{q.data.total - q.data.items.length} more after these.</p>}
+    </div>
     </div>
   );
 }

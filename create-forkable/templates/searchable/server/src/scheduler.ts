@@ -47,6 +47,8 @@ export function createScheduler(deps: Deps): Scheduler {
   /** Items indexed so far by the run in flight, from its live progress. */
   const done = new Map<string, number>();
   const held = new Set<string>();
+  /** Kicked, but in line for a slot: shown as waiting, never as updating. */
+  const queued = new Set<string>();
   const dirty = new Set<string>();
   const lastMatch = new Map<string, number>();
   const workerBusy = new Set<string>();
@@ -83,9 +85,14 @@ export function createScheduler(deps: Deps): Scheduler {
   async function emitHealth(userId: string, sourceId: string): Promise<void> {
     try {
       const h = await sourceHealth(deps.db, sourceId);
-      const p = inFlight.has(sourceId) ? { done: done.get(sourceId) ?? 0, estimate: estimates.get(sourceId) ?? null } : undefined;
-      deps.hub.emit(userId, { type: "source", sourceId, health: p ? { ...h, status: "syncing", progress: p } : h });
+      const p = progressOf(sourceId);
+      deps.hub.emit(userId, { type: "source", sourceId, health: p ? { ...h, status: p.waiting ? h.status : "syncing", progress: p } : h });
     } catch { /* gone */ }
+  }
+
+  function progressOf(id: string): SourceHealth["progress"] | undefined {
+    if (!inFlight.has(id)) return undefined;
+    return { done: done.get(id) ?? 0, estimate: estimates.get(id) ?? null, ...(queued.has(id) ? { waiting: true } : {}) };
   }
 
   function kick(sourceId: string, opts: KickOptions): Promise<RunSummary | null> {
@@ -95,8 +102,10 @@ export function createScheduler(deps: Deps): Scheduler {
       const [s] = await deps.db.select({ userId: sources.userId, itemCount: sources.itemCount }).from(sources).where(eq(sources.id, sourceId));
       if (!s) return null;
       estimates.set(sourceId, opts.estimate ?? (s.itemCount || null));
+      queued.add(sourceId);
       await emitHealth(s.userId, sourceId);
-      const release = await slot();
+      const release = await slot().finally(() => queued.delete(sourceId));
+      void emitHealth(s.userId, sourceId);
       try {
         const sum = await runSource(deps.ctx, sourceId, {
           trigger: opts.trigger, full: opts.full,
@@ -327,7 +336,7 @@ export function createScheduler(deps: Deps): Scheduler {
     },
     kick,
     isRunning: (id) => inFlight.has(id),
-    progress: (id) => (inFlight.has(id) ? { done: done.get(id) ?? 0, estimate: estimates.get(id) ?? null } : undefined),
+    progress: progressOf,
     runWorkers,
     markDirty: (u) => { dirty.add(u); },
     hold(ids) { for (const i of ids) held.add(i); return () => { for (const i of ids) held.delete(i); }; },

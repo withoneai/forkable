@@ -152,7 +152,7 @@ export interface EntityRef {
 
 export interface Entities {
   /** allEmails: every address `email` resolves to is this one person's (a CRM record with two), so each is a merge key (D43). Off, a list makes no key. */
-  is?: { type: "person" | "company"; email?: Expr; domain?: Expr; name?: Expr; externalId?: Expr; title?: Expr; companyName?: Expr; allEmails?: boolean };
+  is?: { type: "person" | "company"; email?: Expr; domain?: Expr; name?: Expr; externalId?: Expr; title?: Expr; companyName?: Expr; /** a picture of the person or logo of the company (an https URL) */ avatar?: Expr; allEmails?: boolean };
   refs?: EntityRef[];
   ignoreDomains?: string[];
   directory?: boolean;
@@ -282,7 +282,7 @@ export interface NormalizedItem {
 }
 
 export interface ResolvedRef { role: EntityRole; type: "person" | "company"; email?: string; name?: string; domain?: string; externalId?: string; response?: string }
-export interface ResolvedIs { type: "person" | "company"; email?: string; /** every address of a record that has 2 to 5 (D43): records sharing one are one person */ emails?: string[]; domain?: string; name?: string; externalId?: string; title?: string; companyName?: string }
+export interface ResolvedIs { type: "person" | "company"; email?: string; /** every address of a record that has 2 to 5 (D43): records sharing one are one person */ emails?: string[]; domain?: string; name?: string; externalId?: string; title?: string; companyName?: string; /** https only */ avatarUrl?: string }
 
 export type ItemFacets =
   | ({ kind: "person" } & PersonFacets)
@@ -345,7 +345,7 @@ export interface RunSummary {
 }
 export type SourceStatus = "new" | "syncing" | "healthy" | "degraded" | "rate_limited" | "auth_needed" | "grant_blocked" | "awaiting_grant" | "paused" | "error";
 export interface SourceError { code: ErrorCode; message: string; at: string; actionId?: string; httpStatus?: number; /** What One said about the connection when it was refused; a change retries at once (E-03). */ grantSig?: string }
-export interface SourceHealth { status: SourceStatus; lastSuccessAt: string | null; lastAttemptAt: string | null; nextRunAt: string | null; retryAt: string | null; consecutiveFailures: number; itemCount: number; added24h: number; updated24h: number; failed24h: number; lastError: SourceError | null; progress?: { done: number; estimate: number | null } }
+export interface SourceHealth { status: SourceStatus; lastSuccessAt: string | null; lastAttemptAt: string | null; nextRunAt: string | null; retryAt: string | null; consecutiveFailures: number; itemCount: number; added24h: number; updated24h: number; failed24h: number; lastError: SourceError | null; progress?: { done: number; estimate: number | null; /** in line for one of the update slots, not reading yet */ waiting?: boolean } }
 
 export type ErrorCode =
   | "bad_request" | "invalid_fields" | "invalid_query" | "invalid_profile"

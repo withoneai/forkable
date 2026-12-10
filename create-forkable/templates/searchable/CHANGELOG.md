@@ -4,6 +4,16 @@ Each release of the Searchable template (called Search before 2026-12-07). To ta
 `npm create forkable@latest update` in the fork's folder (README, "Update your fork").
 The version is in `forkable.json` (`starter`) and every `package.json`.
 
+## Fixes from the first testers (2026-12-10, in create-forkable 0.7.4)
+
+- The Review page scrolls.
+- A tool waiting for its first read says "Waiting its turn" instead of looking stuck on "Starting". Searchable reads a few tools at a time.
+- On a person's page, picking a tool now shows that tool's items, and every count on the page matches it.
+- The "As of" pill says what is going on ("1 needs you to sign in", "2 behind", "4 not read yet") and only turns orange when something needs you.
+- People get their picture from Slack. Tools that carry no picture (Gmail, Calendar) still show initials. A source profile can map a picture with `entities.is.avatar` (https only).
+- The home screen has no shapes beside the search box.
+- No database updates. The Slack people source moves to a newer setup and re-reads what it already stored, with no new calls to Slack.
+
 ## Sign in with One works with nothing set up (2026-12-09, in create-forkable 0.7.3)
 
 - A fresh fork signs people in on Searchable's own Connect app. No `pnpm connect`, nothing to paste: start Searchable and press Sign in with One.

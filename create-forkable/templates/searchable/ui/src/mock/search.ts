@@ -277,17 +277,17 @@ export function itemDetail(it: MockItem): ItemDetail {
   };
 }
 
-export function entityDetail(e: MockEntity): EntityDetail {
+export function entityDetail(e: MockEntity, platform?: string | null): EntityDetail {
   const items = ITEMS.filter((i) => i.people.some((p) => p.entityId === e.id) || (e.type === "company" && i.people.some((p) => entity(p.entityId).companyId === e.id)));
   const bySrc = new Map<string, { count: number; lastAt: string }>();
   for (const i of items) { const c = bySrc.get(i.platform); bySrc.set(i.platform, { count: (c?.count ?? 0) + 1, lastAt: !c || i.occurredAt > c.lastAt ? i.occurredAt : c.lastAt }); }
   return {
     entity: { id: e.id, type: e.type, name: e.name, emails: e.emails, domain: e.domain, title: e.title, company: e.companyId ? entityChip(entity(e.companyId)) : null, avatarUrl: null, isSelf: !!e.isSelf, sources: [...bySrc.entries()].map(([platform, v]) => ({ platform, ...v })), itemCount: entityChip(e).itemCount },
     ...(() => {
-      const rows = items.filter((i) => !i.people.some((p) => p.entityId === e.id && p.role === "is")).map((i) => toRow(i));
+      const rows = items.filter((i) => (!platform || i.platform === platform) && !i.people.some((p) => p.entityId === e.id && p.role === "is")).map((i) => toRow(i));
       const ahead = rows.filter((r) => r.upcoming).sort((a, b) => a.when.at.localeCompare(b.when.at));
       const past = rows.filter((r) => !r.upcoming).sort((a, b) => Date.parse(b.when.at) - Date.parse(a.when.at));
-      return { timeline: past.slice(0, 50), upcoming: ahead.slice(0, 3), upcomingTotal: ahead.length };
+      return { timeline: past.slice(0, 50), upcoming: ahead.slice(0, 3), upcomingTotal: ahead.length, pastTotal: past.length, platform: platform ?? null };
     })(),
     ...mockEnvelope(),
     pendingMatches: e.id === "ent_priya" ? [] : e.id === "ent_hannah" ? [{ matchId: "mt_1", other: { id: "ent_hcole", type: "person", name: "H. Cole", subtitle: "hcole@umbrella-eu.co", avatarUrl: null, logoUrl: null, itemCount: 1, sources: ["teams"], isSelf: false, email: "hcole@umbrella-eu.co" }, probability: 0.71, reason: "Same surname and company, a different email domain" }] : [],

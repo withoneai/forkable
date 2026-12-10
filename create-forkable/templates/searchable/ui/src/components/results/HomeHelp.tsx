@@ -100,13 +100,15 @@ export function FirstIndex({ sources }: { sources: ApiSource[] }) {
   if (!reading.length && !stopped.length) return null;
 
   // one row per tool: every source of a platform that is still reading, summed
-  const rows = new Map<string, { done: number; estimate: number | null; started: boolean }>();
+  const rows = new Map<string, { done: number; estimate: number | null; started: boolean; waiting: boolean }>();
   for (const s of reading) {
-    const r = rows.get(s.platform) ?? { done: 0, estimate: 0, started: false };
+    const r = rows.get(s.platform) ?? { done: 0, estimate: 0, started: false, waiting: true };
     const p = s.health.progress;
     r.done += p?.done ?? s.health.itemCount;
     r.estimate = r.estimate === null || p?.estimate == null ? null : r.estimate + p.estimate;
-    r.started ||= s.health.status === "syncing";
+    r.started ||= s.health.status === "syncing" && !p?.waiting;
+    // a tool waits only while every source of it is still in line
+    r.waiting &&= !!p?.waiting || s.health.status === "new";
     rows.set(s.platform, r);
   }
   // one row per stopped tool (the first stopped source of each platform)
@@ -119,7 +121,7 @@ export function FirstIndex({ sources }: { sources: ApiSource[] }) {
   if (list.length) {
     const [lead, lr] = list[0]!;
     const more = list.length - 1;
-    const leadText = lr.estimate ? `${platformName(lead)} is ${pct(lr)}% in` : lr.started ? `${platformName(lead)} is still coming in` : `${platformName(lead)} is about to start`;
+    const leadText = lr.estimate ? `${platformName(lead)} is ${pct(lr)}% in` : lr.started ? `${platformName(lead)} is still coming in` : lr.waiting ? `${platformName(lead)} is waiting its turn` : `${platformName(lead)} is about to start`;
     sentence = `You can search now. ${leadText}${more ? `, and ${more} more ${more === 1 ? "tool is" : "tools are"} on the way.` : "."}${stops.size ? ` ${stopText}` : ""}`;
   } else {
     sentence = `You can search what is in. ${stopText}`;
@@ -140,7 +142,7 @@ export function FirstIndex({ sources }: { sources: ApiSource[] }) {
                 : <span className="absolute inset-y-0 left-0 w-1/4 animate-pulse rounded-full bg-accent/60" />}
             </div>
             <span className="tnum w-36 shrink-0 text-right text-muted-foreground">
-              {r.estimate ? `${fmtNum(r.done)} of about ${fmtNum(r.estimate)}` : r.done ? `${fmtNum(r.done)} so far` : "Starting"}
+              {r.estimate ? `${fmtNum(r.done)} of about ${fmtNum(r.estimate)}` : r.done ? `${fmtNum(r.done)} so far` : r.waiting ? "Waiting its turn" : "Starting"}
             </span>
           </div>
         ))}

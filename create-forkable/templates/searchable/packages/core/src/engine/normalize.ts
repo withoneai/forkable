@@ -137,6 +137,8 @@ export function normalize(profile: SearchProfile, raw: RawRecord, env: Normalize
     const externalIdV = single(isSpec.externalId, ctx, "plain");
     const t = isSpec.title ? evalString(isSpec.title, ctx) ?? undefined : undefined;
     const cn = isSpec.companyName ? evalString(isSpec.companyName, ctx) ?? undefined : undefined;
+    // a picture is only ever an https address (never data:, javascript: or http)
+    const av = isSpec.avatar ? evalString(isSpec.avatar, ctx)?.trim() : undefined;
     if (email) r.email = email;
     if (emails.length > 1 && emails.length <= MAX_IS_EMAILS) r.emails = emails;
     if (domain) r.domain = domain;
@@ -144,6 +146,7 @@ export function normalize(profile: SearchProfile, raw: RawRecord, env: Normalize
     if (externalIdV) r.externalId = externalIdV;
     if (t) r.title = t;
     if (cn) r.companyName = cn;
+    if (av && /^https:\/\/[^\s"'<>]{4,2000}$/.test(av)) r.avatarUrl = av;
     if (r.email || r.domain || r.externalId || r.name) is = r;
   }
 

@@ -138,6 +138,8 @@ interface Want {
   email?: string;
   domain?: string;
   title?: string;
+  /** An https picture from a record that is this person or company; a newer one replaces an older one. */
+  avatarUrl?: string;
   self?: boolean;
   nameOnly?: boolean;
   /** A shared inbox (info@, noreply@, a rotating reply address): keeps its first name, never merges by name. */
@@ -174,7 +176,7 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
     await tx.insert(entities).values({
       id, userId: env.userId, type: w.type,
       name: w.name ?? (w.email ? nameFromEmail(w.email) : w.domain ? companyNameFromDomain(w.domain) : "Unknown"),
-      primaryEmail: w.email ?? null, domain: w.domain ?? null, title: w.title ?? null, isSelf: !!w.self,
+      primaryEmail: w.email ?? null, domain: w.domain ?? null, title: w.title ?? null, avatarUrl: w.avatarUrl ?? null, isSelf: !!w.self,
       firstSeenAt: env.now, lastSeenAt: env.now, ...(w.mailbox ? { attributes: { mailbox: true, ...(w.service ? { service: true } : {}) } } : {}),
     });
   } else {
@@ -197,7 +199,7 @@ async function upsertEntity(tx: Tx, env: ResolveEnv, w: Want): Promise<string | 
       const name = cur.isSelf ? cur.name : w.service && w.name ? w.name : isMailbox ? cur.name : w.name ? betterName(cur.name, w.name) : cur.name;
       await tx.update(entities).set({
         name, primaryEmail: cur.primaryEmail ?? w.email ?? null, domain: cur.domain ?? w.domain ?? null,
-        title: w.title ?? cur.title, isSelf: cur.isSelf || !!w.self, lastSeenAt: env.now,
+        title: w.title ?? cur.title, avatarUrl: w.avatarUrl ?? cur.avatarUrl, isSelf: cur.isSelf || !!w.self, lastSeenAt: env.now,
       }).where(eq(entities.id, id));
     }
   }
@@ -221,7 +223,7 @@ async function ensureCompany(tx: Tx, env: ResolveEnv, domain: string | undefined
   });
 }
 
-async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; emails?: string[]; name?: string; externalId?: string; title?: string }, itemId?: string): Promise<string | null> {
+async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; emails?: string[]; name?: string; externalId?: string; title?: string; avatarUrl?: string }, itemId?: string): Promise<string | null> {
   let email = r.email?.toLowerCase();
   let all = [...new Set([...(email ? [email] : []), ...(r.emails ?? []).map((e) => e.toLowerCase())])];
   const self = all.some((e) => env.selfEmails.has(e) || env.selfEmails.has(unplus(e))) || (!!r.externalId && !!env.selfExts?.has(r.externalId.toLowerCase()));
@@ -247,7 +249,7 @@ async function resolvePerson(tx: Tx, env: ResolveEnv, r: { email?: string; email
   const keys = [...all.map((e) => `email:${e}`), ...extra, ...(r.externalId ? [extKey(r.externalId)] : [])];
   if (!keys.length && !name) return null;
   const id = await upsertEntity(tx, env, {
-    type: "person", keys, nameKey: name && !mailbox ? `name:${normName(name)}` : undefined, name, email, title: mailbox ? undefined : r.title, self, nameOnly: keys.length === 0, mailbox, service, itemId,
+    type: "person", keys, nameKey: name && !mailbox ? `name:${normName(name)}` : undefined, name, email, title: mailbox ? undefined : r.title, avatarUrl: mailbox ? undefined : r.avatarUrl, self, nameOnly: keys.length === 0, mailbox, service, itemId,
   });
   if (id && email && !self) {
     const domain = companyDomainFor(email, env);
@@ -270,7 +272,7 @@ export async function resolveItemEntities(tx: Tx, env: ResolveEnv, itemId: strin
   const is: ResolvedIs | null = n.is;
   if (is) {
     if (is.type === "person") {
-      const id = await resolvePerson(tx, env, { email: is.email, emails: is.emails, name: is.name, externalId: is.externalId, title: is.title }, itemId);
+      const id = await resolvePerson(tx, env, { email: is.email, emails: is.emails, name: is.name, externalId: is.externalId, title: is.title, avatarUrl: is.avatarUrl }, itemId);
       if (id) {
         touched.add(id); await link(tx, itemId, id, "is", env.sourceId);
         if ((is.companyName || is.domain) && !(await isSelfEntity(tx, id))) {

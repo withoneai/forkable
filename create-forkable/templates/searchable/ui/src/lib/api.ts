@@ -103,7 +103,7 @@ export const api = {
   recentItems: (limit = 8) => request<ResultRow[]>("GET", `/recent-items${qs({ limit, tz: browserZone() })}`),
   itemRaw: (id: string) => request<{ item: unknown; detail: unknown; children: unknown }>("GET", `/items/${id}/raw`),
   entities: (q: string, type?: "person" | "company") => request<EntityChip[]>("GET", `/entities${qs({ q, type, limit: q ? 10 : 200 })}`),
-  entity: (id: string) => request<EntityDetail>("GET", `/entities/${id}${qs({ tz: browserZone() })}`),
+  entity: (id: string, source?: string | null) => request<EntityDetail>("GET", `/entities/${id}${qs({ tz: browserZone(), ...(source ? { source } : {}) })}`),
   /** A person's, company's, search's or thread's items split at now: Coming up (soonest first) and Earlier (newest first). */
   timeline: (p: { entityId?: string; itemId?: string; q?: string; limit?: number; upcoming?: number }) =>
     request<TimelineResponse>("GET", `/timeline${qs({ entity: p.entityId, item: p.itemId, q: p.q, limit: p.limit, upcoming: p.upcoming, tz: browserZone() })}`),

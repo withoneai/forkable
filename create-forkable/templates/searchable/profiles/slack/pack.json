@@ -12,7 +12,7 @@
       "title": "Slack people",
       "description": "The workspace directory. Resolves user ids in messages to people; shown as results only when they have an email.",
       "author": "builtin",
-      "revision": 1,
+      "revision": 2,
       "verified": "fixture",
       "enabledByDefault": true,
       "account": {
@@ -108,7 +108,14 @@
           "externalId": {
             "template": "slack:{{ item.id }}"
           },
-          "title": "item.profile.title"
+          "title": "item.profile.title",
+          "avatar": {
+            "coalesce": [
+              "item.profile.image_192",
+              "item.profile.image_72",
+              "item.profile.image_48"
+            ]
+          }
         }
       },
       "chunk": {

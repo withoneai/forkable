@@ -317,6 +317,8 @@ export interface TimelineRequest {
   limit?: number;
   /** How many still ahead to return, soonest first (default 3, at most 50). */
   upcomingLimit?: number;
+  /** Only items from this tool (a person's page filtered to Gmail): every count is that tool's. */
+  platform?: string;
   /** Read plain phrases in q (as search does). */
   understand?: boolean;
   /** As of a past time (ISO): what Searchable knew existed then, split at that time instead of now. */
@@ -520,6 +522,10 @@ export interface EntityDetail extends Omit<TimeEnvelope, "timeFilter" | "sort"> 
   /** Still ahead, soonest first, at most 3 ("Coming up"); `timeline` is what already happened. */
   upcoming: ResultRow[];
   upcomingTotal: number;
+  /** How many already happened (the rows in `timeline` are the newest of these). Scoped to `platform` when one was asked for. */
+  pastTotal: number;
+  /** The tool the timeline is filtered to, when one was asked for. `entity.sources` and `entity.itemCount` stay every tool's. */
+  platform?: string | null;
   entity: { id: string; type: "person" | "company"; name: string; emails: string[]; domain: string | null; title: string | null; company: EntityChip | null; avatarUrl: string | null; isSelf: boolean; sources: { platform: string; count: number; lastAt: string }[];
     /** The same number every card that opens this page shows (EntityChip.itemCount, both from entityItemStats): live items linked to it, its own records included, and for a company its people's items. */
     itemCount: number };

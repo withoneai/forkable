@@ -18,15 +18,3 @@ export function Shape({ name, size, rotate = 0, delay = 0, className }: { name: 
     </span>
   );
 }
-
-/** Beside the home column, only when the page is wide enough that they never touch it. */
-export function HomeShapes() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 hidden h-[640px] overflow-hidden @min-[1010px]:block">
-      <Shape name="pill" size={132} rotate={-24} className="left-[26px] top-[84px]" />
-      <Shape name="ball" size={64} delay={-9} className="left-[96px] top-[262px]" />
-      <Shape name="ring" size={118} rotate={14} delay={-5} className="right-[30px] top-[150px]" />
-      <Shape name="half" size={84} rotate={-12} delay={-14} className="right-[84px] top-[328px]" />
-    </div>
-  );
-}

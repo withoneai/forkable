@@ -212,7 +212,10 @@ when the pass fetched at least one item).
 }
 ```
 
-`is` makes the item a person or company record (CRM contacts). `refs`
+`is` makes the item a person or company record (CRM contacts). Its optional
+`avatar` is the person's picture (or the company's logo), an `https` address
+only; anything else is dropped, and a newer record's picture replaces an older
+one (`slack.users` maps `profile.image_192`). `refs`
 link people and companies to the item with a role: `from`, `to`, `cc`,
 `attendee`, `organizer`, `owner`, `assignee`, `author`, `mentioned`,
 `about`. `each` makes one ref per array element, with paths relative to

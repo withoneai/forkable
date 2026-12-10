@@ -43,8 +43,8 @@ export async function apiSource(deps: Deps, s: SourceRow): Promise<ApiSource> {
   const json = row?.v.json as SearchProfile | undefined;
   let health = await sourceHealth(deps.db, s.id);
   const p = deps.scheduler.progress(s.id);
-  if (p) health = { ...health, status: "syncing", progress: p };
-  else if (health.status === "new") health = { ...health, progress: { done: 0, estimate: null } };
+  if (p) health = { ...health, status: p.waiting ? health.status : "syncing", progress: p };
+  else if (health.status === "new") health = { ...health, progress: { done: 0, estimate: null, waiting: true } };
   const update = row ? await builtinUpdateFor(deps.db, s) : null;
   const manifest = json ? await manifestActions(deps.env.ROOT) : [];
   const actions = json ? profileActionIds(json).map((actionId) => { const m = manifest.find((a) => a.actionId === actionId); return { actionId, method: m?.method ?? null, path: m?.path ?? null }; }) : [];
@@ -197,7 +197,7 @@ export async function itemDetail(deps: Deps, userId: string, idOrThing: string, 
   };
 }
 
-export async function entityDetail(deps: Deps, userId: string, id: string, tz?: string): Promise<EntityDetail> {
+export async function entityDetail(deps: Deps, userId: string, id: string, tz?: string, platform?: string | null): Promise<EntityDetail> {
   let [e] = await deps.db.select().from(entities).where(and(eq(entities.id, id), eq(entities.userId, userId)));
   if (e?.mergedIntoId) [e] = await deps.db.select().from(entities).where(eq(entities.id, e.mergedIntoId));
   if (!e) throw notFound("Person or company");
@@ -207,7 +207,7 @@ export async function entityDetail(deps: Deps, userId: string, id: string, tz?: 
     deps.db.select({ key: entityKeys.key }).from(entityKeys).where(eq(entityKeys.entityId, e.id)),
     // the page's set is the card's set (entity-items.ts): its items, and for a company its people's too
     // split at now: what is still ahead (Coming up) never fills the page's history (audit D-03)
-    coreTimeline(deps.ctx, userId, { entityId: e.id, tz, limit: TIMELINE_LIMIT, upcomingLimit: 3 }),
+    coreTimeline(deps.ctx, userId, { entityId: e.id, tz, limit: TIMELINE_LIMIT, upcomingLimit: 3, ...(platform ? { platform } : {}) }),
     // per tool, in SQL over the page's set (audit E-20: never one bind parameter per item)
     deps.db.execute(sql`select platform, count(*)::int as count, coalesce(max(occurred_at) filter (where occurred_at <= ${new Date()}), max(occurred_at)) as last_at from items where id in (${entityItemsSql(e.id)}) and deleted_at is null group by platform order by count desc`)
       .then((r) => r.rows as { platform: string; count: number; last_at: Date | string }[]),
@@ -256,7 +256,7 @@ export async function entityDetail(deps: Deps, userId: string, id: string, tz?: 
       itemCount: srcs.reduce((n, s) => n + Number(s.count), 0),
     },
     // the same person, company or record kept in two tools is one row on its own page
-    timeline: tl.past, upcoming: tl.upcoming, upcomingTotal: tl.upcomingTotal,
+    timeline: tl.past, upcoming: tl.upcoming, upcomingTotal: tl.upcomingTotal, pastTotal: tl.pastTotal, platform: platform ?? null,
     asOf: tl.asOf, tz: tl.tz, freshness: tl.freshness, freshnessLine: tl.freshnessLine,
     ...(hist.length > 1 ? { companyHistory: hist } : {}),
     pendingMatches: pend.map((m) => ({ matchId: m.id, other: others.find((o) => o.id === (m.aId === e!.id ? m.bId : m.aId))!, probability: m.probability ?? 0, reason: m.reason })).filter((x) => x.other),

@@ -39,7 +39,13 @@ try {
     void server.deps.db.select({ n: sql<number>`count(*)::int` }).from(runs).where(eq(runs.outcome, "running"))
       .then(([r]) => { peak = Math.max(peak, r?.n ?? 0); }).catch(() => {});
   }, 5);
-  await Promise.all(ids.map((id) => server.deps.scheduler.kick(id, { trigger: "manual" })));
+  const kicked = ids.map((id) => server.deps.scheduler.kick(id, { trigger: "manual" }));
+  // while two run, the rest are in line: they say waiting, never updating with nothing done
+  await new Promise((r) => setTimeout(r, 30));
+  const marks = ids.map((id) => server.deps.scheduler.progress(id)).filter(Boolean);
+  check("sources in line for a slot report waiting", ids.length <= 2 || marks.some((p) => p!.waiting), marks);
+  check("at most 2 are not waiting", marks.filter((p) => !p!.waiting).length <= 2, marks);
+  await Promise.all(kicked);
   clearInterval(watch);
   check(`${ids.length} kicks never ran more than 2 at once (peak ${peak})`, peak > 0 && peak <= 2, peak);
   const left = await server.deps.db.select({ n: sql<number>`count(*)::int` }).from(runs).where(eq(runs.outcome, "running"));
