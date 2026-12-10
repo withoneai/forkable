@@ -12,9 +12,15 @@
 //
 // A template with a `ref` is exported from git (`git archive <ref>`), not
 // copied from its working tree, so private untracked or uncommitted files
-// in that repo never reach the package. Search and Builder default to their
-// `public-ready` branch, Remail to `remail-public`.
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+// in that repo never reach the package. Searchable defaults to its
+// `searchable-public` branch, Builder to `public-ready`, Remail to `remail-public`.
+//
+// Pull requests to withoneai/forkable edit templates/<id> too. So a git-sourced
+// template is only overwritten when its source ref already has every change
+// merged here since the last sync; otherwise it stops and names the files.
+// scripts/sync-state.json records which source commit each sync copied (commit
+// it with the template). --allow-revert overwrites anyway.
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +44,7 @@ const TEMPLATES = [
 
 const only = [];
 let refOverride = null;
+let allowRevert = false;
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -56,8 +63,9 @@ for (let i = 0; i < argv.length; i++) {
       process.exit(2);
     }
   } else if (a.startsWith("--ref=")) refOverride = a.slice("--ref=".length);
+  else if (a === "--allow-revert") allowRevert = true;
   else if (a === "-h" || a === "--help") {
-    console.log(`Usage: node scripts/sync-template.mjs [--only <id>]... [--ref <git ref>]\nTemplates: ${TEMPLATES.map((t) => t.id).join(", ")}`);
+    console.log(`Usage: node scripts/sync-template.mjs [--only <id>]... [--ref <git ref>] [--allow-revert]\nTemplates: ${TEMPLATES.map((t) => t.id).join(", ")}`);
     process.exit(0);
   } else {
     console.error(`sync-template: unknown argument "${a}"`);
@@ -80,13 +88,54 @@ if (refOverride && !selected.some((t) => t.ref)) {
 function exportRef(id, src, ref) {
   const verify = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd: src, encoding: "utf8" });
   if (verify.status !== 0) throw new Error(`no git ref "${ref}" in ${src}`);
-  const sha = verify.stdout.trim().slice(0, 7);
+  const full = verify.stdout.trim();
+  const sha = full.slice(0, 7);
   const dir = mkdtempSync(join(tmpdir(), `forkable-sync-${id}-`));
   const archive = spawnSync("git", ["archive", "--format=tar", ref], { cwd: src, maxBuffer: 1024 * 1024 * 1024 });
   if (archive.status !== 0) throw new Error(`git archive ${ref} failed in ${src}: ${archive.stderr}`);
   const untar = spawnSync("tar", ["-x", "-C", dir], { input: archive.stdout });
   if (untar.status !== 0) throw new Error(`tar failed for ${id}: ${untar.stderr}`);
-  return { dir, label: `${src}@${ref} (${sha})` };
+  return { dir, label: `${src}@${ref} (${sha})`, sha: full };
+}
+
+// ---- the revert check ------------------------------------------------------
+const STATE = join(here, "sync-state.json");
+const readState = () => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {});
+const git = (args, o = {}) => spawnSync("git", args, { cwd: packageRoot, maxBuffer: 1024 * 1024 * 1024, ...o });
+const gitOut = (args) => { const r = git(args, { encoding: "utf8" }); return r.status === 0 ? r.stdout.trimEnd() : null; };
+// this package's path inside its git repo ("create-forkable/"), or null outside git
+const repoPrefix = gitOut(["rev-parse", "--show-prefix"]);
+
+// The commit of this repo whose templates/<id> matched the source at the last sync.
+function baselineFor(id) {
+  const e = readState()[id];
+  if (!e || !(e.baseline || e.source)) return null;
+  if (e.baseline) return gitOut(["rev-parse", "--verify", "--quiet", `${e.baseline}^{commit}`]);
+  // the commit that recorded this source sha; none yet means the sync is not committed, so nothing merged after it
+  return gitOut(["log", "-1", "--format=%H", "-S", e.source, "--", "scripts/sync-state.json"]) || "HEAD";
+}
+
+// Files merged here since the baseline whose change the staged copy does not have.
+function revertedBy(id, staged, base) {
+  const dir = `${repoPrefix}templates/${id}/`;
+  const changed = gitOut(["diff", "--name-status", "--no-renames", base, "HEAD", "--", `templates/${id}`]);
+  if (!changed) return [];
+  const strip = dir.split("/").filter(Boolean).length + 1; // a/<dir>
+  const out = [];
+  for (const line of changed.split("\n")) {
+    const [status, path] = line.split("\t");
+    const rel = path.slice(dir.length);
+    const at = join(staged, rel);
+    if (status === "D") { if (existsSync(at)) out.push(rel); continue; }
+    const head = git(["show", `HEAD:${path}`]).stdout;
+    if (existsSync(at) && Buffer.compare(readFileSync(at), head) === 0) continue;
+    if (status === "A") { out.push(rel); continue; }
+    // the source may have the change plus more of its own: it counts if the change undoes cleanly from it
+    const patch = git(["diff", "--binary", "--unified=1", base, "HEAD", "--", `:(top)${path}`]).stdout;
+    const undo = spawnSync("git", ["apply", "--check", "--reverse", `-p${strip}`], { cwd: staged, input: patch });
+    if (!existsSync(at) || undo.status !== 0) out.push(rel);
+  }
+  return out;
 }
 
 for (const { id, src: repo, ref: defaultRef } of selected) {
@@ -100,9 +149,10 @@ for (const { id, src: repo, ref: defaultRef } of selected) {
   let src = repo;
   let label = repo;
   let scratch = null;
+  let sourceSha = null;
   if (ref) {
     try {
-      ({ dir: scratch, label } = exportRef(id, repo, ref));
+      ({ dir: scratch, label, sha: sourceSha } = exportRef(id, repo, ref));
       src = scratch;
     } catch (e) {
       console.error(`sync-template: ${e.message}`);
@@ -110,8 +160,9 @@ for (const { id, src: repo, ref: defaultRef } of selected) {
       continue;
     }
   }
-  rmSync(dest, { recursive: true, force: true });
-  cpSync(src, dest, {
+  // stage the copy first, so the check sees exactly what would land in templates/<id>
+  const staged = mkdtempSync(join(tmpdir(), `forkable-staged-${id}-`));
+  cpSync(src, staged, {
     recursive: true,
     filter: (path) => {
       if (SKIP.has(path.split("/").pop() ?? "")) return false;
@@ -120,7 +171,30 @@ for (const { id, src: repo, ref: defaultRef } of selected) {
     },
   });
   // npm drops `.gitignore` from the tarball, so it ships as `gitignore` (bin/gitignore.mjs).
-  packGitignores(dest);
+  packGitignores(staged);
   if (scratch) rmSync(scratch, { recursive: true, force: true });
+
+  if (ref && repoPrefix !== null && !allowRevert) {
+    const base = baselineFor(id);
+    if (!base) console.warn(`sync-template: no record of the last ${id} sync in scripts/sync-state.json, so merged changes were not checked`);
+    const lost = base ? revertedBy(id, staged, base) : [];
+    if (lost.length) {
+      const commits = gitOut(["log", "--format=  %h %an: %s", `${base}..HEAD`, "--", `templates/${id}`]);
+      const strip = `${repoPrefix}templates/${id}/`.split("/").filter(Boolean).length + 1;
+      console.error(`sync-template: stopped. ${ref} does not have changes merged into templates/${id} since ${base.slice(0, 7)}, so syncing would undo them:\n${lost.map((f) => `  ${f}`).join("\n")}\n\nFrom:\n${commits}\n\nBring them into ${ref} first, for example:\n  git -C ${packageRoot} diff ${base.slice(0, 7)} HEAD -- templates/${id} | git -C ${repo} apply -p${strip} --3way\nor run again with --allow-revert to drop them on purpose. templates/${id} was left as it is.`);
+      rmSync(staged, { recursive: true, force: true });
+      process.exitCode = 1;
+      continue;
+    }
+  }
+
+  rmSync(dest, { recursive: true, force: true });
+  cpSync(staged, dest, { recursive: true });
+  rmSync(staged, { recursive: true, force: true });
+  if (sourceSha) {
+    const state = readState();
+    state[id] = { ref, source: sourceSha };
+    writeFileSync(STATE, `${JSON.stringify(state, null, 2)}\n`);
+  }
   console.log(`sync-template: copied ${label} -> ${dest}`);
 }

@@ -14,8 +14,8 @@
 // (package.json and forkable.json renamed and given lineage,
 // local/profile.md with {{FOR}} and {{IN}} left as placeholders), plus a
 // mirror note at the top of the README, a .gitignore, an MIT LICENSE and
-// per-builder config (.replit). Nothing is pushed: the workflow in
-// scripts/mirror-templates.workflow.yml does that once it is enabled.
+// per-builder config (.replit). Nothing is pushed here: the workflow
+// .github/workflows/mirror-templates.yml pushes after an approved merge to main.
 //
 // The mirrors read the committed templates/ directory, not the source
 // repos sync-template.mjs copies from, so this runs the same in CI.

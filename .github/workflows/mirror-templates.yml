@@ -1,0 +1,119 @@
+# Template mirrors: keeps withoneai/forkable-<repo> in sync with
+# create-forkable/templates/<id> after a merge to main, once someone approves.
+#
+# On a pull request, `check` shows whether a mirror would change. It never
+# fails the PR: a template PR changing its mirror is the normal case.
+#
+# On a push to main (or a manual run), `sync` waits on the `template-mirrors`
+# environment. A required reviewer (Paul, Krish or Moe) approves the run in
+# the Actions tab; then each mirror is rewritten by
+# create-forkable/scripts/mirror-templates.mjs (one commit, only when content
+# changed, naming the source commit) and pushed with its deploy key.
+#
+# One-time setup (repo admin):
+#   1. Settings > Environments > New environment "template-mirrors":
+#      required reviewers paulkr, krish221997, moekatib; deployment branches: main only.
+#   2. One deploy key per mirror (GitHub deploy keys are per repo), stored as a
+#      secret on that environment, not on the repo:
+#        ssh-keygen -t ed25519 -N "" -C "forkable-mirror-searchable" -f mirror-searchable
+#        gh repo deploy-key add mirror-searchable.pub --repo withoneai/forkable-searchable --allow-write --title "forkable mirror sync"
+#        gh secret set MIRROR_DEPLOY_KEY_SEARCHABLE --repo withoneai/forkable --env template-mirrors < mirror-searchable
+#      then delete the key files. Same for REMAIL, STARTER and BUILDER.
+#
+# This syncs templates/ to the mirrors only. templates/ itself still comes from
+# each template's source repo through scripts/sync-template.mjs, which refuses
+# to overwrite changes merged here that the source does not have yet.
+
+name: Template mirrors
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "create-forkable/templates/**"
+      - "create-forkable/scripts/mirror-templates.mjs"
+  pull_request:
+    paths:
+      - "create-forkable/templates/**"
+      - "create-forkable/scripts/mirror-templates.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: template-mirrors-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: remail, repo: forkable-remail }
+          - { id: forkable-starter, repo: forkable-starter }
+          - { id: searchable, repo: forkable-searchable }
+          - { id: builder, repo: forkable-builder }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clone the mirror (read only)
+        run: git clone --depth 1 "https://github.com/withoneai/${{ matrix.repo }}.git" "$RUNNER_TEMP/mirrors/${{ matrix.repo }}"
+      - name: Would the mirror change?
+        working-directory: create-forkable
+        run: |
+          if node scripts/mirror-templates.mjs --check --only "${{ matrix.id }}" --out "$RUNNER_TEMP/mirrors"; then
+            echo "${{ matrix.repo }}: no change" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::${{ matrix.repo }} changes when this merges (after an approval in the template-mirrors environment)."
+            echo "${{ matrix.repo }}: changes on merge, after approval" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  sync:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: template-mirrors
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: remail, repo: forkable-remail, key: MIRROR_DEPLOY_KEY_REMAIL }
+          - { id: forkable-starter, repo: forkable-starter, key: MIRROR_DEPLOY_KEY_STARTER }
+          - { id: searchable, repo: forkable-searchable, key: MIRROR_DEPLOY_KEY_SEARCHABLE }
+          - { id: builder, repo: forkable-builder, key: MIRROR_DEPLOY_KEY_BUILDER }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clone the mirror
+        env:
+          DEPLOY_KEY: ${{ secrets[matrix.key] }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::No ${{ matrix.key }} secret on the template-mirrors environment. See the setup notes at the top of this workflow."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/mirror_key
+          chmod 600 ~/.ssh/mirror_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          mkdir -p "$RUNNER_TEMP/mirrors"
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes" \
+            git clone "git@github.com:withoneai/${{ matrix.repo }}.git" "$RUNNER_TEMP/mirrors/${{ matrix.repo }}"
+      - name: Sync and push
+        working-directory: create-forkable
+        env:
+          GIT_AUTHOR_NAME: forkable-mirror[bot]
+          GIT_AUTHOR_EMAIL: noreply@forkable.dev
+          GIT_COMMITTER_NAME: forkable-mirror[bot]
+          GIT_COMMITTER_EMAIL: noreply@forkable.dev
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes
+        run: |
+          node scripts/mirror-templates.mjs --only "${{ matrix.id }}" --out "$RUNNER_TEMP/mirrors" --source "${GITHUB_SHA::7}"
+          git -C "$RUNNER_TEMP/mirrors/${{ matrix.repo }}" push origin main
