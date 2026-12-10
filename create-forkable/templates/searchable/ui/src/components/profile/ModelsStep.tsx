@@ -132,7 +132,7 @@ export function ModelsStep({ draft, picks, onPicks, mapping, stages }: {
       ) : (
         <>
           {list(suggested, "Suggested", "Things people search for")}
-          {list(builtin, "Already built in", "Searchable already reads these")}
+          {list(builtin, "Already built in", draft.inGrant ? "Searchable already reads these" : "Start when you allow this tool")}
           {rest.length > 0 && (
             showAll ? list(rest, "Everything else") : (
               <button type="button" onClick={() => setShowAll(true)} className="flex items-center gap-1.5 self-start px-0.5 text-xs text-muted-foreground hover:text-foreground">

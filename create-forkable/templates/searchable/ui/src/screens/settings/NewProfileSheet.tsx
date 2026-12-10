@@ -13,7 +13,9 @@ import type { ProfileDraft, SearchProfile, ValidationReport } from "@/contract/a
 import { api, ApiError, type CatalogRow } from "@/lib/api";
 import { useServerEvent } from "@/lib/events";
 import { useKeys } from "@/lib/keys";
-import { keys, useCatalog } from "@/lib/queries";
+import { keys, useCatalog, useSources } from "@/lib/queries";
+import { useConnectMore } from "@/lib/connectMore";
+import { toolPage } from "@/components/Shell";
 import { toast } from "@/lib/toast";
 import { cn, MOD } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -314,6 +316,25 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
 
   // What the primary does. It never carries an error; the count beside it does.
   const onModels = step === 0 && !!draft && draft.platform === picked?.platform;
+  // Nothing new picked, but the tool has built-in parts: those need no setup here. If the tool is allowed,
+  // Searchable already reads them, so the button opens the tool; if not, it asks for access, and they start then.
+  const toolName = picked?.name ?? draft?.platform ?? "";
+  const builtinsOnly = onModels && !picks.length && !!draft?.models.some((m) => m.builtinProfile);
+  const allSources = useSources();
+  const openTool = async () => {
+    const res = await qc.fetchQuery({ queryKey: keys.sources, queryFn: api.sources, staleTime: 0 }).catch(() => null);
+    const mine = (res ?? allSources.data)?.sources.filter((s) => s.platform === draft?.platform) ?? [];
+    if (mine.length) nav(toolPage(mine));
+    else { toast({ title: `${toolName} is allowed`, detail: "Searchable starts reading it on the next update." }); onClose(); }
+  };
+  const allow = useConnectMore({
+    openApp: draft?.platform ?? null,
+    toast: { title: `${toolName} allowed`, detail: "Searchable starts reading it now." },
+    // the hook keeps its first callback, so go through a ref to reach this render's draft
+    onSignedIn: () => void openToolRef.current(),
+  });
+  const openToolRef = useRef(openTool);
+  openToolRef.current = openTool;
   const gate: { label: string; ok: boolean } = useMemo(() => {
     if (step === 0 && !onModels) {
       if (!picked) return { label: "Pick a tool", ok: false };
@@ -323,6 +344,7 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
     if (step === 2) return { label: "Close", ok: true };
     if (step === 0) {
       if (mapping) return { label: "Getting ready...", ok: false };
+      if (builtinsOnly && draft) return draft.inGrant ? { label: `Open ${toolName}`, ok: true } : { label: allow.open ? "Waiting for One" : `Allow ${toolName}`, ok: !allow.open };
       if (!picks.length) return { label: "Pick at least one", ok: false };
       if (mappedPicks && selected.length) return { label: "Continue", ok: true };
       return { label: `Set up ${picks.length} ${picks.length === 1 ? "pick" : "picks"}`, ok: true };
@@ -330,11 +352,12 @@ export function NewProfileSheet({ onClose }: { onClose: () => void }) {
     const label = saving ? "Saving..." : draft && !draft.inGrant ? "Save, then allow it" : "Save and start reading";
     return { label, ok: !saving && !checking && blocking === 0 && !!report?.ok };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, onModels, picked, creating, selected, rows, report, checking, saving, blocking, picks, mapping, mappedPicks]);
+  }, [step, onModels, picked, creating, selected, rows, report, checking, saving, blocking, picks, mapping, mappedPicks, builtinsOnly, allow.open]);
 
   const next = () => {
     if (!gate.ok) return;
     if (step === 0 && !onModels) void create();
+    else if (builtinsOnly && draft) { if (draft.inGrant) void openTool(); else allow.start(); }
     else if (step === 0 && !mappedPicks) void mapPicks();
     else if (step === 0) setStep(1);
     else if (step === 2) { if (finish) nav(`/sources/${finish.sourceIds[0]}`); else onClose(); }
