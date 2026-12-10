@@ -30,7 +30,8 @@ import { LoadError } from "@/components/ui/EmptyState";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
-import { COPY, meaningOffReason, meaningWaiting, MEANING_DB_REASON } from "@/lib/copy";
+import { COPY, MEANING_DB_REASON } from "@/lib/copy";
+import { meaningIsOff, MeaningOffBar, MeaningOffCard } from "@/components/MeaningOff";
 import { GettingStarted } from "@/components/onboarding/GettingStarted";
 import { ComingUp } from "@/components/onboarding/ComingUp";
 import { NothingShared } from "@/components/onboarding/NothingShared";
@@ -106,12 +107,7 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
           </p>
         </div>
 
-        {sources.data?.semantic && !sources.data.semantic.semantic && (sources.data.semantic.reason === "not_in_grant" || sources.data.semantic.reason === "error") && (
-          <div role="status" data-testid="home-meaning-off" className="flex flex-col gap-0.5 rounded-lg border border-warning-text/30 bg-warning-text/[0.07] px-3 py-2.5 text-xs">
-            <span><span className="font-medium">{COPY.meaningOff}</span> {meaningOffReason(sources.data.semantic.reason, sources.data.semantic.message)} {COPY.meaningOffResults}</span>
-            <span className="text-muted-foreground">{meaningWaiting(sources.data.semantic)}</span>
-          </div>
-        )}
+        {meaningIsOff(sources.data?.semantic) && <MeaningOffCard status={sources.data.semantic} />}
 
         {sources.isError ? (
           <LoadError what="Your sources" error={sources.error} onRetry={() => void sources.refetch()} retrying={sources.isFetching} className="rounded-lg border border-border" />
@@ -462,7 +458,7 @@ function Results({ box, q, scope, sort, time, setParam, setTime, onAsk }: {
         </div>
 
         {capability?.mode === "keyword" && <KeywordBanner reason={capability.reason} />}
-        {data && <SemanticBanner status={data.embedder} />}
+        {meaningIsOff(data?.embedder) && <MeaningOffBar status={data.embedder} />}
 
         <div ref={listRef} tabIndex={-1} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto outline-none" data-testid="results" data-loading={!data || placeholder ? "1" : "0"}>
           {data?.parsed.errors.length ? <p className="px-4 pt-2 text-11 text-warning-text">{data.parsed.errors[0]!.message}.</p> : null}
@@ -685,22 +681,6 @@ function KeywordBanner({ reason }: { reason?: string }) {
       <span className="flex-1">{COPY.meaningOff} {why}. {COPY.meaningOffResults}</span>
       <Link to="/settings/search" className="font-medium underline-offset-2 hover:underline">Settings</Link>
       <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => { sessionStorage.setItem("search.kwbanner", "1"); setHidden(true); }}>Dismiss</button>
-    </div>
-  );
-}
-
-/** The vector arm did not run for this search (D41): say why, once per session, with the way to fix it. */
-function SemanticBanner({ status }: { status: SearchResponse["embedder"] }) {
-  const key = `search.sembanner.${status.reason}`;
-  const [hidden, setHidden] = useState(() => sessionStorage.getItem(key) === "1");
-  if (status.semantic || (status.reason !== "not_in_grant" && status.reason !== "error") || hidden) return null;
-  return (
-    <div role="status" data-testid="semantic-banner" className="flex h-9 shrink-0 items-center gap-3 border-b border-border bg-warning-text/[0.07] px-4 text-xs">
-      <span className="min-w-0 flex-1 truncate" title={meaningWaiting(status)}>{COPY.meaningOff} {meaningOffReason(status.reason, status.message)}{status.reason === "error" ? ` ${COPY.meaningOffResults}` : ""}</span>
-      {status.reason === "not_in_grant"
-        ? <a href="https://app.withone.ai/connections" target="_blank" rel="noreferrer" className="shrink-0 font-medium underline-offset-2 hover:underline">{COPY.manageInOne}</a>
-        : <Link to="/settings/search" className="shrink-0 font-medium underline-offset-2 hover:underline">Settings</Link>}
-      <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => { sessionStorage.setItem(key, "1"); setHidden(true); }}>Dismiss</button>
     </div>
   );
 }

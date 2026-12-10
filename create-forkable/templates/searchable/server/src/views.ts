@@ -97,9 +97,9 @@ export async function sourcesResponse(deps: Deps, user: UserRow, tz?: string): P
   return { semantic, sources: list, available, notInApp, banner, ...(await freshnessFields(deps, user.id, tz)) };
 }
 
-/** "Search by meaning is off. Searchable has no access to OpenAI." */
+/** "Search by meaning is off. Connect OpenAI in One to turn it on." */
 export function semanticOffText(s: { reason: string | null; message: string | null }): string {
-  return `Search by meaning is off.${s.message ? ` ${s.message}` : ""}${s.reason === "error" ? " Results match your words until it answers." : ""}`;
+  return `Search by meaning is off.${s.message ? ` ${s.message}` : ""}`;
 }
 
 export async function apiProfile(deps: Deps, profileId: string, userId: string): Promise<ApiProfile> {

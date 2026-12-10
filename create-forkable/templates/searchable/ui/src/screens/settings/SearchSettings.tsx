@@ -11,7 +11,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
 import { Switch } from "@/components/ui/Switch";
 import { SectionTitle, Segmented, Select, SettingRow, SettingsCard } from "./SettingsLayout";
-import { COPY, meaningOffReason, meaningState, meaningWaiting, PRIORITY } from "@/lib/copy";
+import { COPY, meaningState, PRIORITY } from "@/lib/copy";
+import { meaningIsOff, MeaningOffCard } from "@/components/MeaningOff";
 import { errorToast } from "@/lib/errors";
 
 /** The AI that reads for meaning. The label is the company; the exact model shows under the row. */
@@ -37,14 +38,7 @@ export function MeaningNote({ me, offerPick }: { me: Pick<MeResponse, "capabilit
       </p>
     );
   }
-  if (m.on && live && !live.semantic && (live.reason === "not_in_grant" || live.reason === "error")) {
-    return (
-      <div className="flex flex-col gap-1 rounded-md border border-warning-text/30 bg-warning-text/[0.06] p-3 text-xs" role="status" data-testid="meaning-note" data-on="false">
-        <p><span className="font-medium text-warning-text">{COPY.meaningOff}</span> {meaningOffReason(live.reason, live.message)} Results still come back, matched by your words.</p>
-        <p className="text-muted-foreground">{meaningWaiting(live)}</p>
-      </div>
-    );
-  }
+  if (m.on && meaningIsOff(live)) return <MeaningOffCard status={live} />;
   if (m.on) {
     return (
       <p className="text-xs text-muted-foreground" data-testid="meaning-note" data-on="true">

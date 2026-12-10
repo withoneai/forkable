@@ -182,10 +182,10 @@ const health = new Map<string, { ok: boolean; reason: SemanticOffReason | null; 
 /** What went wrong, for a person (plain, E-28) and for the log (the provider's own words, `raw`). */
 function failureOf(e: unknown, spec: EmbedderSpec): { reason: SemanticOffReason; message: string; raw?: string } {
   const name = platformName(spec.provider);
-  if (e instanceof NotConnected || e instanceof BlockedByGrant) return { reason: "not_in_grant", message: `Searchable has no access to ${name}. Connect ${name} in One and allow it for Searchable.` };
+  if (e instanceof NotConnected || e instanceof BlockedByGrant) return { reason: "not_in_grant", message: `Connect ${name} in One to turn it on.` };
   const code = (e as { code?: string })?.code;
   if (code === "reconnect_required") return { reason: "not_in_grant", message: `Sign in with One again so Searchable can use ${name}.` };
-  return { reason: "error", message: `${name} did not answer. Searchable tries again by itself.`, raw: String((e as Error)?.message ?? e).slice(0, 160) };
+  return { reason: "error", message: `${name} is not answering. Searchable keeps trying.`, raw: String((e as Error)?.message ?? e).slice(0, 160) };
 }
 
 function noteEmbed(userId: string, spec: EmbedderSpec, e: unknown | null): void {

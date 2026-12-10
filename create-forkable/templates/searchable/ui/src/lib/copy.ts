@@ -3,7 +3,7 @@
 // word list is in AGENTS.md ("Words on screen") and `pnpm check:copy` fails when a
 // builder word comes back. Real terms (profile, model, grant, embedding) stay in
 // the Advanced disclosures, the Cheatsheet, /setup/connect and the developer docs.
-import type { Capability, MeResponse, SemanticOffReason, SourceStatus } from "@/contract/api-types";
+import type { Capability, MeResponse, SourceStatus } from "@/contract/api-types";
 
 /** The group name for VIPs, Needs you, Waiting, FYI and Low, everywhere it shows. */
 export const PRIORITY = "Priority";
@@ -44,6 +44,14 @@ export const COPY = {
   meaningOff: "Search by meaning is off.",
   meaningSample: "Search by meaning is off in the sample. Results match your words.",
   meaningOffResults: "Results match your words.",
+  // when it is off and the person can fix it: one title, one sentence, one button
+  meaningTurnOn: "Turn on search by meaning",
+  meaningConnect: (name: string) => `Connect ${name}`,
+  meaningConnectBody: (name: string) => `Connect ${name} to find what you mean, not only the exact words.`,
+  meaningNotAnswering: (name: string) => `${name} is not answering`,
+  meaningNotAnsweringBody: "Search matches exact words until it is back. Searchable keeps trying.",
+  meaningConnected: (name: string) => `${name} connected`,
+  meaningConnectedDetail: "Search by meaning turns on within a minute.",
   wordsAndMeaning: "Words and meaning",
   wordsOnly: "Words only",
   // the judgment model (Jev): everyday screens say what it did; its name stays in tooltips and Settings
@@ -83,23 +91,6 @@ export const MEANING_DB_REASON: Record<NonNullable<Capability["reason"]>, string
   forced: "It is turned off on purpose for now",
   embedding_not_granted: "Searchable has no access to an AI that reads for meaning",
 };
-
-/** Why search by meaning did not run for one search. */
-export function meaningOffReason(reason: SemanticOffReason | string | null | undefined, message?: string | null): string {
-  if (message) return message;
-  if (reason === "not_in_grant") return "Searchable has no access to the AI that reads for meaning.";
-  if (reason === "sample") return "The sample matches words only.";
-  if (reason === "keyword_mode") return "This database matches words only.";
-  return "The AI that reads for meaning did not answer.";
-}
-
-/** "1,204 pieces wait to be read for meaning. Searchable asks again at 3:15 PM, and catches up by itself once it works." */
-export function meaningWaiting(s: { pending?: number; nextTryAt?: string | null }): string {
-  const n = s.pending ?? 0;
-  const waits = n ? `${n.toLocaleString()} ${n === 1 ? "piece waits" : "pieces wait"} to be read for meaning. ` : "";
-  const at = s.nextTryAt ? `Searchable asks again at ${new Date(s.nextTryAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : "Searchable asks again soon";
-  return `${waits}${at}, and catches up by itself once it works.`;
-}
 
 /**
  * Whether search by meaning runs, from one place, so Settings, Database and home agree:

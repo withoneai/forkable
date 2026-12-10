@@ -47,7 +47,7 @@ export async function deepHealth(deps: Deps): Promise<DoctorReport & { version: 
     if (!st) continue;
     checks.push(st.semantic
       ? { id: `meaning_${u}`, label: "Search by meaning", status: "ok", detail: `on (${st.model})${st.pending ? `, ${st.pending} pieces waiting` : ""}` }
-      : { id: `meaning_${u}`, label: "Search by meaning", status: st.reason === "keyword_mode" ? "info" : "warn", detail: `off: ${st.message ?? st.reason}${st.pending ? ` ${st.pending} pieces wait.` : ""}`, fix: st.reason === "not_in_grant" ? `Connect ${st.platform ? platformName(st.platform) : "an embedding provider"} in One and allow it for Searchable.` : undefined });
+      : { id: `meaning_${u}`, label: "Search by meaning", status: st.reason === "keyword_mode" ? "info" : "warn", detail: `off: ${st.message ?? st.reason}${st.pending ? ` ${st.pending} pieces wait.` : ""}`, fix: st.reason === "not_in_grant" ? `Connect ${st.platform ? platformName(st.platform) : "an embedding provider"} in One.` : undefined });
   }
   return { ...doctorReport(checks), version: deps.version };
 }
