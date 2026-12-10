@@ -22,7 +22,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-9be3bf?style=flat-square&labelColor=0b0c0a"></a>
   <a href="https://www.npmjs.com/package/create-forkable"><img alt="create-forkable on npm" src="https://img.shields.io/npm/v/create-forkable?style=flat-square&color=9be3bf&labelColor=0b0c0a&label=create-forkable"></a>
-  <a href="https://withone.ai"><img alt="Built on One Connect" src="https://img.shields.io/badge/built%20on-One%20Connect-9be3bf?style=flat-square&labelColor=0b0c0a"></a>
+  <a href="https://github.com/withoneai/connect"><img alt="Built on One Connect" src="https://img.shields.io/badge/built%20on-One%20Connect-9be3bf?style=flat-square&labelColor=0b0c0a"></a>
 </p>
 
 **Start with a complete app.** Forkable is a set of working apps you can copy, run on sample data and make yours. Sign-in and integrations come built in. Each person signs in with One and connects their own tools, so your app works with their data from the first day.
@@ -129,5 +129,5 @@ MIT licensed. See [LICENSE](LICENSE). The Forkable name and marks in `site/publi
     </picture>
   </a>
   <br>
-  <sub>Forkable is made by <a href="https://withone.ai">One</a>. Built on One Connect. Secured by One.</sub>
+  <sub>Forkable is made by <a href="https://withone.ai">One</a>. Built on <a href="https://github.com/withoneai/connect">One Connect</a>. Secured by One.</sub>
 </p>
