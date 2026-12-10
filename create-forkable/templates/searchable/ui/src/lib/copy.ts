@@ -47,7 +47,17 @@ export const COPY = {
   // when it is off and the person can fix it: one title, one sentence, one button
   meaningTurnOn: "Find it without the exact words",
   meaningConnect: (name: string) => `Connect ${name}`,
-  meaningConnectBody: (name: string) => `Search for “pricing pushback” and find the email where they said it was too expensive. Connect ${name} and Searchable understands what you mean, across every search.`,
+  meaningConnectBody: (name: string) => `Connect ${name} and Searchable understands what you mean, across every search.`,
+  // the example the card shows: the same search, matched by words and by meaning
+  meaningExampleQuery: "pricing pushback",
+  meaningExampleNone: "Nothing found",
+  meaningExampleTitle: "Re: Renewal quote",
+  meaningExampleSnippet: "“Honestly, this is more than we budgeted for.”",
+  meaningByMeaning: "By meaning",
+  meaningFoot: (name: string) => `Secured by One. Uses your own ${name} account.`,
+  meaningWaitingForOne: "Waiting for One",
+  meaningTurningOn: "Turning it on",
+  notNow: "Not now",
   meaningNotAnswering: (name: string) => `${name} is not answering`,
   meaningNotAnsweringBody: "Search matches exact words until it is back. Searchable keeps trying.",
   meaningConnected: (name: string) => `${name} connected`,

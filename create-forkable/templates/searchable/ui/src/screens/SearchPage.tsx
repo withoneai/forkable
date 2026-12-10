@@ -107,7 +107,7 @@ function Home({ box, onCommit, onAsk }: { box: React.RefObject<SearchBoxHandle |
           </p>
         </div>
 
-        {meaningIsOff(sources.data?.semantic) && <MeaningOffCard status={sources.data.semantic} />}
+        {meaningIsOff(sources.data?.semantic) && <MeaningOffCard status={sources.data.semantic} hideKey="home" />}
 
         {sources.isError ? (
           <LoadError what="Your sources" error={sources.error} onRetry={() => void sources.refetch()} retrying={sources.isFetching} className="rounded-lg border border-border" />
