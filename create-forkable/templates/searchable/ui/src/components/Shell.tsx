@@ -288,7 +288,7 @@ function ShellInner() {
               <span className="truncate">
                 {down ? "Can't reach Searchable"
                   : indexing
-                  ? `Updating ${indexing.name} ${indexing.health.progress?.estimate ? `${Math.round(((indexing.health.progress.done ?? 0) / indexing.health.progress.estimate) * 100)}%` : ""}`
+                  ? `Updating ${indexing.name}${indexing.health.progress?.estimate ? ` ${Math.min(99, Math.floor(((indexing.health.progress.done ?? 0) / indexing.health.progress.estimate) * 100))}%` : ""}`
                   : needs.length ? `${needs.length === 1 ? platformName(needs[0]!.platform) : `${needs.length} sources`} need${needs.length === 1 ? "s" : ""} attention`
                   // no sources yet: never "all up to date" (critic 3)
                   : !(sources.data?.sources ?? []).length ? (sources.data?.settingUp ? "Getting your tools ready" : "Nothing shared yet")
