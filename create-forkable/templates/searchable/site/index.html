@@ -125,6 +125,19 @@
         document.documentElement.classList.toggle("dark", dark);
       })();
     </script>
+    <script>
+      // Google Tag Manager for One's own site only. Forks of this template and
+      // local dev never load it, so they don't report into One's container.
+      if (location.hostname === "searchable.forkable.dev") {
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { dataLayer.push(arguments); };
+        gtag("js", new Date());
+        var gtm = document.createElement("script");
+        gtm.async = true;
+        gtm.src = "https://www.googletagmanager.com/gtm.js?id=GTM-MJL4B45M";
+        document.head.appendChild(gtm);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
