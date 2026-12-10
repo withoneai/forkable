@@ -22,6 +22,7 @@ import { LoadError } from "@/components/ui/EmptyState";
 import { NewProfileSheet } from "./NewProfileSheet";
 import { COPY } from "@/lib/copy";
 import { errorToast } from "@/lib/errors";
+import { meaningIsOff, MeaningOffCard } from "@/components/MeaningOff";
 
 export function IntegrationsSettings() {
   const splat = useParams()["*"] ?? "";
@@ -93,7 +94,7 @@ export function IntegrationsSettings() {
         </div>
       </div>
 
-      {banner && (
+      {banner && !banner.sourceId && meaningIsOff(data?.semantic) ? <MeaningOffCard status={data.semantic} /> : banner && (
         <div role="alert" className="flex items-center gap-3 rounded-lg border border-warning-text/30 bg-warning-text/[0.07] px-3 py-2.5 text-13">
           <AlertTriangle className="size-4 shrink-0 text-warning-text" />
           <span className="min-w-0 flex-1">{banner.text}</span>

@@ -64,7 +64,7 @@ describe("search quality on the Acme sample", () => {
       assert.equal(r.embedder.semantic, false);
       assert.equal(r.embedder.reason, "not_in_grant");
       assert.equal(r.embedder.platform, "openai");
-      assert.equal(r.embedder.message, "Searchable has no access to OpenAI. Connect OpenAI in One and allow it for Searchable.");
+      assert.equal(r.embedder.message, "Connect OpenAI in One to turn it on.");
       const st = await semanticStatus(real, "usr_real");
       assert.equal(st.reason, "not_in_grant", "the status (sources, banner) remembers it without calling anything");
     });
@@ -82,7 +82,7 @@ describe("search quality on the Acme sample", () => {
       forgetGrant("usr_real");
       const r = await hybridSearch(real, "usr_real", { q: "pricing", limit: 5 });
       assert.equal(r.embedder.reason, "error");
-      assert.match(r.embedder.message ?? "", /OpenAI did not answer/);
+      assert.match(r.embedder.message ?? "", /OpenAI is not answering/);
       fail = false;
       const ok = await hybridSearch(real, "usr_real", { q: "pricing again", limit: 5 });
       assert.equal(ok.embedder.semantic, true);

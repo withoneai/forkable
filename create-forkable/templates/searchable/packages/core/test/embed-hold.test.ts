@@ -140,3 +140,43 @@ describe("a search's query embed is time-boxed (E-11)", () => {
     assert.equal((await semanticStatus(ctx, userId)).semantic, true);
   });
 });
+
+describe("OpenAI removed in One shows without a call to it", () => {
+  let b: Awaited<ReturnType<typeof testDb>>;
+  const userId = "usr_grantgone";
+  before(async () => {
+    b = await testDb("grantgone");
+    resetSemanticHealth(); forgetGrant(userId); resetBudgets();
+    await b.db.insert(users).values({ id: userId, name: "Dana Oyelaran", email: "dana@acme.com", isSample: false }).onConflictDoNothing();
+  });
+  after(async () => { await b.done(); });
+
+  it("gone from the connections: off and not_in_grant; back: on again", async (t) => {
+    if (b.capability.mode !== "hybrid") return t.skip("keyword-only database");
+    const gmail = { key: "live::gmail::g1", platform: "gmail", title: "dana@acme.com", access: {} };
+    const openai = { key: "live::openai::o1", platform: "openai", title: "OpenAI", access: {} };
+    let list = [gmail, openai];
+    let calls = 0;
+    const client = {
+      isConnected: async () => true,
+      listConnections: async () => list,
+      runAction: async () => { calls++; throw new Error("no call expected"); },
+    } as unknown as OneConnectKeyClient;
+    const ctx: EngineCtx = { db: b.db, oneConnect: client, capability: b.capability, transport: null, settingsFor: async () => SETTINGS, emit() {}, log() {}, now: () => new Date() };
+    assert.equal((await semanticStatus(ctx, userId)).semantic, true);
+    list = [gmail];
+    forgetGrant(userId);
+    const off = await semanticStatus(ctx, userId);
+    assert.equal(off.semantic, false);
+    assert.equal(off.reason, "not_in_grant");
+    assert.match(off.message ?? "", /Connect OpenAI in One/);
+    list = [gmail, openai];
+    forgetGrant(userId);
+    assert.equal((await semanticStatus(ctx, userId)).semantic, true);
+    // a failed or empty list says nothing
+    list = [];
+    forgetGrant(userId);
+    assert.equal((await semanticStatus(ctx, userId)).semantic, true);
+    assert.equal(calls, 0);
+  });
+});
