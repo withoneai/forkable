@@ -5,11 +5,11 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ExternalLink, Link2, X } from "lucide-react";
 import { useConnectMore } from "@/lib/connectMore";
-import type { AccessResponse, LedgerRow } from "@/contract/api-types";
+import type { AccessResponse, ApiSource, LedgerRow } from "@/contract/api-types";
 import { api } from "@/lib/api";
 import { keys, useAccess, useLedger, useSources } from "@/lib/queries";
 import { toast } from "@/lib/toast";
-import { cn, fmtClock, fmtDateTime, platformName } from "@/lib/utils";
+import { cn, fmtClock, fmtDateTime, fmtNum, platformName } from "@/lib/utils";
 import { SourceLogo } from "@/components/SourceLogo";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -17,7 +17,9 @@ import { ConfirmButton } from "@/components/ui/ConfirmButton";
 import { IconButton } from "@/components/ui/IconButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { LoadError } from "@/components/ui/EmptyState";
-import { COPY, HELPER_TEXT } from "@/lib/copy";
+import { COPY, HELPER_TEXT, STATUS_WORD } from "@/lib/copy";
+import { HealthDot } from "@/components/Shell";
+import { NEEDS_SIGN_IN, accountsOf } from "@/lib/grantAccounts";
 import { errorToast } from "@/lib/errors";
 
 const ACTORS: { key: string; label: string }[] = [
@@ -102,7 +104,7 @@ export function Access() {
                   {a.readOnly && <Badge tone="outline">Read only</Badge>}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Connected by <span className="text-foreground">{a.grantedBy.name ?? a.grantedBy.email ?? "you"}</span>. Searchable reads <span className="tnum" data-testid="tools-count">{readCount ?? groups.tools.length}</span> of your tools{groups.helpers.length > 0 && <> and uses <span className="tnum">{groups.helpers.length}</span> AI helpers behind the scenes</>}. Kept in your One account.
+                  Connected by <span className="text-foreground">{a.grantedBy.name ?? a.grantedBy.email ?? "you"}</span>. Searchable reads <span className="tnum" data-testid="tools-count">{readCount ?? groups.tools.length}</span> of your tools{groups.helpers.length > 0 && <> and uses <span className="tnum">{groups.helpers.length}</span> AI {groups.helpers.length === 1 ? "helper" : "helpers"} behind the scenes</>}. Kept in your One account.
                 </p>
                 <p className="text-11 text-muted-foreground">Disconnect stops Searchable from using your access on this computer. To end it everywhere, remove it in your One account.</p>
               </div>
@@ -119,10 +121,10 @@ export function Access() {
           {a && (
             <section className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                <h2 className="text-13 font-semibold">What Searchable can read</h2>
-                <p className="text-xs text-muted-foreground">{a.mode === "fixture" ? "Searchable can read. It has no action that sends, edits or deletes." : "Searchable only reads, whatever your access in One allows. You can narrow it there."} Everything listed is allowed.</p>
+                <h2 className="text-13 font-semibold">What Searchable reads</h2>
+                <p className="text-xs text-muted-foreground">Searchable only reads. It never sends, changes or deletes anything.</p>
               </div>
-              <Actions platforms={groups.tools} onReceipt={a.mode === "fixture" ? () => void showReceipt() : null} busy={busy} />
+              <Accounts platforms={groups.tools} sources={sourceList ?? []} onConnect={connect.start} />
               {a.mode === "fixture" && (
                 <button type="button" onClick={() => void showReceipt()} disabled={busy} data-testid="write-row"
                   className="w-fit text-left text-11 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
@@ -244,45 +246,47 @@ function actorLabel(a: LedgerRow["actor"]): string {
   return ({ indexer: "Updates", assistant: "Assistant", mapper: "New source", classifier: COPY.judgeActivity, embedder: "Search by meaning", user: "You", api: "Apps you connected", mcp: "Agents" } as const)[a] ?? a;
 }
 
-function Actions({ platforms, onReceipt, busy }: { platforms: AccessResponse["platforms"]; onReceipt: (() => void) | null; busy: boolean }) {
+/** "threads", "contacts, companies and deals": what Searchable reads in a tool, from its read actions. */
+function readsOf(p: AccessResponse["platforms"][number]): string {
+  const nouns = groupActions(p.actions.filter((x) => x.level === "read" && x.granted)).map(({ x }) =>
+    actionText(x.title, x.verb).replace(/, to make them searchable$/, "").replace(new RegExp(`^${p.name} `, "i"), "").trim());
+  const u = [...new Set(nouns.filter(Boolean))];
+  return u.length > 1 ? `${u.slice(0, -1).join(", ")} and ${u[u.length - 1]}` : u[0] ?? "";
+}
+
+function Accounts({ platforms, sources, onConnect }: { platforms: AccessResponse["platforms"]; sources: ApiSource[]; onConnect: () => void }) {
   return (
-    <div className="@container overflow-hidden rounded-lg border border-border bg-card" data-testid="actions">
-      {platforms.map((p) => (
-        <div key={p.platform} className="flex flex-col gap-1.5 border-b border-border px-3 py-2.5 last:border-b-0 @xl:flex-row @xl:gap-3">
-          <div className="flex shrink-0 items-start gap-2 pt-1 @xl:w-[13rem]">
-            <SourceLogo platform={p.platform} size={16} />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-13 font-medium">{p.name}</span>
-              {/* every account of the platform, one per line ("dana@acme.com · dana@acme.dev" from the server) */}
-              {p.connectionLabel.split(" · ").filter(Boolean).map((l) => <span key={l} className="truncate text-11 text-muted-foreground" title={l}>{l}</span>)}
-            </span>
-          </div>
-          <ul className="flex min-w-0 flex-1 flex-col gap-1" data-testid="read-actions">
-            {groupActions(p.actions).filter(({ x }) => !(onReceipt && !x.granted && x.level === "write")).map(({ x, ids }) => {
-              const line = (
-                <>
-                  <span className={cn("min-w-0 flex-1 text-xs", !x.granted && "text-muted-foreground")}>
-                    <span className="font-semibold text-foreground">{x.verb}</span> {actionText(x.title, x.verb)}
-                  </span>
-                  {!x.granted && <Badge tone="outline">{COPY.notAllowed}</Badge>}
-                </>
-              );
-              return (
-                <li key={x.actionId}>
-                  {onReceipt && !x.granted && x.level === "write" ? (
-                    <button type="button" onClick={onReceipt} disabled={busy} className="group flex min-h-7 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-faint px-2 py-1 text-left transition-colors hover:bg-card-hover" title="Try it and see the receipt" data-testid="write-row">
-                      {line}
-                      <span className="text-11 font-medium underline-offset-2 group-hover:underline">See the receipt</span>
-                    </button>
-                  ) : (
-                    <div className="flex min-h-7 items-center gap-3 px-2 py-1" title={ids.length > 1 ? `${ids.length} calls behind this` : undefined}>{line}</div>
-                  )}
+    <div className="overflow-hidden rounded-lg border border-border bg-card" data-testid="actions">
+      {platforms.map((p) => {
+        const accounts = accountsOf(p.platform, p.name, sources);
+        const reads = readsOf(p);
+        return (
+          <div key={p.platform} className="flex flex-col gap-1 border-b border-border px-3 py-2.5 last:border-b-0">
+            <div className="flex min-h-6 items-center gap-2">
+              <SourceLogo platform={p.platform} size={16} />
+              <span className="text-13 font-semibold">{p.name}</span>
+              {reads && <span className="truncate text-xs text-muted-foreground">Reads {reads}</span>}
+            </div>
+            <ul className="flex flex-col" data-testid="read-actions">
+              {accounts.length === 0 ? (
+                <li className="flex min-h-8 items-center gap-3 pl-6">
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">Connected, but not part of your search yet.</span>
+                  <a href="/settings/integrations" className="inline-flex h-7 shrink-0 items-center rounded-md border border-border-strong px-2.5 text-xs transition-colors hover:bg-card-hover">Add to search</a>
                 </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+              ) : accounts.map((acc) => (
+                <li key={acc.label} className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 pl-6">
+                  <span className="min-w-[12rem] flex-1 truncate text-13" title={acc.label}>{acc.label}</span>
+                  <span className="flex w-[9.5rem] shrink-0 items-center gap-2 text-xs text-muted-foreground"><HealthDot status={acc.status} />{STATUS_WORD[acc.status]}</span>
+                  <span className="tnum w-[7rem] shrink-0 text-right text-xs text-muted-foreground">{acc.items ? `${fmtNum(acc.items)} items` : ""}</span>
+                  <span className="flex w-[7.5rem] shrink-0 justify-end">
+                    {NEEDS_SIGN_IN.includes(acc.status) && <Button size="sm" onClick={onConnect}>Connect again</Button>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

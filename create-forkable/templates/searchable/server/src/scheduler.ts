@@ -99,9 +99,11 @@ export function createScheduler(deps: Deps): Scheduler {
     const running = inFlight.get(sourceId);
     if (running) return running;
     const p = (async () => {
-      const [s] = await deps.db.select({ userId: sources.userId, itemCount: sources.itemCount }).from(sources).where(eq(sources.id, sourceId));
+      const [s] = await deps.db.select({ userId: sources.userId, itemCount: sources.itemCount, lastFullPassAt: sources.lastFullPassAt }).from(sources).where(eq(sources.id, sourceId));
       if (!s) return null;
-      estimates.set(sourceId, opts.estimate ?? (s.itemCount || null));
+      // A share of the whole only means something on a first read. Progress counts every item the source
+      // holds, so on a later update it starts near the old total and climbs past it (the sidebar showed 122%).
+      estimates.set(sourceId, s.lastFullPassAt ? null : (opts.estimate ?? (s.itemCount || null)));
       queued.add(sourceId);
       await emitHealth(s.userId, sourceId);
       const release = await slot().finally(() => queued.delete(sourceId));

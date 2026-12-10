@@ -177,7 +177,7 @@ await step("New profile for Zendesk to a saved source with a first run", async (
 
 await step("Access lists the grant", async () => {
   await page.goto(`${base}/access`);
-  await page.getByText(/Searchable can read/).first().waitFor();
+  await page.getByText(/What Searchable reads/).first().waitFor();
   await page.getByTestId("actions").waitFor();
   const granted = await page.getByTestId("actions").locator("li").count();
   expect(granted >= 5, `expected granted read actions, got ${granted}`);
