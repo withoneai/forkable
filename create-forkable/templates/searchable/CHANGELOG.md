@@ -4,6 +4,17 @@ Each release of the Searchable template (called Search before 2026-12-07). To ta
 `npm create forkable@latest update` in the fork's folder (README, "Update your fork").
 The version is in `forkable.json` (`starter`) and every `package.json`.
 
+## Sign in with One works with nothing set up (2026-12-09, in create-forkable 0.7.3)
+
+- A fresh fork signs people in on Searchable's own Connect app. No `pnpm connect`, nothing to paste: start Searchable and press Sign in with One.
+- It runs in token mode: each person's access and refresh token are sealed on this computer (a new table, `connect_tokens`, the key in your Keychain or `~/.searchable/connect-seal.key`). Only the code exchange and the refresh go through Searchable's broker, which holds the app's secret. Every other call goes straight to One.
+- On Searchable's app every person who signs in counts against the One plan of the people who run it. A fork that expects real traffic makes its own app with `pnpm connect`, as before.
+- `SEARCHABLE_CONNECT` picks the app. Unset: your own app when it is set up, else Searchable's. `default`: always Searchable's, and your own app's values are never read. `own`: yours. `off`: the Acme sample only. An own app you already set up keeps working exactly as before when the setting is unset.
+- Exports never carry sign-in material (sessions, sign-in tokens, the sealed pairs), a person's export holds only their own data, and the Acme sample cannot export or delete a real person's data even after their sign-in ended.
+- Ending a sign-in (Disconnect, or One ending it) now ends everything at once: every browser where you were signed in, every AI app and CLI sign-in, in one step.
+- After this update, a sign-in made before Searchable recorded which Connect app made it asks you to sign in once more.
+- Database updates for the `connect_tokens` table and a column on `sessions`. Nothing to run.
+
 ## PGlite, an optional database engine (2026-12-09, in create-forkable 0.7.2)
 
 - Set `SEARCHABLE_DB=pglite` and Searchable runs on PGlite, Postgres compiled to WASM inside the Searchable process. No Postgres program is started. Leave it unset and nothing changes: the embedded Postgres stays the default, and `SEARCHABLE_DATABASE_URL` still points at your own Postgres.

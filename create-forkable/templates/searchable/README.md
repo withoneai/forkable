@@ -196,18 +196,26 @@ pnpm dev     # the full app at http://localhost:5680, click "Try the Acme sample
 
 ### 3. Connect your own tools
 
+Sign in with One works as soon as you fork. Forkable is made by [One](https://withone.ai), and Searchable signs people in with One Connect, on Searchable's own Connect app by default: start `pnpm dev`, open http://localhost:5680 and press **Sign in with One**. Nothing to paste. Each person's sign-in stays on this computer, sealed. Only the two token requests go through Searchable's small broker (`connect-broker/`), which holds the app's secret.
+
+On Searchable's app, every person who signs in counts against the One plan of the people who run it. That is fine for you and a few people. If your Searchable will have real traffic, make a Connect app of your own:
+
 ```sh
 pnpm connect
 ```
 
-Forkable is made by [One](https://withone.ai), and Searchable signs people in with One Connect. `pnpm connect` walks you through making Searchable's Connect app in four steps.
+`pnpm connect` walks you through making your own Connect app in four steps.
 
 1. **One CLI.** It checks for the One CLI. If this project does not have it, it asks, then installs it into this project as a dev dependency. Nothing global.
 2. **Log in.** It logs you in to One in your browser.
 3. **Approve.** It opens the approval page for the app described in `one.connect.ts`. You check it and press Approve. The CLI writes the app's ids to `.env`. The app asks for everything. Each person sees every tool they have connected in One, picks what Searchable may use and can narrow it. Adding a source never means updating the app. Searchable itself only reads.
 4. **Paste the secrets.** The approval page shows a client secret and a Connect key, one time only. With `pnpm dev` running, paste them at http://localhost:5680/setup/connect (it opens there for you). They go into your macOS Keychain (anywhere else, into `~/.searchable/connect.env` with mode 0600), and sign-in turns on without a restart. Keep them out of `.env`, git and chat.
 
-`pnpm connect --no-open` prints the approval link instead of opening it. Run `pnpm connect` again whenever the manifest changes, and it updates the same app. The redirect URI is `http://localhost:52289/api/one/callback`. The server stays on 52289, and the redirect never changes.
+`pnpm connect --no-open` prints the approval link instead of opening it. Run `pnpm connect` again whenever the manifest changes, and it updates the same app.
+
+Once its two secrets are saved, every sign-in on this computer uses your app (with `SEARCHABLE_CONNECT` unset). `SEARCHABLE_CONNECT=own` insists on your app (sign-in stays off until it is finished), `SEARCHABLE_CONNECT=default` always uses Searchable's app and never reads your own app's values, and `SEARCHABLE_CONNECT=off` turns sign-in off for the Acme sample only.
+
+The redirect URI is `http://localhost:52289/api/one/callback`. The server stays on 52289, and the redirect never changes (Searchable's own app knows only that one).
 
 Sign in with One, connect your tools in the three-step consent, and indexing starts. Embeddings, Jev and the AI run on your grant too. Connect an embeddings provider (OpenAI, Gemini, Cohere or Mistral), TypeSafe and Anthropic in One and grant them to Searchable. Without an embeddings grant it runs keyword-only and Settings says so. Without TypeSafe, lanes come from rules.
 

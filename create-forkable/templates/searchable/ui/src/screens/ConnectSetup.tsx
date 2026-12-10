@@ -104,6 +104,8 @@ export function ConnectSetup() {
   const secretsSaved = !!s && ["ONE_CLIENT_SECRET", "ONE_CONNECT_KEY"].every((n) => s.fields.find((f) => f.name === n)?.saved);
   const where = s?.storage === "keychain" ? "your macOS Keychain" : "a file on this computer only you can read";
   const [manual, setManual] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const onDefault = s?.mode === "default";
   const shownFields = FIELDS.filter((f) => manual || idSaved ? true : f.name !== "ONE_CLIENT_ID");
 
   return (
@@ -111,15 +113,17 @@ export function ConnectSetup() {
       <header className="flex h-12 shrink-0 items-center gap-2 px-5">
         <Logo size={18} />
         <span className="text-13 font-semibold tracking-tight">Searchable</span>
-        <span className="text-13 text-muted-foreground">/ Turn on sign-in</span>
+        <span className="text-13 text-muted-foreground">/ {onDefault ? "Sign-in" : "Turn on sign-in"}</span>
       </header>
       <main className="flex min-h-0 flex-1 justify-center overflow-y-auto px-5 py-8">
         <div className="slide-up flex w-full max-w-[720px] flex-col gap-6">
           <div className="flex flex-col gap-2">
             <Link to="/start" className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3" /> Back</Link>
-            <h1 className="text-xl font-display font-normal tracking-[-0.01em]">Turn on sign-in for your Searchable</h1>
+            <h1 className="text-xl font-display font-normal tracking-[-0.01em]">{onDefault ? "Sign-in for your Searchable" : "Turn on sign-in for your Searchable"}</h1>
             <p className="max-w-[620px] text-13 text-muted-foreground" data-testid="setup-lead">
-              People sign in to this Searchable with One and pick the tools it may read. Your AI agent can do most of this: ask it to run <code className="rounded bg-muted px-1 font-mono text-xs">pnpm connect</code>. You approve once in One and paste two values. They go to {s ? where : "this computer"}, never to a file in this project, and this page never shows them again.
+              {onDefault
+                ? "People sign in to this Searchable with One and pick the tools it may read. It already works on Searchable's own Connect app, so there is nothing to set up. You can switch to a Connect app of your own any time."
+                : <>People sign in to this Searchable with One and pick the tools it may read. Your AI agent can do most of this: ask it to run <code className="rounded bg-muted px-1 font-mono text-xs">pnpm connect</code>. You approve once in One and paste two values. They go to {s ? where : "this computer"}, never to a file in this project, and this page never shows them again.</>}
             </p>
           </div>
 
@@ -128,8 +132,14 @@ export function ConnectSetup() {
           {s && !s.available && (
             <p className="rounded-lg border border-border bg-card p-4 text-13 text-muted-foreground" data-testid="setup-unavailable">This page works on the computer that runs Searchable. A hosted Searchable reads its sign-in settings from the host.</p>
           )}
-          {s?.available && (
-            <>
+          {s?.available && (s.mode === "default" || s.mode === "off") && <DefaultCard s={s} onOpen={() => nav("/start")} />}
+          {s?.available && s.pinned && (
+            <p className="rounded-lg border border-border bg-card px-4 py-3 text-xs text-muted-foreground" data-testid="setup-pinned">
+              This copy of Searchable is set to {s.mode === "off" ? "keep sign-in off" : "always use Searchable's own Connect app"} (SEARCHABLE_CONNECT). To use a Connect app of your own, remove that setting and start Searchable again.
+            </p>
+          )}
+          {s?.available && !s.pinned && (
+            <OwnApp folded={s.mode === "default" || s.mode === "off"} open={ownOpen} onToggle={setOwnOpen}>
               {(s.configured || s.source === "env") && <Status s={s} onOpen={() => nav("/start")} />}
               <ol className="flex flex-col gap-3" aria-label="Steps" data-testid="setup-steps">
                 <Track n={1} done={idSaved} active={!idSaved} title="Make your Connect app" sub="One makes it from this project's settings. You approve it in your browser.">
@@ -166,11 +176,49 @@ export function ConnectSetup() {
                 <summary className="flex cursor-pointer list-none select-none items-center gap-2 px-4 py-3 text-13 font-medium [&::-webkit-details-marker]:hidden"><ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-100 group-open:rotate-90" />I already have a Connect app, or I'd rather use the One dashboard</summary>
                 <div className="border-t border-border px-4 py-4"><Steps redirectUri={s.redirectUri} /></div>
               </details>
-            </>
+            </OwnApp>
           )}
         </div>
       </main>
     </div>
+  );
+}
+
+/** Default mode: sign-in already works on Searchable's own Connect app. Off: the owner turned it off. */
+function DefaultCard({ s, onOpen }: { s: ConnectSetupResponse; onOpen: () => void }) {
+  if (s.mode === "off") {
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3" data-testid="default-card">
+        <span className="flex size-6 items-center justify-center rounded-full bg-muted text-muted-foreground"><ShieldCheck className="size-3.5" /></span>
+        <span className="flex-1 text-13"><span className="font-medium">Sign in with One is off on this computer.</span> <span className="text-muted-foreground">Only the Acme sample works. Remove SEARCHABLE_CONNECT=off to sign in on Searchable's own Connect app.</span></span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3" data-testid="default-card">
+      <div className="flex items-center gap-3">
+        <span className="flex size-6 items-center justify-center rounded-full bg-success-text/12 text-success-text"><Check className="size-3.5 stroke-[2.5]" /></span>
+        <span className="flex-1 text-13"><span className="font-medium">Signed in with Searchable's app (default).</span> <span className="text-muted-foreground">Sign in with One works now. Nothing to paste.</span></span>
+        {s.signIn && <Button variant="primary" trailing={<ArrowRight className="size-3.5" />} onClick={onOpen}>Sign in</Button>}
+      </div>
+      <p className="pl-9 text-xs text-muted-foreground">
+        Every person who signs in here counts against the One plan of the people who run Searchable's app. Fine for you and a few people. If you expect real traffic, use a Connect app of your own below.
+      </p>
+    </div>
+  );
+}
+
+/** The own-app steps: open as the page in own mode, a closed disclosure under the default card. */
+function OwnApp({ folded, open, onToggle, children }: { folded: boolean; open: boolean; onToggle: (v: boolean) => void; children: React.ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="group flex flex-col rounded-lg border border-border" open={open} onToggle={(e) => onToggle((e.target as HTMLDetailsElement).open)} data-testid="own-app">
+      <summary className="flex cursor-pointer list-none select-none items-center gap-2 px-4 py-3 text-13 font-medium [&::-webkit-details-marker]:hidden"><ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-100 group-open:rotate-90" />Use your own Connect app</summary>
+      <div className="flex flex-col gap-6 border-t border-border p-4">
+        <p className="text-xs text-muted-foreground">Ask your AI agent to run <code className="rounded bg-muted px-1 font-mono text-xs">pnpm connect</code>, or press Create below. Once your app's client secret and Connect key are saved, every sign-in on this computer uses your app instead.</p>
+        {children}
+      </div>
+    </details>
   );
 }
 

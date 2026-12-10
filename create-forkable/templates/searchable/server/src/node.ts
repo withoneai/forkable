@@ -18,8 +18,9 @@ import {
 } from "@searchable/core";
 import { createApp } from "./app.js";
 import { stopPendingLogins } from "./agents.js";
-import { applyStoredConnect, connectConfigured, homeMoveNote, loadEnv, connectEnvOf, ROOT, type ServerEnv } from "./config.js";
+import { applyStoredConnect, connectConfigured, connectModeOf, connectPinned, DEFAULT_PORT, homeMoveNote, loadEnv, connectEnvOf, ROOT, type ServerEnv } from "./config.js";
 import { createConnect, onConnected } from "./connect.js";
+import { dropAbandonedStages } from "./default-connect.js";
 import { applyPodConnect, ensurePodOwner, isPod, POD_OWNER_ID, readPodConfig } from "./pod.js";
 import { ConnectCreator } from "./connect-create.js";
 import { ConnectStore } from "./connect-store.js";
@@ -33,6 +34,18 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 export const VERSION: string = (() => {
   try { return (JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")) as { version?: string }).version ?? "0.0.0"; } catch { return "0.0.0"; }
 })();
+
+/** The start line's sign-in part, in plain words. */
+function signInLine(deps: Deps): string {
+  const mode = connectModeOf(deps.env);
+  if (mode === "pod") return "pod owner (One Connect)";
+  if (mode === "off") return "off (SEARCHABLE_CONNECT=off), the Acme sample only";
+  if (mode === "own") return connectConfigured(deps.env) ? `your own Connect app (${deps.connectSetup?.resolution.source === "store" ? "setup screen" : ".env + store"})` : "your own Connect app, not finished: open /setup/connect";
+  if (!deps.oneConnect) return "off: connect-broker/public.json is missing, open /setup/connect";
+  // the default app has one callback registered, on the pinned port
+  const why = deps.env.CONNECT === "default" ? "pinned by SEARCHABLE_CONNECT=default; your own app's values are not read" : "default, no own app set up";
+  return deps.env.PORT === DEFAULT_PORT ? `Searchable's Connect app (${why})` : `Searchable's Connect app (${why}), but it returns to port ${DEFAULT_PORT} only, so a real sign-in on ${deps.env.PORT} will not finish`;
+}
 
 export interface StartedServer { url: string; port: number; env: ServerEnv; deps: Deps; stop(): Promise<void> }
 
@@ -120,12 +133,12 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
   const pod = isPod() ? readPodConfig() : null;
   if (pod) {
     applyPodConnect(env, pod);
-    deps.oneConnect = createConnect(env, database.db);
+    deps.oneConnect = createConnect(env, database.db, { log });
     await ensurePodOwner(deps, pod);
   }
   // Connect: .env ids (pnpm connect) and the setup store (Keychain first), reloadable.
   const resolution = pod ? { values: {}, source: "store" as const, shadowedClientId: null } : await applyStoredConnect(env, store);
-  if (!pod) deps.oneConnect = createConnect(env, database.db);
+  if (!pod) deps.oneConnect = createConnect(env, database.db, { log });
   const creator = new ConnectCreator({
     root: env.ROOT, log,
     onApproved: async () => {
@@ -135,16 +148,24 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
     },
   });
   deps.connectSetup = {
-    store, resolution, envSnapshot: JSON.stringify(connectEnvOf(env)), creator,
+    // public ids only, and nothing at all while the app is pinned (audit 2 Low)
+    store, resolution, envSnapshot: connectPinned(env) ? "" : JSON.stringify(connectEnvOf(env)), creator,
     async reload() {
       if (pod) return;
-      const fromEnv = connectEnvOf(env);
+      const fromEnv = connectPinned(env) ? {} : connectEnvOf(env);
       this.resolution = await applyStoredConnect(env, store, fromEnv);
       this.envSnapshot = JSON.stringify(fromEnv);
-      deps.oneConnect = createConnect(env, database.db);
+      deps.oneConnect = createConnect(env, database.db, { log });
     },
   };
   deps.scheduler = createScheduler(deps);
+  // audit 2: one account per One user is enforced by a unique index; an older database with duplicates keeps
+  // starting without it, and says so once
+  void database.db.$client.query("select 1 from pg_indexes where indexname = 'users_one_user_id_uq'").then((r) => {
+    if (!r.rowCount) log("[search] two accounts share a One user id, so the one-account-per-person index is not on; sign-ins still pick the first");
+  }).catch(() => {});
+  // sign-ins a previous process left staged (between the code exchange and promotion) never run (audit 2 H2)
+  void dropAbandonedStages(database.db).catch(() => {});
 
   const app = createApp(deps);
   const isApi = (p: string) => p.startsWith("/api/") || p === "/api" || p.startsWith("/mcp") || p.startsWith("/.well-known/") || p.startsWith("/oauth/") || ["/authorize", "/token", "/register", "/revoke", "/start.md", "/skill.md", "/llms.txt"].includes(p);
@@ -207,7 +228,7 @@ export async function startServer(options: StartOptions = {}): Promise<StartedSe
   try { writeFileSync(runtimeFile, `${JSON.stringify({ url, pid: process.pid, at: new Date().toISOString() })}\n`, { mode: 0o600 }); } catch { /* a hint only */ }
   const db = database.kind === "pglite" ? `PGlite (Postgres ${database.serverVersion}) in ${database.dataDir ?? "memory"}` : database.kind === "embedded" ? `embedded Postgres ${database.serverVersion} on ${database.port}` : `external ${maskDatabaseUrl(database.url)}`;
   const cap = database.capability.mode === "hybrid" ? `hybrid (pgvector ${database.capability.pgvector})` : `keyword-only (${database.capability.reason})`;
-  log(`Searchable · ${url} · ${db} · ${cap} · sign in: ${pod ? "pod owner (One Connect)" : connectConfigured(env) ? `on (${deps.connectSetup.resolution.source === "store" ? "setup screen" : ".env + store"})` : "off, open /setup/connect"}`);
+  log(`Searchable · ${url} · ${db} · ${cap} · sign in: ${signInLine(deps)}`);
 
   let stopping = false;
   return {

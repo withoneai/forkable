@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { bootDatabase } from "../src/db/boot.js";
 import { dbEngineFromEnv, DbConfigError, engineOf, PGLITE_MEMORY, pgliteDirFor } from "../src/db/engine.js";
-import { leasesHeld, tryLease } from "../src/db/locks.js";
+import { leasesHeld, tryLease, waitLease } from "../src/db/locks.js";
 import { PgliteStartError, pgliteHolder, pgliteLockFile } from "../src/db/pglite.js";
 import { HomeRefused, realSearchHome } from "../src/home.js";
 import { assertPgliteSchema } from "../src/db/boot.js";
@@ -145,6 +145,26 @@ describe("PGlite, one session for every connection", () => {
       const again = await tryLease(b.db, "src_1");
       assert.ok(again, "released: free again");
       await again.release(); await other.release();
+    } finally { await b.stop(); }
+  });
+});
+
+describe("PGlite waiting lease (audit 6.2 #10)", () => {
+  it("a waiter that timed out never ends up holding the lock", async () => {
+    const b = await boot({ home: home(), engine: "pglite", pgliteDir: PGLITE_MEMORY });
+    try {
+      const a = await waitLease(b.db, "connect-tokens:u1", 1000);
+      assert.ok(a, "free: the first caller gets it");
+      assert.equal(await waitLease(b.db, "connect-tokens:u1", 30), null, "held: the second times out");
+      await a.release();
+      const c = await waitLease(b.db, "connect-tokens:u1", 200);
+      assert.ok(c, "after the holder lets go, the next caller gets it (the timed-out one does not keep it)");
+      const d = waitLease(b.db, "connect-tokens:u1", 1000);
+      await c.release();
+      const got = await d;
+      assert.ok(got, "a waiter still in time is handed the lock");
+      await got.release();
+      assert.deepEqual([...await leasesHeld(b.db, ["connect-tokens:u1"])], [], "nothing left held");
     } finally { await b.stop(); }
   });
 });

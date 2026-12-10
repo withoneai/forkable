@@ -10,7 +10,13 @@ import type { Understood, UnderstandChoice, UnderstandSuggestion } from "./query
 export type { DateProposal, Understood, UnderstandChoice, UnderstandSuggestion };
 
 export interface ApiUser { id: string; name: string | null; email: string | null; avatarUrl: string | null; isSample: boolean }
-export interface MeResponse { user: ApiUser | null; signedIn: boolean; connect: { configured: boolean; signInUrl: string | null }; capability: Capability; settings: SettingsData | null; database?: DatabaseInfo | null }
+export interface MeResponse { user: ApiUser | null; signedIn: boolean; connect: {
+  configured: boolean; signInUrl: string | null;
+  /** Which Connect app signs people in: Searchable's own (default, token mode), the fork's own (key mode), off (sample only), or a pod. */
+  mode?: "default" | "own" | "off" | "pod";
+  /** Plain words when One ended this browser's sign-in (token mode); null otherwise. */
+  notice?: string | null;
+};  capability: Capability; settings: SettingsData | null; database?: DatabaseInfo | null }
 /** Where this Searchable keeps its data, as the running server knows it (Settings, Database). Signed-in callers only. */
 export interface DatabaseInfo {
   kind: "embedded" | "external" | "pglite";
@@ -634,7 +640,16 @@ export interface AgentsResponse {
   sampleNote?: string | null;
 }
 export interface AgentActionResult { agent: AgentRow; changed: boolean; message: string; backup: string | null }
-export interface ConnectSetupResponse { available: boolean; configured: boolean; source: "store" | "env" | null; redirectUri: string; storage: "keychain" | "file"; shadowed: boolean; fields: { name: "ONE_CLIENT_ID" | "ONE_CLIENT_SECRET" | "ONE_CONNECT_KEY" | "ONE_PERMISSION_SET"; saved: boolean; where: "keychain" | "file" | "env" | null; updatedAt: string | null; last4: string | null }[]; create: { running: boolean; approvalUrl: string | null; state: "idle" | "waiting" | "approved" | "failed"; message?: string; askChanged: boolean } }
+export interface ConnectSetupResponse {
+  /** Which Connect app signs people in now (CONTRACT 6.2): "default" is Searchable's own app (nothing to set up), "own" the fork's, "off" the sample only. */
+  mode?: "default" | "own" | "off" | "pod";
+  /** Whether Sign in with One works right now, on whichever app. */
+  signIn?: boolean;
+  /** SEARCHABLE_CONNECT pins the app ("default" or "off"): the own-app steps are read only and their writes answer 409. */
+  pinned?: boolean;
+  /** Searchable's own Connect app, when this copy has its public values (connect-broker/public.json). Never a secret. */
+  defaultApp?: { clientId: string; brokerUrl: string } | null;
+  available: boolean; configured: boolean; source: "store" | "env" | null; redirectUri: string; storage: "keychain" | "file"; shadowed: boolean; fields: { name: "ONE_CLIENT_ID" | "ONE_CLIENT_SECRET" | "ONE_CONNECT_KEY" | "ONE_PERMISSION_SET"; saved: boolean; where: "keychain" | "file" | "env" | null; updatedAt: string | null; last4: string | null }[]; create: { running: boolean; approvalUrl: string | null; state: "idle" | "waiting" | "approved" | "failed"; message?: string; askChanged: boolean } }
 
 // ---------- streaming (CONTRACT 7) ----------
 

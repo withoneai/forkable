@@ -99,6 +99,55 @@
       "when": 1796291342760,
       "tag": "0017_catch_up",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796838374479,
+      "tag": "0018_connect_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796841362786,
+      "tag": "0019_connect_tokens_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796844828627,
+      "tag": "0020_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796845037135,
+      "tag": "0021_signin_generation",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796845231794,
+      "tag": "0022_oauth_pending_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796848877191,
+      "tag": "0023_session_generation",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796854516410,
+      "tag": "0024_connect_retirements",
+      "breakpoints": true
     }
   ]
 }

@@ -25,11 +25,16 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${typeof detail === "string" ? detail : JSON.stringify(detail)?.slice(0, 300)})` : ""}`);
 };
 
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55453), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55453), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: () => {} });
+// audit 3 High 5: a sign-in counts only on the app this server runs; the stub own app is "smoke-own-app"
+server.deps.env.ONE_CLIENT_ID = "smoke-own-app";
 const { deps } = server;
 const db = deps.db;
 deps.scheduler.kick = async () => null;
 const base = `http://localhost:${PORT}`;
+
+/** One's OAuth state for the latest sign-in the stub started; One echoes it on the callback. */
+let oneState = "", oneStates = 0;
 
 function stubGrant(cu: string, who: { id: string; name: string; email: string }): OneConnectKeyClient {
   return {
@@ -41,10 +46,11 @@ function stubGrant(cu: string, who: { id: string; name: string; email: string })
     async listConnections() { return [{ key: "live::gmail::default::abc", platform: "gmail", title: who.email, access: { policy: "full" } }]; },
     async runAction() { return { ok: true, status: 200, blockedByGrant: false, refusal: null, data: {} }; },
     getConnectUserId: async () => cu,
-    async startAuthorization() { return { redirectUrl: "https://connect.withone.ai/authorize?stub=1", cookie: { name: "one_connect_tx", value: "tx", options: { httpOnly: true, secure: false, sameSite: "lax", maxAge: 600, path: "/" } } }; },
+    async startAuthorization() { oneState = `one-state-${++oneStates}`; return { redirectUrl: `https://connect.withone.ai/authorize?stub=1&state=${oneState}`, cookie: { name: "one_connect_tx", value: "tx", options: { httpOnly: true, secure: false, sameSite: "lax", maxAge: 600, path: "/" } } }; },
     async completeAuthorization(input: { userId: string; url: string }) {
       if (new URL(input.url).searchParams.get("error")) return { outcome: "denied", redirectUrl: "/?one_connect=denied", clearCookieName: "one_connect_tx" };
-      await db.insert(connectUsers).values({ userId: input.userId, reference: `ref:${cu}`, connectUserId: cu }).onConflictDoNothing();
+      // what the real key-mode store writes for a staged id (audit 2 H2)
+      await db.insert(connectUsers).values({ userId: input.userId, reference: input.userId.startsWith("stg_") ? `staged:ref:${cu}` : `ref:${cu}`, connectUserId: cu, clientId: "smoke-own-app" }).onConflictDoNothing();
       return { outcome: "connected", redirectUrl: "/?one_connect=success", clearCookieName: "one_connect_tx" };
     },
     async disconnect() {},
@@ -131,18 +137,68 @@ try {
   check("plain PKCE is refused", r.status === 302 && /error=invalid_request/.test(r.headers.get("location") ?? ""), r.headers.get("location"));
   r = await new Browser().go("POST", "/oauth/consent", { pending: pendingId, action: "sample" });
   check("consent without the pending cookie is refused", r.status === 400);
+  // audit 3 Medium 5: the form must name its request, and come from this Searchable with an Origin
+  const raw = (body: Record<string, string>, origin?: string) => fetch(`${base}/oauth/consent`, { method: "POST", redirect: "manual", headers: { cookie: [...b.jar].map(([k, v]) => `${k}=${v}`).join("; "), "content-type": "application/x-www-form-urlencoded", ...(origin !== undefined ? { origin } : {}) }, body: new URLSearchParams(body).toString() });
+  r = await raw({ action: "sample" }, base);
+  check("Medium 5: a consent form with no pending id is refused (the cookie alone is not enough)", r.status === 400, r.status);
+  r = await raw({ pending: "", action: "sample" }, base);
+  check("Medium 5: an empty pending id is refused", r.status === 400, r.status);
+  r = await raw({ pending: pendingId, action: "sample" });
+  check("Medium 5: a consent post with no Origin is refused", r.status === 403, r.status);
+  r = await raw({ pending: pendingId, action: "sample" }, "null");
+  check("Medium 5: a consent post with Origin null is refused", r.status === 403, r.status);
+  check("Medium 5: none of them used up the request", (await db.select().from(oauthPending).where(eq(oauthPending.id, pendingId))).length === 1);
 
   // 4. Continue with One -> stubbed Connect callback -> code
   deps.oneConnect = stubGrant("cu_theo", { id: "theo-id", name: "Theo Lund", email: "theo@acme.com" });
   r = await b.go("POST", "/oauth/consent", { pending: pendingId, action: "one" });
-  check("Continue with One goes to the Connect sign-in", r.status === 302 && r.headers.get("location") === "/api/one/authorize?oauth=1", r.headers.get("location"));
+  check("Continue with One goes to the Connect sign-in", r.status === 302 && r.headers.get("location") === `/api/one/authorize?oauth=1&p=${pendingId}`, r.headers.get("location"));
   r = await b.go("GET", r.headers.get("location")!);
   check("which redirects to One and keeps the pending cookie", r.status === 302 && r.headers.get("location")!.startsWith("https://connect.withone.ai/") && b.jar.has("search_oauth_pending") && b.jar.has("one_connect_tx"));
-  r = await b.go("GET", "/api/one/callback?code=one-code&state=one-state");
+  r = await b.go("GET", `/api/one/callback?code=one-code&state=${oneState}`);
   const loc = new URL(r.headers.get("location") ?? "http://x/");
   check("the callback redirects to the client with code, state and iss", r.status === 302 && loc.origin + loc.pathname === redirectUri && !!loc.searchParams.get("code") && loc.searchParams.get("state") === "st-1" && loc.searchParams.get("iss") === base, loc.toString());
   check("the pending row and cookie are gone", !b.jar.has("search_oauth_pending") && (await db.select().from(oauthPending).where(eq(oauthPending.id, pendingId))).length === 0);
   const code = loc.searchParams.get("code")!;
+
+  // audit 2 H1: the One callback finishes only the request this browser approved, for exactly that One sign-in
+  {
+    const ph = pkce();
+    const victim = new Browser();
+    await victim.go("GET", authUrl.replace(p1.challenge, ph.challenge).replace("st-1", "st-a"));
+    const pa = victim.jar.get("search_oauth_pending")!;
+    let h = await victim.go("POST", "/oauth/consent", { pending: pa, action: "one" });
+    h = await victim.go("GET", h.headers.get("location")!);
+    const stateA = oneState;
+    // while the person is at One, a second client's consent page opens in the same browser (overwrites the cookie)
+    await victim.go("GET", authUrl.replace(p1.challenge, pkce().challenge).replace("st-1", "st-b").replace(encodeURIComponent(redirectUri), encodeURIComponent("http://127.0.0.1:48124/callback")));
+    const pb = victim.jar.get("search_oauth_pending")!;
+    check("H1: the second consent page took the pending cookie", pb !== pa);
+    h = await victim.go("GET", `/api/one/callback?code=one-code&state=${stateA}`);
+    const la = new URL(h.headers.get("location") ?? "http://x/");
+    check("H1: the callback answers the approved request, not the newer cookie", la.origin + la.pathname === redirectUri && la.searchParams.get("state") === "st-a" && !!la.searchParams.get("code"), la.toString());
+    check("H1: the unapproved request is still pending and got nothing", (await db.select().from(oauthPending).where(eq(oauthPending.id, pb))).length === 1);
+    // a plain web sign-in from a browser with an unapproved consent page open finishes no OAuth request
+    h = await victim.go("GET", "/api/one/authorize");
+    h = await victim.go("GET", `/api/one/callback?code=one-code&state=${oneState}`);
+    check("H1: a plain web sign-in never hands a code to an OAuth client", !(h.headers.get("location") ?? "").startsWith("http://127.0.0.1:48124"), h.headers.get("location"));
+    check("H1: and the unapproved request is untouched", (await db.select().from(oauthPending).where(eq(oauthPending.id, pb))).length === 1);
+    // a replayed callback for the approved sign-in cannot mint a second code
+    h = await victim.go("GET", `/api/one/callback?code=one-code&state=${stateA}`);
+    check("H1: the approval is used once", !(h.headers.get("location") ?? "").startsWith(redirectUri), h.headers.get("location"));
+    // the One leg cannot start for a request nobody approved, or with no request named
+    h = await victim.go("GET", `/api/one/authorize?oauth=1&p=${pb}`);
+    check("H1: /api/one/authorize?oauth=1 refuses an unapproved request", h.status === 400);
+    h = await victim.go("GET", "/api/one/authorize?oauth=1");
+    check("H1: and one with no request named", h.status === 400);
+    // another browser holding a copy of the pending cookie cannot press the buttons
+    const other = new Browser();
+    other.jar.set("search_oauth_pending", pb);
+    h = await other.go("POST", "/oauth/consent", { pending: pb, action: "one" });
+    check("H1: another browser session cannot approve the request", h.status === 400);
+    h = await other.go("POST", "/oauth/consent", { pending: pb, action: "sample" });
+    check("H1: nor take a code for the sample", h.status === 400);
+  }
 
   // 5. Token
   let t = await post("/token", { grant_type: "authorization_code", client_id: pub.client_id, code, code_verifier: pkce().verifier, redirect_uri: redirectUri });
@@ -158,8 +214,8 @@ try {
     await b2.go("GET", authUrl.replace(p1.challenge, p2.challenge));
     const pid = b2.jar.get("search_oauth_pending")!;
     await b2.go("POST", "/oauth/consent", { pending: pid, action: "one" });
-    await b2.go("GET", "/api/one/authorize?oauth=1");
-    const cb = await b2.go("GET", "/api/one/callback?code=c&state=s");
+    await b2.go("GET", `/api/one/authorize?oauth=1&p=${pid}`);
+    const cb = await b2.go("GET", `/api/one/callback?code=c&state=${oneState}`);
     const c2 = new URL(cb.headers.get("location")!).searchParams.get("code")!;
     check("a code burnt by a bad exchange stays burnt", true);
     t = await post("/token", { grant_type: "authorization_code", client_id: pub.client_id, code: c2, code_verifier: p2.verifier, redirect_uri: redirectUri });

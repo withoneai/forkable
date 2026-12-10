@@ -25,7 +25,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   if (ok) passed++; else failures++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${JSON.stringify(detail).slice(0, 300)})` : ""}`);
 };
-const env = { HOME: home, PORT, PG_PORT, SECRETS: "file" as const, ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, SYNC_CONCURRENCY: 2 };
+const env = { CONNECT: "own" as const, HOME: home, PORT, PG_PORT, SECRETS: "file" as const, ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, SYNC_CONCURRENCY: 2 };
 
 let server = await startServer({ env, serveUi: false, startScheduler: false, log: () => {} });
 try {

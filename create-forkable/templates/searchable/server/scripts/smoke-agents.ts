@@ -149,7 +149,9 @@ check("paths: a CODEX_HOME outside the override is ignored", P.codexHome === joi
   check("paths: under a test, no SEARCHABLE_AGENT_HOME throws instead of using the real home", threw);
 }
 
-const server = await startServer({ env: { HOME: searchHome, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55456), SECRETS: "file", ENV_DIR: searchHome, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: process.env.SMOKE_LOG ? (l) => console.log(`  [server] ${l}`) : () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: searchHome, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55456), SECRETS: "file", ENV_DIR: searchHome, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: process.env.SMOKE_LOG ? (l) => console.log(`  [server] ${l}`) : () => {} });
+// audit 3 High 5: a sign-in counts only on the app this server runs; the stub own app is "smoke-own-app"
+server.deps.env.ONE_CLIENT_ID = "smoke-own-app";
 const base = `http://localhost:${PORT}`;
 const MCP = `${base}/mcp`;
 const ROOT = server.env.ROOT;
@@ -319,6 +321,8 @@ try {
       const { endAgentSignInsOf } = await import("../src/agent-signins.js");
       const { OWN_ACCOUNT_NOTE } = await import("../src/routes/agents.js");
       await server.deps.db.insert(dbSchema.users).values({ id: "usr_smoke_real", name: "Real" }).onConflictDoNothing();
+      // a real account is one that signed in with One (audit 6.2 #7: bearers answer only while that stands)
+      await server.deps.db.insert(dbSchema.connectUsers).values({ userId: "usr_smoke_real", reference: "cu_smoke_real", connectUserId: "cu_smoke_real", clientId: "smoke-own-app" }).onConflictDoNothing();
       const realTok = await issueAgentSignIn(server.deps, "usr_smoke_real", { agentId: "claude-desktop", clientName: "Searchable for Claude Desktop", resource: MCP });
       check("a real account's agent sign-in works", (await mcpInit(realTok.tokens.access_token)).status === 200);
       // another browser opens the sample, and so does an agent's consent page

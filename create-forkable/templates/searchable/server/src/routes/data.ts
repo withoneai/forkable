@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
-import { databaseUsage, diskUse, clearEmbedHold, deleteEverything, exportData, hasRealPerson, loadBuiltinPacks, resetSemanticHealth, upsertBuiltins } from "@searchable/core";
+import { databaseUsage, diskUse, clearEmbedHold, deleteEverything, exportData, OthersHere, withAccountsLock, hasRealPerson, loadBuiltinPacks, realPeople, resetSemanticHealth, upsertBuiltins } from "@searchable/core";
 import type { AppEnv } from "../deps.js";
 import { ApiError, badRequest } from "../errors.js";
 import { requireUser, SID_COOKIE } from "../session.js";
@@ -20,7 +20,8 @@ export const DELETE_CONFIRM = "delete everything";
 
 /**
  * The Acme sample needs no sign-in, so its session never reaches a real person's data (E-43):
- * once someone has signed in with One here, export and delete answer only to them.
+ * once a real person's data is here, export and delete answer only to them. "Real data" is judged
+ * by what is stored (hasRealPerson), never by whether a sign-in still stands (audit 6.2 #3).
  */
 async function sampleKeptOut(c: Parameters<typeof requireUser>[0], what: "export" | "delete"): Promise<void> {
   const u = await requireUser(c);
@@ -52,7 +53,10 @@ dataRoutes.get("/data/export", async (c) => {
     gz.once("drain", done);
     gz.once("close", done);
   });
-  void exportData(deps.db, write, { version: deps.version, vectors })
+  // every browser export holds the asking person's own rows only, the sample's included (audit 2 H3): a real
+  // person who signs in while a sample export starts can never land in the sample's file
+  const me = await requireUser(c);
+  void exportData(deps.db, write, { version: deps.version, vectors, owner: me.id })
     .then(() => gz.end())
     .catch((e) => { deps.log(`[search] export ${gz.destroyed ? "stopped" : "failed"}: ${(e as Error).message}`); if (!gz.destroyed) gz.destroy(e as Error); });
   return new Response(Readable.toWeb(gz) as unknown as ReadableStream, {
@@ -68,10 +72,22 @@ dataRoutes.post("/data/delete", async (c) => {
   const deps = c.get("deps");
   const b = await readJson<{ confirm?: string }>(c);
   if ((b.confirm ?? "").trim().toLowerCase() !== DELETE_CONFIRM) throw badRequest(`Type "${DELETE_CONFIRM}" to confirm.`);
-  // stop updates and wait for runs in flight, so nothing writes after the wipe
-  deps.scheduler.stop();
-  await Promise.race([deps.scheduler.idle(), new Promise((r) => setTimeout(r, 30_000))]);
-  const r = await deleteEverything(deps.db);
+  const othersHere = () => new ApiError(409, "conflict", "Someone else also keeps their data in this Searchable, so it cannot all be deleted from your account. Remove your sources one by one in Settings, Sources.");
+  // delete everything is install-wide: never while another person's data is here (audit 6.2 #3). Held under the
+  // lock Sign in with One takes to make an account, and checked again inside the wiping transaction (audit 2 H3).
+  const r = await withAccountsLock(deps.db, async () => {
+    if ((await realPeople(deps.db)).some((id) => id !== u.id)) throw othersHere();
+    // stop updates and wait for runs in flight, so nothing writes after the wipe
+    deps.scheduler.stop();
+    await Promise.race([deps.scheduler.idle(), new Promise((r) => setTimeout(r, 30_000))]);
+    try {
+      return await deleteEverything(deps.db, { onlyOwner: u.id });
+    } catch (e) {
+      deps.scheduler.start();
+      if (e instanceof OthersHere) throw othersHere();
+      throw e;
+    }
+  });
   // put the built-in sources back so Searchable starts as new; nothing of the person's is kept
   await upsertBuiltins(deps.db, loadBuiltinPacks(join(deps.env.ROOT, "profiles")));
   resetSemanticHealth();

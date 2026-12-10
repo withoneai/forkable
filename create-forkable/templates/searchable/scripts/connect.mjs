@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// pnpm connect: turn on Sign in with One for Searchable. It walks you through it:
+// pnpm connect: make your OWN Connect app for Searchable. Optional: a fork already
+// signs people in on Searchable's own Connect app (connect-broker/public.json, token
+// mode), so nothing is needed before the first sign-in. Your own app is for a
+// Searchable that expects real traffic: on the default app every person counts
+// against the One plan of the people who run it. It walks you through it:
 // installs the One CLI into this project if you don't have it (after
 // asking), logs you in, makes (or updates) Searchable's Connect app from
 // one.connect.ts, which you approve in the browser, then sends you to
@@ -10,13 +14,17 @@
 //   pnpm connect                 set up, or update the app
 //   pnpm connect --no-open       print the approval link instead of opening it
 //   pnpm connect --yes           install the One CLI without asking
+//   pnpm connect --onboarding    what create-forkable runs after a fork: says the fork
+//                                already works on Searchable's app and asks first
 //
 // Other arguments go on to `one connect create`. Plain Node with no
 // dependencies. The shared steps are in ./one-setup.mjs.
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { approveApp, bold, nodeSatisfies, prepareOne, runMain, say } from "./one-setup.mjs";
+import { approveApp, bold, EXIT_SKIPPED, interactive, nodeSatisfies, prepareOne, runMain, say, SetupStop } from "./one-setup.mjs";
 import { serverPort, uiPort } from "./ports.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -65,7 +73,49 @@ const ask = "every tool they have connected in One. Each person picks what Searc
 // Node 22.12 or later; only this step needs the newer Node.
 const ONE_CLI_NODE = "^22.23.4 || ^24.22.1 || >=26.12.1";
 
+/** Searchable's own Connect app, when this copy carries its public values. */
+function defaultApp() {
+  const file = resolve(ROOT, "connect-broker", "public.json");
+  if (!existsSync(file)) return null;
+  try {
+    const j = JSON.parse(readFileSync(file, "utf8"));
+    return typeof j.clientId === "string" && j.clientId && typeof j.brokerUrl === "string" && j.brokerUrl ? j : null;
+  } catch { return null; }
+}
+
+/** y/N: Enter means no. */
+function askNo(text) {
+  return new Promise((done) => {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    rl.question(`${text} [y/N] `, (a) => { rl.close(); done(/^y(es)?$/i.test(a.trim())); });
+  });
+}
+
+/**
+ * Right after a fork: sign-in already works on Searchable's own Connect app, so making
+ * your own is a choice, asked once, no by default. Returns true to go on and make it.
+ */
+async function onboardingChoice() {
+  if (!defaultApp() || process.env.SEARCHABLE_CONNECT === "own") return true;
+  say("");
+  say(bold("Sign in with One already works"));
+  say("");
+  say("Forkable is made by One (withone.ai). This fork signs people in on");
+  say(`${APP_NAME}'s own Connect app, so there is nothing to set up: start it and`);
+  say("press Sign in with One. Each person connects their own accounts, picks");
+  say("what Searchable may read, and can revoke it any time.");
+  say("");
+  say("You can also make a Connect app of your own. Do it when you expect real");
+  say(`traffic: on ${APP_NAME}'s app every person counts against the One plan of the`);
+  say(`people who run it. ${bold("pnpm connect")} makes yours any time.`);
+  say("");
+  if (!interactive()) throw new SetupStop([`Using ${APP_NAME}'s own Connect app. Run ${bold("pnpm connect")} later to make your own.`], EXIT_SKIPPED);
+  if (await askNo("Make your own Connect app now?")) return true;
+  throw new SetupStop([`Using ${APP_NAME}'s own Connect app. Run ${bold("pnpm connect")} whenever you want your own.`], EXIT_SKIPPED);
+}
+
 runMain(async () => {
+  if (flag("--onboarding")) await onboardingChoice();
   if (!nodeSatisfies(ONE_CLI_NODE)) {
     say(`pnpm connect needs Node.js ${ONE_CLI_NODE} for the One CLI. This is Node.js ${process.version}.`);
     say("Update Node.js (https://nodejs.org), then run pnpm connect again. The sample keeps working on this Node.");

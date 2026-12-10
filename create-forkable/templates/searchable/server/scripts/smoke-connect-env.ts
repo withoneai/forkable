@@ -34,13 +34,13 @@ const writeEnv = (clientId: string, permissionSet: string | null = PERMISSION_SE
 ].join("\n"));
 writeEnv(CLIENT_ID);
 
-const server = await startServer({ env: { HOME: home, ENV_DIR: envDir, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55457), SECRETS: "file", UI_URL: undefined }, serveUi: false, startScheduler: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, ENV_DIR: envDir, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55457), SECRETS: "file", UI_URL: undefined }, serveUi: false, startScheduler: false, log: () => {} });
 const base = `http://127.0.0.1:${PORT}`;
 let cookie = "";
 async function call(method: string, path: string, body?: unknown): Promise<{ status: number; json: any; text: string; headers: Headers }> {
   const res = await fetch(`${base}${path.startsWith("/api") ? path : `/api/v1${path}`}`, {
     method, redirect: "manual",
-    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), host: `localhost:${PORT}` },
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), host: `localhost:${PORT}`, ...(method !== "GET" && path.includes("/setup/") ? { origin: `http://localhost:${PORT}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const set = res.headers.getSetCookie?.() ?? [];

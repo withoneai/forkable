@@ -3,7 +3,7 @@
 
 import { eq } from "drizzle-orm";
 import { databaseChecks, dbSchema, doctorReport, embeddedPostgresCheck, homeChecks, pgliteCheck, nodeCheck, otherServerOnHome, platformName, semanticStatus, type DoctorCheck, type DoctorReport } from "@searchable/core";
-import { connectConfigured } from "./config.js";
+import { connectModeOf } from "./config.js";
 import type { Deps } from "./deps.js";
 
 const { sources, users } = dbSchema;
@@ -18,10 +18,15 @@ export async function deepHealth(deps: Deps): Promise<DoctorReport & { version: 
   if (other) checks.push({ id: "second_server", label: "Two copies of Searchable", status: "fail", detail: `Another Searchable (pid ${other.pid}) also runs on ${deps.env.HOME}. Two servers on one folder share one database and get in each other's way.`, fix: `Stop one of them (kill ${other.pid}), or give the second its own SEARCHABLE_HOME and ports.` });
   checks.push({ id: "port", label: "Address", status: "info", detail: `http://localhost:${deps.env.PORT}${deps.dbInfo.port ? `, database on port ${deps.dbInfo.port}` : ""}` });
 
-  const signIn = connectConfigured(deps.env) && !!deps.oneConnect;
-  checks.push(signIn
-    ? { id: "connect", label: "Sign in with One", status: "ok", detail: "set up" }
-    : { id: "connect", label: "Sign in with One", status: "warn", detail: "Not set up yet, so only the Acme sample works.", fix: "Run pnpm connect in the Searchable folder, then paste the two secrets at /setup/connect." });
+  const mode = connectModeOf(deps.env);
+  const signIn = !!deps.oneConnect;
+  checks.push(mode === "off"
+    ? { id: "connect", label: "Sign in with One", status: "info", detail: "Off (SEARCHABLE_CONNECT=off), so only the Acme sample works.", fix: "Remove SEARCHABLE_CONNECT=off to sign in on Searchable's own Connect app." }
+    : signIn
+      ? { id: "connect", label: "Sign in with One", status: "ok", detail: mode === "default" ? "on Searchable's own Connect app (default). Every person counts against the One plan of that app's owner." : mode === "pod" ? "pod owner" : "on your own Connect app" }
+      : mode === "own"
+        ? { id: "connect", label: "Sign in with One", status: "warn", detail: "Your own Connect app is not finished, so only the Acme sample works.", fix: "Run pnpm connect in the Searchable folder, then paste the two secrets at /setup/connect. Or unset SEARCHABLE_CONNECT to use Searchable's own app." }
+        : { id: "connect", label: "Sign in with One", status: "warn", detail: "Searchable's own Connect app is not set: connect-broker/public.json is missing.", fix: "Restore connect-broker/public.json from upstream, or run pnpm connect to make your own app." });
 
   const rows = await deps.db.select({ id: sources.id, userId: sources.userId, platform: sources.platform, label: sources.connectionLabel, status: sources.status, nextRunAt: sources.nextRunAt, lastError: sources.lastError, mode: sources.mode })
     .from(sources).innerJoin(users, eq(users.id, sources.userId)).where(eq(users.isSample, false));

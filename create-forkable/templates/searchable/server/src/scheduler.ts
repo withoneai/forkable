@@ -8,6 +8,9 @@ import { judgeRelations, pendingRelations } from "@searchable/core";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import { forgetSourceActivity, repairIndex, catchingUp, pruneStorage, STORAGE_KEEP, recheckRefused, auditPastMerges, consolidatePending, attachNewConnections, quotaHeld, flushOneUsage, heldSourceLeases, classifyPending, dbSchema, embedPending, runEntityMatch, runSource, sourceHealth, type RunSummary, type RunTrigger, type SourceHealth } from "@searchable/core";
 import type { Deps } from "./deps.js";
+import { retryRetirements } from "./account-retire.js";
+import { defaultOf, dropAbandonedStages, markerLive, refreshAll } from "./default-connect.js";
+import { connectModeOf } from "./config.js";
 
 const { sources, runs, users, settings, oauthPending, oauthCodes, oauthTokens, ledger, pendingEmbeddings, connectUsers } = dbSchema;
 
@@ -171,6 +174,15 @@ export function createScheduler(deps: Deps): Scheduler {
         started++;
       }
     }
+    // token mode (the default Connect app): every pair that ends within 10 minutes is refreshed now
+    const dc = defaultOf(deps.oneConnect);
+    if (dc) {
+      const r = await refreshAll(dc).catch((e) => { fail("refreshing sign-ins", e); return null; });
+      if (r?.signedOut) log(`${r.signedOut} sign-in(s) ended in One; those people sign in again`);
+    }
+    // audit 4 item 2: a grant One said is gone whose retirement failed earlier is retried each tick
+    const left = await retryRetirements(deps.db, log).catch((e) => { fail("retrying sign-outs", e); return 0; });
+    if (left) log(`${left} sign-out(s) after a lost grant still waiting; those people read as signed out`);
     if (deps.oneConnect && Date.now() - lastAttach > ATTACH_EVERY_MS) {
       lastAttach = Date.now();
       await attachAll().catch((e) => fail("looking for new connections", e));
@@ -213,7 +225,11 @@ export function createScheduler(deps: Deps): Scheduler {
 
   /** A connection added to a grant in One (a second calendar) becomes a source without a new sign-in. */
   async function attachAll(): Promise<void> {
-    const signedIn = await deps.db.select({ userId: connectUsers.userId }).from(connectUsers);
+    // abandoned sign-in stages (a crash or a closed tab between the exchange and promotion) go (audit 2 H2)
+    const dropped = await dropAbandonedStages(deps.db).catch((e) => { fail("dropping abandoned sign-ins", e); return 0; });
+    if (dropped) log(`${dropped} unfinished sign-in(s) dropped`);
+    // audit 3 High 5: signed in on the app this server runs now (kind and client id)
+    const signedIn = (await deps.db.select({ userId: connectUsers.userId, reference: connectUsers.reference, clientId: connectUsers.clientId }).from(connectUsers)).filter((r) => markerLive(r, deps.env));
     for (const { userId } of signedIn) {
       // refused sources whose connection changed in One (re-granted, reconnected) try again now (E-03)
       const again = await recheckRefused(deps.ctx, userId).catch((e) => { fail("checking refused sources", e); return [] as string[]; });

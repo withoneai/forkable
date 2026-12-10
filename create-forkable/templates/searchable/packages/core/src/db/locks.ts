@@ -106,6 +106,58 @@ export async function leasesHeld(db: { $client: pg.Pool }, keys: string[]): Prom
   return out;
 }
 
+// ---------- a waiting lease ----------
+
+/**
+ * Waits up to `timeoutMs` for the lock named `key`, on a connection of its own (Postgres) or in this
+ * process (PGlite), so the holder may keep using the pool. Null when the wait ran out.
+ */
+export async function waitLease(db: { $client: pg.Pool }, key: string, timeoutMs = 90_000): Promise<Lease | null> {
+  const lite = pgliteFor(db);
+  if (lite) {
+    const k = localKey(lite.port, key);
+    if (!localTry(k)) {
+      // Queue one waiter and keep its own handle. On a timeout the waiter is taken out of the queue;
+      // if the lock reached it in the same tick, it is handed straight on. A timed-out waiter can
+      // never end up holding the lock (audit 6.2 #10: it used to stay queued and strand the lock).
+      let granted = false;
+      let timedOut = false;
+      let go!: () => void;
+      const arrived = new Promise<void>((r) => { go = () => { granted = true; if (timedOut) localRelease(k); else r(); }; });
+      held.get(k)!.push(go);
+      let timer: NodeJS.Timeout | undefined;
+      const got = await Promise.race([arrived.then(() => true), new Promise<false>((r) => { timer = setTimeout(() => r(false), timeoutMs); })]);
+      clearTimeout(timer);
+      if (!got) {
+        timedOut = true;
+        const q = held.get(k);
+        const at = q ? q.indexOf(go) : -1;
+        if (at >= 0) q!.splice(at, 1);
+        else if (granted) localRelease(k);
+        return null;
+      }
+    }
+    let done = false;
+    return { async release() { if (!done) { done = true; localRelease(k); } } };
+  }
+  const client = new pg.Client(db.$client.options);
+  client.on("error", () => { /* Postgres restarted under the holder: never crash the process */ });
+  await client.connect();
+  try {
+    await client.query(`set statement_timeout = ${Math.max(1000, Math.floor(timeoutMs))}`);
+    await client.query("select pg_advisory_lock(hashtext($1))", [key]);
+  } catch {
+    await client.end().catch(() => {});
+    return null;
+  }
+  return {
+    async release() {
+      await client.query("select pg_advisory_unlock(hashtext($1))", [key]).catch(() => {});
+      await client.end().catch(() => {});
+    },
+  };
+}
+
 // ---------- a waiting lock on a client the caller already has ----------
 
 /**

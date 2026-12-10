@@ -34,7 +34,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${typeof detail === "string" ? detail : JSON.stringify(detail)?.slice(0, 400)})` : ""}`);
 };
 
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: PG, SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: PG, SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: () => {} });
 const base = `http://localhost:${PORT}`;
 const db = server.deps.db;
 let cookie = "";

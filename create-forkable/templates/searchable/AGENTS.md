@@ -19,9 +19,10 @@ exits 0. MIT.
 Acme sample), `pnpm typecheck`, `pnpm test` and the smokes in `server/scripts/`
 all run on the Acme sample and on stubbed One grants. Each built-in pack says
 how far it was checked in `docs/profiles.md` (`verified: "fixture"` or
-`"real"`). What the owner of this fork still has to do before real people sign
-in: `pnpm connect` (it makes the Connect app), then paste its two secrets at
-`/setup/connect`. Releases are listed in `CHANGELOG.md`.
+`"real"`). Sign in with One works on a fresh fork with nothing set up: it uses
+Searchable's own Connect app (below). A fork that expects real traffic makes its
+own with `pnpm connect`, then pastes its two secrets at `/setup/connect`.
+Releases are listed in `CHANGELOG.md`.
 Tests that touch agent configs must set `SEARCHABLE_AGENT_HOME` to a temp folder.
 
 ## Rules
@@ -31,8 +32,11 @@ Tests that touch agent configs must set `SEARCHABLE_AGENT_HOME` to a temp folder
   or Codex (`packages/core/src/local-agent.ts`, tool-less, like Rill; the
   choice is Settings, Assistant, "AI engine": auto, Claude Code, Codex or
   models through One); `SEARCHABLE_HOSTED=1` forces models through One, which then
-  needs Anthropic connected in the person's grant. No `ONE_SECRET`, no connection
-  keys, no key mode. Code that reads one is a bug.
+  needs Anthropic connected in the person's grant. No `ONE_SECRET` and no
+  connection keys: code that reads one is a bug. The Connect app is either
+  Searchable's own (the default, token mode: each person's own access token) or
+  the fork's own (key mode: its Connect key plus each person's `cu_` id). Both
+  act only within the person's grant.
 - **No secrets in `.env`, ever.** `pnpm connect` writes ids only
   (`ONE_CLIENT_ID`, `ONE_REDIRECT_URI`; no `ONE_PERMISSION_SET`, the app asks
   for everything). The client
@@ -128,13 +132,34 @@ and in the files listed in `ALLOW_FILES` with their reason. `node
 scripts/check-copy.mjs --dump` prints the whole inventory.
 
 ## Going live (Sign in with One)
-Forkable is made by One (withone.ai). `pnpm connect` (installs the One CLI
+**Default: Searchable's own Connect app.** A fresh fork signs people in with no
+setup. `SEARCHABLE_CONNECT` picks the app: unset uses your own app once it is
+finished, else Searchable's; `default` always uses Searchable's and never reads
+your own app's values. Searchable's app comes from
+`connect-broker/public.json` (`SEARCHABLE_CONNECT_CLIENT_ID` overrides the id;
+the broker and One are pinned to their production origins, and only a server a
+test constructs with `ALLOW_LOCAL_ONE` may use plain http on this computer), `own`
+uses yours, `off` is the Acme sample only. On the default app it runs in token mode
+(`server/src/default-connect.ts`): each person's access and refresh token are
+sealed on this computer (table `connect_tokens`, key in the Keychain
+`searchable.tokens` or `~/.searchable/connect-seal.key`), and only the code
+exchange and the refresh go through Searchable's broker
+(`https://searchable.one.new`, `connect-broker/`), which holds the client
+secret. Every other call goes straight to One. The redirect is registered for
+port 52289 only. **On the default app every person who signs in counts
+against the One plan of the people who run Searchable's app. A fork that
+expects real traffic makes its own.** A finished own app wins over the default
+without a restart.
+
+**Your own app.** Forkable is made by One (withone.ai). `pnpm connect` (installs the One CLI
 into this project if needed, after asking) logs the owner in to One, opens
 the Connect app approval for `one.connect.ts`, then step 4: the owner
 pastes the client secret and the Connect key at
 http://localhost:5680/setup/connect, which keeps them in the Keychain.
-create-forkable runs it right after a fork with `--onboarding`. The
-setup screen's Create button runs the same CLI (the project copy first).
+create-forkable runs it right after a fork with `--onboarding`, which now
+says the fork already works on Searchable's app and asks (no by default)
+before making your own. The setup screen's Create button runs the same CLI
+(the project copy first).
 
 A coding agent never runs `pnpm connect` to completion for the human,
 never approves the app, and never asks for, copies or writes a secret.

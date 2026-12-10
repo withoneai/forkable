@@ -25,12 +25,22 @@ export const users = pgTable("users", {
   oneUserId: text("one_user_id"),
   avatarUrl: text("avatar_url"),
   isSample: boolean("is_sample").default(false).notNull(),
+  // audit 2 H4: the account's sign-in generation. Local OAuth codes and bearer tokens carry the generation they
+  // were made in; a disconnect or a sign-in One ended moves it on, so nothing made before ever answers again.
+  signinGeneration: integer("signin_generation").default(0).notNull(),
   createdAt: ts("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  // one account per One user (audit 2): a second first sign-in of the same person cannot make a second account.
+  // Migration 0020 creates it only when no duplicates exist yet (an older database keeps working; the log says so).
+  uniqueIndex("users_one_user_id_uq").on(t.oneUserId).where(sql`${t.oneUserId} is not null and not ${t.isSample}`),
+]);
 
 export const sessions = pgTable("sessions", {
   sid: text("sid").primaryKey(),
   userId: text("user_id").notNull(),
+  // audit 3 High 6: the account's sign-in generation when this browser was bound to it. A real account's session
+  // counts only while it is still the account's, so retiring a sign-in ends every browser session in the same commit.
+  generation: integer("generation").default(0).notNull(),
   createdAt: ts("created_at").defaultNow().notNull(),
   lastSeenAt: ts("last_seen_at").defaultNow().notNull(),
 }, (t) => [index("sessions_user_idx").on(t.userId)]);
@@ -39,8 +49,45 @@ export const connectUsers = pgTable("connect_users", {
   userId: text("user_id").primaryKey(),
   reference: text("reference").notNull(),
   connectUserId: text("connect_user_id"),
+  /** The Connect app this sign-in was made on (a cu_ id is per app); null on rows from before 0020. */
+  clientId: text("client_id"),
   updatedAt: ts("updated_at").defaultNow().notNull(),
 }, (t) => [index("connect_users_cu_idx").on(t.connectUserId)]);
+
+/**
+ * Audit 4 item 2: One said for certain an own-app grant is gone, but retiring the account failed (a database error).
+ * The row names the grant version that failed (the marker as it was before the call), and the scheduler retries
+ * until the account is retired or a newer sign-in replaced that marker. While a row is here the account reads as
+ * signed out. Sign-in material: never exported.
+ */
+export const connectRetirements = pgTable("connect_retirements", {
+  userId: text("user_id").primaryKey(),
+  reference: text("reference").notNull(),
+  clientId: text("client_id"),
+  markerUpdatedAt: ts("marker_updated_at").notNull(),
+  attempts: integer("attempts").default(1).notNull(),
+  lastError: text("last_error"),
+  createdAt: ts("created_at").defaultNow().notNull(),
+});
+
+/**
+ * Token mode (Searchable's default Connect app, server/src/default-connect.ts): each person's
+ * access and refresh token, sealed with AES-256-GCM under a key that never lives in this
+ * database. `sealed` null means the sign-in ended; `endedReason` says why, for one plain line.
+ */
+export const connectTokens = pgTable("connect_tokens", {
+  userId: text("user_id").primaryKey(),
+  sealed: text("sealed"),
+  expiresAt: ts("expires_at"),
+  connectUserId: text("connect_user_id"),
+  endedAt: ts("ended_at"),
+  endedReason: text("ended_reason"),
+  /** The Connect app the pair belongs to; null on rows from before 0019 (there was one default app). */
+  clientId: text("client_id"),
+  /** Set just before a refresh token is sent and cleared when its answer is known: still set means the outcome was lost. */
+  refreshPendingAt: ts("refresh_pending_at"),
+  updatedAt: ts("updated_at").defaultNow().notNull(),
+}, (t) => [index("connect_tokens_cu_idx").on(t.connectUserId)]);
 
 export const settings = pgTable("settings", {
   userId: text("user_id").primaryKey(),
@@ -555,6 +602,11 @@ export const oauthPending = pgTable("oauth_pending", {
   codeChallengeMethod: text("code_challenge_method").default("S256").notNull(),
   scopes: jsonb("scopes").$type<string[]>().notNull(),
   resource: text("resource"),
+  // audit 2 H1: the request is bound on the server to the browser session that saw the consent page, the
+  // session that pressed Sign in with One on it, and One's OAuth state for that sign-in (hashes only)
+  viewerSid: text("viewer_sid"),
+  approvedSid: text("approved_sid"),
+  oneState: text("one_state"),
   createdAt: ts("created_at").defaultNow().notNull(),
   expiresAt: ts("expires_at").notNull(),
 });
@@ -567,6 +619,7 @@ export const oauthCodes = pgTable("oauth_codes", {
   codeChallenge: text("code_challenge").notNull(),
   scopes: jsonb("scopes").$type<string[]>().notNull(),
   resource: text("resource"),
+  generation: integer("generation").default(0).notNull(),
   expiresAt: ts("expires_at").notNull(),
   usedAt: ts("used_at"),
 });
@@ -579,6 +632,7 @@ export const oauthTokens = pgTable("oauth_tokens", {
   familyId: text("family_id").notNull(),
   scopes: jsonb("scopes").$type<string[]>().notNull(),
   resource: text("resource"),
+  generation: integer("generation").default(0).notNull(),
   expiresAt: ts("expires_at").notNull(),
   revokedAt: ts("revoked_at"),
   replacedBy: text("replaced_by"),
@@ -619,7 +673,7 @@ export const catalogCache = pgTable("catalog_cache", {
 });
 
 export const schema = {
-  users, sessions, connectUsers, settings, savedSearches, recentSearches, selfAddresses,
+  users, sessions, connectUsers, connectTokens, settings, savedSearches, recentSearches, selfAddresses,
   profiles, profileVersions, profileDrafts, sources, sourceCursors, runs, itemErrors,
   rawItems, items, chunks, entities, entityKeys, entityLinks, entityMatches, classifications,
   pendingEmbeddings, chats, chatMessages, oauthClients, oauthPending, oauthCodes, oauthTokens,

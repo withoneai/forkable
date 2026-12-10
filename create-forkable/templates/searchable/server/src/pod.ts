@@ -98,8 +98,8 @@ export async function ensurePodOwner(deps: Deps, pod: PodConfig): Promise<void> 
   const { db } = deps;
   await db.insert(users).values({ id: POD_OWNER_ID }).onConflictDoNothing();
   const connectUserId = parseUserReference(pod.reference)!.connectUserId;
-  await db.insert(connectUsers).values({ userId: POD_OWNER_ID, reference: pod.reference, connectUserId, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: connectUsers.userId, set: { reference: pod.reference, connectUserId, updatedAt: new Date() } });
+  await db.insert(connectUsers).values({ userId: POD_OWNER_ID, reference: pod.reference, connectUserId, clientId: pod.clientId, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: connectUsers.userId, set: { reference: pod.reference, connectUserId, clientId: pod.clientId, updatedAt: new Date() } });
 }
 
 export async function podOwner(deps: Deps): Promise<UserRow | null> {

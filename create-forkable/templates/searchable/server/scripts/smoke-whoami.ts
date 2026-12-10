@@ -25,7 +25,9 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${JSON.stringify(detail)})` : ""}`);
 };
 
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55452), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, startScheduler: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55452), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, startScheduler: false, log: () => {} });
+// audit 3 High 5: a sign-in counts only on the app this server runs; the stub own app is "smoke-own-app"
+server.deps.env.ONE_CLIENT_ID = "smoke-own-app";
 const { deps } = server;
 const db = deps.db;
 const kicked: { id: string; trigger: string }[] = [];
@@ -53,20 +55,24 @@ function stubGrant(cu: string, who = { id: "6f0c1d2e-0000-4000-8000-000000000001
     getConnectUserId: async () => cu,
     async startAuthorization() { return { redirectUrl: "https://connect.withone.ai/authorize?stub=1", cookie: { name: "one_connect_tx", value: "tx", options: { httpOnly: true, secure: false, sameSite: "lax", maxAge: 600, path: "/" } } }; },
     async completeAuthorization(input: { userId: string }) {
-      await db.insert(connectUsers).values({ userId: input.userId, reference: `ref:${cu}`, connectUserId: cu }).onConflictDoNothing();
+      // what the real key-mode store writes for a staged id (audit 2 H2)
+      await db.insert(connectUsers).values({ userId: input.userId, reference: input.userId.startsWith("stg_") ? `staged:ref:${cu}` : `ref:${cu}`, connectUserId: cu, clientId: "smoke-own-app" }).onConflictDoNothing();
       return { outcome: "connected", redirectUrl: "/?one_connect=success", clearCookieName: "one_connect_tx" };
     },
     async disconnect() {},
   } as unknown as OneConnectKeyClient;
 }
 
-async function signIn(cu: string, who?: Parameters<typeof stubGrant>[1], opts: { oauth?: boolean; reference?: string } = {}): Promise<{ fresh: string; result: Awaited<ReturnType<typeof onConnected>> }> {
-  const fresh = newId("usr");
-  await db.insert(users).values({ id: fresh });
-  await db.insert(sessions).values({ sid: `sid_${fresh}`, userId: fresh });
-  await db.insert(connectUsers).values({ userId: fresh, reference: opts.reference ?? `ref:${cu}`, connectUserId: cu });
+/**
+ * A sign-in the way the callback stages it (audit 2 H2): the grant under a fresh stg_ id with the staged
+ * marker, no account row, then onConnected. `fresh` is the account it landed on; `staged` the stage id.
+ */
+async function signIn(cu: string, who?: Parameters<typeof stubGrant>[1], opts: { oauth?: boolean; reference?: string } = {}): Promise<{ fresh: string; staged: string; result: Awaited<ReturnType<typeof onConnected>> }> {
+  const staged = newId("stg");
+  await db.insert(connectUsers).values({ userId: staged, reference: `staged:${opts.reference ?? `ref:${cu}`}`, connectUserId: cu, clientId: "smoke-own-app" });
   deps.oneConnect = stubGrant(cu, who);
-  return { fresh, result: await onConnected(deps, fresh, { oauth: opts.oauth }) };
+  const result = await onConnected(deps, staged, { oauth: opts.oauth });
+  return { fresh: result.userId, staged, result };
 }
 
 try {
@@ -89,9 +95,7 @@ try {
   kicked.length = 0;
   const b = await signIn("cu_two");
   check("the second device merges by One user id", b.result.merged && b.result.userId === a.fresh, b.result);
-  check("the fresh user was deleted", (await db.select().from(users).where(eq(users.id, b.fresh))).length === 0);
-  const sess = await db.select().from(sessions).where(eq(sessions.userId, a.fresh));
-  check("both sessions point at the first account", sess.length === 2, sess.length);
+  check("audit 2 H2: the stage left nothing behind", (await db.select().from(users).where(eq(users.id, b.staged))).length === 0 && (await db.select().from(connectUsers).where(eq(connectUsers.userId, b.staged))).length === 0);
   const s2 = await db.select().from(sources).where(eq(sources.userId, a.fresh));
   check("sources are not duplicated", s2.length === s1.length, s2.length);
 
@@ -99,9 +103,24 @@ try {
   const c3 = await signIn("cu_one");
   check("merged by cu_", c3.result.merged && c3.result.userId === a.fresh);
 
-  // 4. A different One user id with the same email: merged by email.
+  // 4. A different One user id with the same email: never merged (audit 6.2 #4).
   const d = await signIn("cu_four", { id: "other-one-id", name: "Dana O.", email: "dana@acme.com" });
-  check("merged by email", d.result.merged && d.result.userId === a.fresh, d.result);
+  check("#4: a matching email with another One user id is not merged", !d.result.merged && d.fresh !== a.fresh, d.result);
+
+  // 4c. The same cu_ but another One user id: conflicting stable ids never merge.
+  const conflict = await signIn("cu_one", { id: "someone-else-id", name: "Not Dana", email: "notdana@acme.com" });
+  check("#4: a cu_ match whose account names another One user is not merged", !conflict.result.merged && conflict.fresh !== a.fresh, conflict.result);
+
+  // 4d. An older account with only an email (no One user id) is not merged, and the log says so.
+  const legacy = newId("usr");
+  await db.insert(users).values({ id: legacy, email: "lena@acme.com" });
+  const lines: string[] = [];
+  const keepLog = deps.log;
+  deps.log = (l: string) => { lines.push(l); keepLog(l); };
+  const lena = await signIn("cu_lena", { id: "lena-id", name: "Lena", email: "lena@acme.com" });
+  deps.log = keepLog;
+  check("#4: an email-only older account is not merged", !lena.result.merged && lena.fresh !== legacy, lena.result);
+  check("#4: the log says why", lines.some((l) => /older account has this email but no One user id/.test(l)), lines);
 
   // 4b. A CLI or MCP sign-in (OAuth consent) merges into the account but keeps its grant reference (D41);
   // a web sign-in replaces it.
@@ -110,7 +129,7 @@ try {
   const [kept] = await db.select().from(connectUsers).where(eq(connectUsers.userId, a.fresh));
   check("a CLI sign-in merges into the account", cli.result.merged && cli.result.userId === a.fresh, cli.result);
   check("a CLI sign-in keeps the account's grant reference", kept?.reference === before?.reference, { before: before?.reference, after: kept?.reference });
-  check("the CLI sign-in's own reference row is gone", (await db.select().from(connectUsers).where(eq(connectUsers.userId, cli.fresh))).length === 0);
+  check("the CLI sign-in's own reference row is gone", (await db.select().from(connectUsers).where(eq(connectUsers.userId, cli.staged))).length === 0);
   const web = await signIn("cu_one", undefined, { reference: "ref:cu_one;org=web-space" });
   const [replaced] = await db.select().from(connectUsers).where(eq(connectUsers.userId, a.fresh));
   check("a web sign-in still replaces it", web.result.merged && replaced?.reference === "ref:cu_one;org=web-space", replaced?.reference);
@@ -118,15 +137,15 @@ try {
 
   // 5. Someone else: a new account, its own sources.
   const e = await signIn("cu_five", { id: "mia-id", name: "Mia Park", email: "mia@acme.com" });
-  check("another person gets their own account", !e.result.merged && e.result.userId === e.fresh);
+  check("another person gets their own account", !e.result.merged && e.fresh !== a.fresh && !e.fresh.startsWith("stg_"));
   check("with their own sources", (await db.select().from(sources).where(eq(sources.userId, e.fresh))).length === s1.length);
 
-  // 6. whoami down: no name, sources still made.
+  // 6. whoami down: who signed in is unknown, so the sign-in is refused and the grant dropped (audit 6.2 #1).
   whoamiStatus = 403;
   const f = await signIn("cu_six");
-  const [uf] = await db.select().from(users).where(eq(users.id, f.fresh));
-  check("whoami failing leaves the account unnamed", uf?.email == null && uf?.name == null);
-  check("whoami failing never blocks the sources", (await db.select().from(sources).where(eq(sources.userId, f.fresh))).length === s1.length);
+  check("#1: whoami failing refuses the sign-in (fail closed)", f.result.refused === "identity_unknown", f.result);
+  check("#1: the refused grant is dropped", (await db.select().from(connectUsers).where(eq(connectUsers.userId, f.staged))).length === 0);
+  check("#1: and no sources are made, no account either", (await db.select().from(sources).where(eq(sources.userId, f.staged))).length === 0 && (await db.select().from(users).where(eq(users.id, f.staged))).length === 0);
   whoamiStatus = 200;
 
   // 7. The HTTP legs: a sample session signing in gets a fresh account, the callback runs onConnected.
@@ -157,10 +176,48 @@ try {
   check("the callback redirects to the app", cb.status === 302 && cb.headers.get("location") === "/?one_connect=success", cb.headers.get("location"));
   const me = await (await req("GET", "/api/v1/me")).json() as { signedIn: boolean; user: { name: string; isSample: boolean } | null };
   check("after the callback the session is Theo, signed in, not the sample", me.signedIn && me.user?.name === "Theo Lund" && !me.user.isSample, me);
+  const sidNow = cookie.split("=")[1]!;
+  check("audit 2 H5: the callback minted a fresh session id", sidNow !== sid);
+  check("audit 2 H5: the old session row is gone", (await db.select().from(sessions).where(eq(sessions.sid, sidKey(sid)))).length === 0);
+  const [sessTheo] = await db.select().from(sessions).where(eq(sessions.sid, sidKey(sidNow)));
+  const theo = sessTheo!.userId;
+  check("#1: the blank account made at authorize was not kept", (await db.select().from(users).where(eq(users.id, sess7!.userId))).length === 0 || theo === sess7!.userId);
   // the callback redirects first and makes the sources right after (B-16): wait for them
-  let theoSources = await db.select().from(sources).where(and(eq(sources.userId, sess7!.userId)));
-  for (let i = 0; i < 50 && theoSources.length < s1.length; i++) { await new Promise((r) => setTimeout(r, 100)); theoSources = await db.select().from(sources).where(and(eq(sources.userId, sess7!.userId))); }
+  let theoSources = await db.select().from(sources).where(and(eq(sources.userId, theo)));
+  for (let i = 0; i < 50 && theoSources.length < s1.length; i++) { await new Promise((r) => setTimeout(r, 100)); theoSources = await db.select().from(sources).where(and(eq(sources.userId, theo))); }
   check("the callback created Theo's sources", theoSources.length === s1.length, theoSources.length);
+
+  // 8. Audit 6.2 #1: another person signs in on Theo's browser. Theo's account, grant and other
+  // sessions stay as they were; only this browser's session moves to the new person.
+  await db.insert(sessions).values({ sid: sidKey("sid_theo_other_device_0001"), userId: theo });
+  const [theoGrant] = await db.select().from(connectUsers).where(eq(connectUsers.userId, theo));
+  deps.oneConnect = stubGrant("cu_nora", { id: "nora-id", name: "Nora Vance", email: "nora@acme.com" });
+  await req("GET", "/api/one/authorize");
+  await req("GET", "/api/one/callback?code=c2&state=s");
+  const me2 = await (await req("GET", "/api/v1/me")).json() as { signedIn: boolean; user: { id: string; name: string } | null };
+  check("#1: this browser is now Nora", me2.signedIn && me2.user?.name === "Nora Vance" && me2.user.id !== theo, me2.user);
+  const [theoAfter] = await db.select().from(connectUsers).where(eq(connectUsers.userId, theo));
+  check("#1: Theo keeps his own grant", theoAfter?.reference === theoGrant?.reference && theoAfter?.connectUserId === "cu_seven", theoAfter);
+  const theoSessions = await db.select().from(sessions).where(eq(sessions.userId, theo));
+  check("#1: Theo's other session still points at Theo", theoSessions.some((r) => r.sid === sidKey("sid_theo_other_device_0001")), theoSessions.length);
+  const [theoUser] = await db.select().from(users).where(eq(users.id, theo));
+  check("#1: Theo's account was not renamed", theoUser?.name === "Theo Lund" && theoUser.oneUserId === "theo-id");
+
+  // 9. whoami down on the HTTP callback: nothing is bound, sign-in reads as failed.
+  whoamiStatus = 403;
+  deps.oneConnect = stubGrant("cu_ghost", { id: "ghost-id", name: "Ghost", email: "ghost@acme.com" });
+  const fresh = { cookie: "" };
+  const req2 = async (method: string, path: string) => {
+    const res = await fetch(`${base}${path}`, { method, redirect: "manual", headers: fresh.cookie ? { cookie: fresh.cookie } : {} });
+    for (const c of res.headers.getSetCookie()) if (c.startsWith("search_sid=")) fresh.cookie = c.split(";")[0]!;
+    return res;
+  };
+  await req2("GET", "/api/one/authorize");
+  const cbFail = await req2("GET", "/api/one/callback?code=c3&state=s");
+  whoamiStatus = 200;
+  check("#1: an unknown identity redirects as failed", cbFail.headers.get("location") === "/?one_connect=error&one_connect_error=failed", cbFail.headers.get("location"));
+  const me3 = await (await req2("GET", "/api/v1/me")).json() as { signedIn: boolean };
+  check("#1: and that browser is not signed in", !me3.signedIn);
 } catch (e) {
   failures++;
   console.log(`FAIL crashed: ${(e as Error).stack}`);

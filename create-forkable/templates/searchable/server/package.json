@@ -25,7 +25,9 @@
     "smoke:data": "tsx scripts/smoke-data.ts",
     "smoke:doctor": "tsx scripts/smoke-doctor.ts",
     "smoke:sec2": "tsx scripts/smoke-sec2.ts",
-    "smoke:apart": "tsx scripts/smoke-apart.ts"
+    "smoke:apart": "tsx scripts/smoke-apart.ts",
+    "test:default-connect": "tsx scripts/test-default-connect.ts",
+    "smoke:default-signin": "tsx scripts/smoke-default-signin.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",

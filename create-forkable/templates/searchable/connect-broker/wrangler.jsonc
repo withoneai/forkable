@@ -1,0 +1,21 @@
+{
+  // searchable.one.new: the one server-side piece of Searchable's default sign-in
+  // (src/index.ts says what it does and never does). Buildable account.
+  // Deploy with `npx wrangler deploy` from this folder.
+  //
+  // The client secret is a Worker secret, never in this file or the repo:
+  //   npx wrangler secret put ONE_CLIENT_SECRET
+  "name": "searchable-connect",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "searchable.one.new", "custom_domain": true }],
+  "vars": {
+    // Public values. ONE_CLIENT_ID comes from .env after `pnpm connect` (README, Set up).
+    "ONE_CLIENT_ID": "ab57b3bfa50b62778cc74af43253145db88bc0e1",
+    "ALLOWED_REDIRECT_URIS": "http://localhost:52289/api/one/callback,http://127.0.0.1:52289/api/one/callback"
+  },
+  // One address may ask for a token 60 times a minute. A signed-in fork asks about once an hour.
+  "ratelimits": [{ "name": "TOKEN_LIMIT", "namespace_id": "5289", "simple": { "limit": 60, "period": 60 } }]
+}

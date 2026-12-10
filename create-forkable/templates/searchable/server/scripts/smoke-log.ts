@@ -71,7 +71,7 @@ const home = mkdtempSync(join(tmpdir(), "search-smoke-log-"));
 chmodSync(home, 0o755); // as an older Searchable left it
 const lines: string[] = [];
 const sink = makeLogger((l) => lines.push(l));
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55455), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, startScheduler: false, log: sink });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55455), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, startScheduler: false, log: sink });
 const base = `http://localhost:${PORT}`;
 let cookie = "";
 const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -121,7 +121,7 @@ try {
 {
   const home3 = mkdtempSync(join(tmpdir(), "search-smoke-logfile-home-"));
   try {
-    const s3 = await startServer({ env: { HOME: home3, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55455), SECRETS: "file", ENV_DIR: home3, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, startScheduler: false });
+    const s3 = await startServer({ env: { CONNECT: "own", HOME: home3, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55455), SECRETS: "file", ENV_DIR: home3, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, startScheduler: false });
     await fetch(`http://127.0.0.1:${PORT}/api/health`).catch(() => {});
     await s3.stop();
     const file = join(home3, "logs", "server.log");

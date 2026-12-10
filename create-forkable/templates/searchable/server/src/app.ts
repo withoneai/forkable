@@ -1,10 +1,12 @@
 // The whole API on Hono. Static files and the dev redirect are node.ts's job.
 
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv, Deps } from "./deps.js";
 import { errorToResponse } from "./errors.js";
 import { sessionMiddleware } from "./session.js";
 import { mountConnectRoutes } from "./connect.js";
+import { connectModeOf } from "./config.js";
 import { accountRoutes } from "./routes/account.js";
 import { dataRoutes } from "./routes/data.js";
 import { deepHealth } from "./doctor.js";
@@ -30,8 +32,13 @@ export function createApp(deps: Deps): Hono<AppEnv> {
   app.onError((err, c) => errorToResponse(c, err));
   app.notFound((c) => c.json({ error: { code: "not_found", message: "No such route." } }, 404));
 
+  /** Audit 4 item 2: sign-outs after a lost grant that failed and wait for the scheduler's retry (0 when all is well). */
+  const waitingRetirements = async (db: typeof deps.db) => {
+    const r = await db.execute(sql`select count(*)::int as n from connect_retirements`).catch(() => null);
+    return Number((r?.rows[0] as { n?: number } | undefined)?.n ?? 0);
+  };
   app.get("/api/health", async (c) => {
-    if (c.req.query("deep") !== "1") return c.json({ ok: true, version: deps.version, capability: deps.capability, db: deps.dbInfo.kind, publicUrl: deps.env.PUBLIC_URL });
+    if (c.req.query("deep") !== "1") return c.json({ ok: true, version: deps.version, capability: deps.capability, db: deps.dbInfo.kind, publicUrl: deps.env.PUBLIC_URL, connect: { mode: connectModeOf(deps.env), signIn: !!deps.oneConnect, retirementsWaiting: await waitingRetirements(deps.db) } });
     // what is wrong and what to do (E-29): on this computer only, it names sources and folders
     localOnly(c as never, "The deep health check answers only on this computer.");
     const r = await deepHealth(deps);

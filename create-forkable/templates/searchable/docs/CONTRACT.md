@@ -145,6 +145,9 @@ writes, which is ids only):
 | `SEARCHABLE_PUBLIC_URL` | `http://localhost:<SEARCHABLE_PORT>` | OAuth issuer and resource base |
 | `SEARCHABLE_UI_URL` | unset | dev only: non-API paths redirect here |
 | `SEARCHABLE_SECRETS` | auto | `keychain` or `file` |
+| `SEARCHABLE_CONNECT` | unset (auto) | which Connect app signs people in: unset = a complete own app wins, else Searchable's; `default` = always Searchable's (token mode) and the own app's secret and Connect key are never read into the process, the setup screen's own-app writes answer 409; `own` = the fork's (key mode); `off` = sample only, nothing read (section 20b) |
+| `SEARCHABLE_CONNECT_CLIENT_ID` | from `connect-broker/public.json` | the default app's client id |
+| `SEARCHABLE_CONNECT_BROKER` | removed | the default app's broker is pinned to `https://searchable.one.new` (from `connect-broker/public.json`, checked only in default mode); in default mode `ONE_API_URL` is pinned to `https://api.withone.ai`. A local broker or One only for a server a test constructs with `ALLOW_LOCAL_ONE: true` (never read from the environment), and the Worker's `handle(..., { allowLocalOne })` likewise (audit 2) |
 | `SEARCHABLE_ENV_DIR` | repo root | where `.env`/`.env.local` with the Connect ids live; when set, shell `ONE_*` values are ignored (the smokes point it at a tmp dir so they never read the developer's `.env`) |
 | `SEARCHABLE_FORCE_KEYWORD` | unset | `1` skips pgvector (tests the fallback) |
 | `SEARCHABLE_SYNC_CONCURRENCY` | `4` | concurrent source runs |
@@ -1355,8 +1358,8 @@ dance itself), `cli/scripts/smoke-cli.ts` (27, the real `search` bin as a child 
 |---|---|
 | `@hono/mcp` | Used for request validation only: `authorizeHandler` (client, redirect URI with RFC 8252 loopback ports, S256, scope), `tokenHandler` (PKCE check, grant dispatch), `clientRegistrationHandler`. Not used: `mcpAuthRouter` (it compares `client_secret` in plain text against `getClient()`, so secrets would have to be stored in the clear; `/revoke` reads only JSON; metadata advertises only `client_secret_post`; the rate limiter needs `hono-rate-limiter`). Our own client authentication compares SHA-256 hashes in constant time, our `/revoke` takes a form or JSON, our metadata lists `none`. |
 | Public clients | Checked and tested: `@hono/mcp`'s token path passes a client with no stored secret, and ours does too. DCR with `token_endpoint_auth_method: "none"` returns no secret. |
-| Consent POST | `POST /oauth/consent`, not `POST /authorize` (that path belongs to `authorizeHandler`, which parses JSON). The form's `pending` must equal the httpOnly, SameSite=Lax `search_oauth_pending` cookie; a foreign `Origin` is refused. Actions: `allow` (the browser's signed-in user, straight to a code), `one` (302 to `/api/one/authorize?oauth=1`), `sample` (the shared Acme sample user, bootstrapped like `POST /sources/sample`, then a code), `deny` (`error=access_denied`). |
-| Callback | `/api/one/callback` with a live pending cookie mints the code for the account `onConnected` returns (after the merge) and 302s to the client; a Connect outcome other than connected answers the client `error=access_denied`. A plain `/api/one/authorize` (no `oauth=1`) clears a stale pending cookie so an abandoned CLI login never hijacks a web sign-in. The browser's `search_sid` is signed in as well. |
+| Consent POST | `POST /oauth/consent`, not `POST /authorize` (that path belongs to `authorizeHandler`, which parses JSON). The form's `pending` must equal the httpOnly, SameSite=Lax `search_oauth_pending` cookie and the request must have been opened by this browser session (audit 2 H1); a foreign `Origin` is refused. Actions: `allow` (the browser's signed-in user, straight to a code), `one` (marks the request approved by this browser session, then 302 to `/api/one/authorize?oauth=1&p=<id>`, which starts One's sign-in only for a request this session approved and ties it to the hash of One's OAuth state), `sample` (the shared Acme sample user, bootstrapped like `POST /sources/sample`, then a code), `deny` (`error=access_denied`). |
+| Callback | `/api/one/callback` takes, once, the pending request this browser session approved for exactly this One sign-in (matched by One's `state`, migration 0022), mints the code for the account `onConnected` returns and 302s to the client; a Connect outcome other than connected answers the client `error=access_denied`. The pending cookie decides nothing at the callback, so a consent page opened later, a request nobody approved or a plain web sign-in never receives a code (audit 2 H1). The browser's `search_sid` is signed in as well. |
 | Codes and tokens | Opaque, prefixed: codes `sac_`, access `sat_` (1 h), refresh `srt_` (30 d); only SHA-256 stored. A code is burned by its first exchange that passes PKCE, even if the redirect URI then mismatches. Redirects carry `iss` (RFC 9207), the origin of the request's resource. |
 | Refresh | Rotation under `select ... for update`: the old refresh row gets `replaced_by` and `revoked_at`. Presenting a rotated or revoked refresh token revokes every token of the family, except the refresh grace: the same client presenting a token within 30 s (`ROTATION_GRACE_MS`) of its rotation, while the pair it became is unused, gets that pair again (memory only, so a restart ends the window). A refresh may narrow scopes, never widen them. |
 | Resources | Tokens are bound to their resource: `<origin>/mcp` tokens work only on `/mcp`, `<origin>/api/v1` tokens only on `/api/v1`; a token with no resource (or the bare origin) works on both. Origins are `SEARCHABLE_PUBLIC_URL` plus `http://localhost:<port>` and `http://127.0.0.1:<port>`; metadata answers with the origin the request came in on. |
@@ -1582,6 +1585,110 @@ user (`packages/core/src/one-budget.ts`) before it reaches One.
 - `POST /access/receipt-demo` answers 400 for anyone but the Acme sample.
   `GET /access` reports a real grant's `granted` from the connection's access
   (full, by method, by action), so a write the grant allows reads Allowed.
+
+## 20b. Sign in on Searchable's own Connect app (2026-12-09, SPEC D52)
+
+- Mode: `connectModeOf(env)` in `server/src/config.ts` reads `SEARCHABLE_CONNECT`
+  (unset = `auto`, `default`, `own`, `off`) and the pod flag. Unset, a complete own
+  app (client id, client secret, Connect key, redirect) is `own`, so a fork that
+  finishes `pnpm connect` moves to its own app without a restart. An explicit
+  `default` (or `off`) never reads the own-app store or env values into the process
+  (`applyStoredConnect` clears them), and the setup screen reports `pinned: true` and
+  answers 409 to own-app writes (audit 6.2 #5).
+  `GET /api/health` answers `connect: { mode, signIn }`; `GET /me` answers
+  `connect.mode` and `connect.notice` (one plain line when One ended this
+  browser's token-mode sign-in, else null); `GET /setup/connect` answers `mode`,
+  `signIn` and `defaultApp` (`clientId`, `brokerUrl`, both public).
+- Default app: `server/src/default-connect.ts`. `createOneConnect` in token mode,
+  `clientSecret` a placeholder. `@withone/connect` 1.1 takes no token URL, so a
+  scoped wrapper around the global fetch moves exactly one request, a POST to
+  `${oneApiUrl}/oauth/token` made inside the default client's own methods, to
+  `${brokerUrl}/oauth/token` with no Authorization header. Nothing else is
+  rerouted. The redirect is `http://localhost:<port>/api/one/callback`; only
+  52289 is registered on the app.
+- Storage: table `connect_tokens` (migration 0018): `user_id`, `sealed`
+  (`v1.` + base64 of iv, tag and AES-256-GCM ciphertext with the user id as
+  additional data), `expires_at`, `connect_user_id` (from the code exchange,
+  when One sends it), `ended_at`, `ended_reason`. A token-mode sign-in also
+  writes `connect_users` with `reference = "token"`, so every signed-in check,
+  the scheduler and the account merge read one table. A row made on the other
+  kind of app does not count as signed in (`referenceFitsMode`). The account
+  merge moves the sealed pair to the account it joins (sealed again under its
+  id); a CLI or MCP sign-in that keeps the account's grant drops the fresh pair.
+- Sign-in (audit 6.2 #1, #4; both modes): the callback exchanges the code under a fresh
+  staged user id that nothing points at. `onConnected` asks whoami on that grant; with no
+  One user id the staged grant is dropped and the browser gets `one_connect=error`. The
+  account is the one with the same One user id, else the one with the same cu_ when its One
+  user id is empty or the same; a matching email alone never merges (an older email-only
+  account is named in the log). No match: the staged id becomes a new account. Promotion
+  runs under both people's token locks in one transaction and binds only the initiating
+  session; the account the browser pointed at before is deleted only if it held nothing.
+  The initiating session gets a fresh server-minted id at promotion and the id it came with is
+  deleted in the same transaction (audit 2 H5). Note: cookies on `localhost` are shared by every
+  port on that host, so another local web app can read or set `search_sid`; run Searchable on
+  its own host name if that matters to you.
+- Refresh: `ensureFresh` before every call on the grant and `refreshAll` on
+  each scheduler tick, 10 minutes ahead, under a per-user lock
+  (`waitLease` in core `db/locks.ts`: its own connection on Postgres, in the
+  process on PGlite). A broker or network failure keeps the pair. One's
+  `invalid_grant` clears it, deletes the `connect_users` row and sets
+  `ended_reason`; calls then fail `reconnect_required`, sources stop as
+  `auth_needed`, and nothing retries the dead pair. The same transaction revokes
+  every OAuth token of that person (CLI, MCP, agent sign-ins), and `resolveBearer`
+  answers 401 for a real account whose `connect_users` row is gone or belongs to the
+  other kind of app, on `/mcp` and `/api/v1` alike (audit 6.2 #7).
+- Sign-in generations (audit 2 H4, migration 0021): `users.signin_generation`, stamped on
+  every local OAuth code and bearer token. A code exchange, a refresh and every bearer check
+  answer only while the stamp is the account's current generation. Disconnect, One ending a
+  default-app sign-in and a key-mode `clearUser` move the account to the next generation in
+  the same transaction that revokes its tokens and drops its unused codes, so signing in
+  again never revives a bearer from before.
+- Retirement (audit 3 High 1, `server/src/account-retire.ts`): Disconnect (every mode, `off` too), One's
+  `invalid_grant`, and key mode's certain grant loss (the package's "grant is gone" refusal, not the older
+  bare 403) all run one operation under the person's lock and in one transaction: both kinds of
+  `connect_users` marker go, the sealed pair goes (an ended record when One ended it), and the account moves
+  to its next generation. Every transaction that changes a sign-in locks the `users` row first (local refresh
+  included) and runs again whole on a deadlock (audit 3 Medium 1).
+- Browser sessions (audit 3 High 6, migration 0023): `sessions.generation`. A real account's browser session
+  counts only while it was bound in the account's current generation, so a retirement ends every browser of
+  the account, and signing in again elsewhere does not revive them.
+- The app's client id (audit 3 High 5): a sign-in counts only when its marker is the right kind for the mode
+  AND names the active app's client id (`markerLive`). A marker or pair that names no app (from before
+  0019) or another own app needs a fresh sign-in.
+- Issuance (audit 3 High 2): a local OAuth code or an agent's token pair is issued in one transaction only
+  while the account's generation, the authorizing browser session and the live marker are as they were when
+  the person approved (`assertSignInHolds`), and carries that generation. The consent page's approval is
+  consumed in that transaction; its form must carry the pending id and an Origin of this Searchable (Medium 5).
+- Refresh outcome (audit 3 Medium 2): the broker labels every answer that reached One
+  `X-Searchable-One-Answer: token | oauth-error | unclear`. The pending mark clears only on the broker's own
+  refusal or `oauth-error` (status 400 or 401 with a readable OAuth error).
+- Audit 4: a sign-in that lands on an existing account whose marker is not live on this app and mode (another app,
+  default to own, legacy, none) starts a new generation inside the promotion. Sign-out and Disconnect act
+  account-wide only when the browser's session is current in the account's generation (`withCurrentSession`);
+  a stale browser only clears its own session. In key mode a definitive grant loss is read on thrown errors and on
+  raw `fetch` responses, retires only the grant version the call used (`ifMarker`), and a failed retirement leaves a
+  `connect_retirements` row (migration 0024) the scheduler retries each tick; the account reads as signed out
+  meanwhile and `/api/health` reports `connect.retirementsWaiting`. Only `invalid_grant`, `invalid_request`,
+  `invalid_client`, `unauthorized_client`, `unsupported_grant_type` and `invalid_scope` at 400 or 401 clear a
+  refresh's pending mark; `server_error` and `temporarily_unavailable` never do.
+- Event streams (audit 2): `GET /api/v1/events` records the account's generation when it
+  opens. A bearer's stream closes at the token's expiry and when the bearer stops
+  resolving; a browser's stream closes when its session is signed out or its sign-in no
+  longer counts. Both re-check every 5 seconds and close when the generation moves on;
+  disconnect closes them at once.
+- Your data (audit 6.2 #3): `GET /data/export` and `POST /data/delete` keep the Acme
+  sample's session out whenever a real person's data is stored here (`hasRealPerson`:
+  a non-sample account with a One user id, a grant row live or ended, or a source), not
+  only while a sign-in stands. A real person's export holds their own rows only
+  (`exportData({ owner })`), and no export (the CLI's whole-folder one included) carries
+  `CREDENTIAL_TABLES` (sessions, the OAuth server's clients, codes, pending requests and
+  tokens, and `connect_tokens`). A person's export also leaves out `catalog_cache` (audit 3 Medium 4). Delete everything answers 409 while another real
+  person's data is here.
+  Audit 2 H3: every browser export is scoped to the asking id, the sample's included, so a
+  real sign-in that lands mid-export never reaches the sample's file. Delete everything
+  holds `ACCOUNTS_LOCK`, the lease Sign in with One's promotion takes to make or claim an
+  account, and checks again for other real people inside the wiping transaction after
+  locking every table it empties; a refused wipe changes nothing.
 
 ## 21. Time (2026-12-03, audit D, docs/LAUNCH-CONTRACT.md)
 

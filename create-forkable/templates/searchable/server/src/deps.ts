@@ -34,6 +34,7 @@ export interface Deps {
   env: ServerEnv;
   capability: Capability;
   /** Swapped by the setup screen's reload; read it per request, never cache it. */
+  /** Either mode: key mode for an own app, token mode for the default app (default-connect.ts). */
   oneConnect: OneConnectKeyClient | null;
   hub: Hub;
   scheduler: Scheduler;

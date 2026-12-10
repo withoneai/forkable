@@ -21,7 +21,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${JSON.stringify(detail).slice(0, 400)})` : ""}`);
 };
 
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: PG, SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: PG, SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, log: () => {} });
 const db = server.deps.db as Db;
 const base = `http://127.0.0.1:${PORT}`;
 let cookie = "";

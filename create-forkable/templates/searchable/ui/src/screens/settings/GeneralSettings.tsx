@@ -56,6 +56,22 @@ export function GeneralSettings() {
         )}
       </section>
 
+      {user && !user.isSample && me.data?.connect.mode && (me.data.connect.mode === "default" || me.data.connect.mode === "own") && (
+        <section className="flex flex-col gap-3">
+          <SectionTitle title="Sign-in" />
+          <SettingsCard>
+            <SettingRow
+              label={me.data.connect.mode === "default" ? "Signed in with Searchable's app (default)" : "Signed in with your own app"}
+              hint={me.data.connect.mode === "default"
+                ? "Nothing to set up. Each person counts against the One plan of the people who run Searchable's app. Expect real traffic? Use your own."
+                : "Your own One app signs people in on this computer."}
+            >
+              <Button size="sm" onClick={() => nav("/setup/connect")} data-testid="signin-mode">{me.data.connect.mode === "default" ? "Use your own app" : "Open sign-in setup"}</Button>
+            </SettingRow>
+          </SettingsCard>
+        </section>
+      )}
+
       <section className="flex flex-col gap-3">
         <SectionTitle title="Appearance" />
         <SettingsCard>

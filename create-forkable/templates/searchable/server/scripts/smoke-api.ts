@@ -24,7 +24,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${typeof detail === "string" ? detail : JSON.stringify(detail).slice(0, 300)})` : ""}`);
 };
 
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55451), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: Number(process.env.SMOKE_PG_PORT ?? 55451), SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined }, serveUi: false, log: () => {} });
 const base = `http://127.0.0.1:${PORT}`;
 {
   let refused = false;
@@ -35,7 +35,7 @@ let cookie = "";
 async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: any; text: string; headers: Headers }> {
   const res = await fetch(`${base}${path.startsWith("/api") || path.startsWith("/.") ? path : `/api/v1${path}`}`, {
     method, redirect: "manual",
-    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), host: `localhost:${PORT}`, ...headers },
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), host: `localhost:${PORT}`, ...(method !== "GET" && path.includes("/setup/") ? { origin: `http://localhost:${PORT}` } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const set = res.headers.getSetCookie().find((c) => c.startsWith("search_sid="));

@@ -8,15 +8,20 @@ import { budgetFor, planChanged, oneUsageTotals, type OnePlanStatus,
   type Db, type LedgerActor, type MeResponse, type OAuthClientRow, type SettingsData,
 } from "@searchable/core";
 import { ENGINE_CHOICES, engineStatus, redetectLocalEngine } from "@searchable/core/local-agent";
-import { connectConfigured } from "../config.js";
+import { connectModeOf } from "../config.js";
+import { defaultOf, markerLive } from "../default-connect.js";
+import { retireAccountTx, withCurrentSession } from "../account-retire.js";
 import type { AppEnv } from "../deps.js";
 import { badRequest } from "../errors.js";
-import { currentUser, requireUser, sidKey, signedInUser } from "../session.js";
+import { currentUser, requireUser, sessionCurrent, sidKey, signedInUser } from "../session.js";
 import { accessResponse } from "../views.js";
 import { endAgentSignInsOf } from "../agent-signins.js";
+import { signInGeneration } from "../signin-generation.js";
+import { PgOAuthProvider, resolveBearer } from "../oauth.js";
+import { isInternalBearer, podOwner } from "../pod.js";
 import { cookieOnly, int, need, readJson } from "./lib.js";
 
-const { sessions, oauthTokens, oauthClients, chunks, pendingEmbeddings } = dbSchema;
+const { sessions, oauthTokens, oauthClients, chunks, pendingEmbeddings, connectUsers } = dbSchema;
 
 export const accountRoutes = new Hono<AppEnv>();
 
@@ -25,11 +30,15 @@ const tildeHome = (p: string) => { const h = homedir(); return h && p.startsWith
 accountRoutes.get("/me", async (c) => {
   const deps = c.get("deps");
   const u = await signedInUser(c);
-  const configured = connectConfigured(deps.env) && !!deps.oneConnect;
+  const configured = !!deps.oneConnect;
+  // token mode: a sign-in One ended (revoked, or 30 days unused) says so once, in plain words
+  const dc = defaultOf(deps.oneConnect);
+  const before = !u && dc ? await currentUser(c) : null;
+  const notice = before && !before.isSample ? await dc!.store.ended(before.id) : null;
   const body: MeResponse = {
     user: u ? { id: u.id, name: u.name, email: u.email, avatarUrl: u.avatarUrl, isSample: u.isSample } : null,
     signedIn: !!u,
-    connect: { configured, signInUrl: configured ? "/api/one/authorize" : null },
+    connect: { configured, signInUrl: configured ? "/api/one/authorize" : null, mode: connectModeOf(deps.env), notice },
     capability: deps.capability,
     settings: u ? await getSettings(deps.db, u.id) : null,
     database: u ? { ...deps.dbInfo, dataDir: deps.dbInfo.dataDir ? tildeHome(deps.dbInfo.dataDir) : null } : null,
@@ -39,10 +48,12 @@ accountRoutes.get("/me", async (c) => {
 
 accountRoutes.post("/signout", async (c) => {
   cookieOnly(c);
+  const deps = c.get("deps");
   const u = await currentUser(c);
-  // agents connected by this person stop with the sign-out, not in 30 days
-  if (u) await endAgentSignInsOf(c.get("deps").db, u.id);
-  await c.get("deps").db.delete(sessions).where(eq(sessions.sid, sidKey(c.get("sid"))));
+  // audit 4 item 3: agents connected by this person stop with the sign-out, but only when this browser's session
+  // is still current (its generation, checked under the lock); a stale browser only clears its own cookie
+  if (u) await withCurrentSession(deps.db, u.id, c.get("sid"), (tx) => endAgentSignInsOf(tx, u.id));
+  await deps.db.delete(sessions).where(eq(sessions.sid, sidKey(c.get("sid"))));
   return c.body(null, 204);
 });
 
@@ -51,12 +62,22 @@ accountRoutes.post("/connect/disconnect", async (c) => {
   cookieOnly(c);
   const deps = c.get("deps");
   const u = await currentUser(c);
-  if (u) await endAgentSignInsOf(deps.db, u.id);
-  if (u && !u.isSample && deps.oneConnect) {
-    await deps.oneConnect.disconnect(u.id).catch(() => {});
-    forgetGrant(u.id);
+  // audit 3 High 1: one retirement under the person's lock and in one transaction, whatever mode runs now
+  // (`off` too): both kinds of sign-in marker, the sealed pair, the next generation (every bearer, refresh
+  // token and unused code ends), so nothing issued before ever answers again.
+  // audit 4 item 3: only from a browser whose session is still current in the account's generation, checked in
+  // that same transaction; a stale browser (from before a retirement or an app switch) only clears its own cookie
+  let retired = false;
+  if (u) {
+    retired = await withCurrentSession(deps.db, u.id, c.get("sid"), async (tx) => {
+      await endAgentSignInsOf(tx, u.id);
+      if (!u.isSample) await retireAccountTx(tx, u.id);
+    });
+    if (retired && !u.isSample) forgetGrant(u.id);
   }
   await deps.db.delete(sessions).where(eq(sessions.sid, sidKey(c.get("sid"))));
+  // open event streams of the account close now, not at their next check
+  if (retired && !u!.isSample) deps.hub.endUser(u!.id);
   return c.body(null, 204);
 });
 
@@ -204,5 +225,38 @@ accountRoutes.delete("/oauth-clients/:clientId", async (c) => {
 accountRoutes.get("/events", async (c) => {
   need(c, "search:read");
   const u = await requireUser(c);
-  return c.get("deps").hub.subscribe(c, u.id);
+  const deps = c.get("deps");
+  // audit 2: the stream lives only as long as the access that opened it. It closes when the account's sign-in
+  // generation moves on (disconnect, One ended it), when a bearer expires or is revoked, and when a browser
+  // session is signed out or its sign-in no longer counts.
+  const generation = await signInGeneration(deps.db, u.id);
+  const header = c.req.header("authorization");
+  const sid = c.get("sid");
+  if (header && /^Bearer\s/i.test(header) && !isInternalBearer(deps.env, header)) {
+    const provider = new PgOAuthProvider(deps);
+    const b = await resolveBearer(deps, provider, header, "api");
+    return deps.hub.subscribe(c, u.id, {
+      until: b.auth.expiresAt ? b.auth.expiresAt * 1000 : undefined,
+      stillValid: async () => (await signInGeneration(deps.db, u.id)) === generation && !!(await resolveBearer(deps, provider, header, "api").catch(() => null)),
+    });
+  }
+  // audit 3 Low 1: the pod's internal bearer has no browser session; its stream lives while that credential still
+  // answers (the pod's own token) and still reads as the pod's owner
+  if (isInternalBearer(deps.env, header)) {
+    return deps.hub.subscribe(c, u.id, {
+      stillValid: async () => isInternalBearer(deps.env, header) && (await podOwner(deps))?.id === u.id,
+    });
+  }
+  // browser streams, the Acme sample's included: the session row must still bind this browser to the account
+  return deps.hub.subscribe(c, u.id, {
+    stillValid: async () => {
+      if ((await signInGeneration(deps.db, u.id)) !== generation) return false;
+      // the session must still be bound to this account in its current generation (audit 3 High 6); a signed-out
+      // or rebound sample session ends its stream too (audit 3 Low 1)
+      if (!(await sessionCurrent(deps.db, sid, { id: u.id, signinGeneration: generation }))) return false;
+      if (u.isSample) return true;
+      const [cu] = await deps.db.select({ reference: connectUsers.reference, clientId: connectUsers.clientId }).from(connectUsers).where(eq(connectUsers.userId, u.id)).limit(1);
+      return markerLive(cu, deps.env);
+    },
+  });
 });

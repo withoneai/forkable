@@ -1,0 +1,17 @@
+{
+  "name": "searchable-connect-broker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The one server-side piece of Searchable's default Sign in with One: it adds the Connect app's client secret to token requests.",
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "deploy": "wrangler deploy",
+    "connect": "one connect create --config one.connect.ts --env .env"
+  },
+  "devDependencies": {
+    "@withone/connect": "^1.1.0",
+    "miniflare": "5.20261201.0-beta",
+    "wrangler": "^4.171.0"
+  }
+}

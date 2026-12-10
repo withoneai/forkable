@@ -9,11 +9,12 @@ import { resolve } from "node:path";
 import { Hono, type Context } from "hono";
 import type { ConnectSetupResponse } from "@searchable/core";
 import { CONNECT_FIELDS, checkConnectField, type ConnectFieldName } from "../connect-fields.js";
-import { connectConfigured, localRedirectUri, connectEnvOf, type ServerEnv } from "../config.js";
+import { connectConfigured, connectModeOf, localRedirectUri, connectEnvOf, type ServerEnv } from "../config.js";
 import type { ConnectName } from "../connect-store.js";
 import type { AppEnv, Deps } from "../deps.js";
 import { ApiError, badRequest } from "../errors.js";
 import { cookieOnly, readJson } from "./lib.js";
+import { sameOriginWrite } from "./agents.js";
 
 export const setupRoutes = new Hono<AppEnv>();
 
@@ -39,6 +40,21 @@ function guard(c: Context<AppEnv>) {
   return setup;
 }
 
+/**
+ * Writes to the own-app setup are refused while SEARCHABLE_CONNECT pins the app (audit 6.2 #5), and
+ * come only from Searchable's own page: the exact Origin of this server or its UI, as the agents
+ * screen requires (audit 2: any other port on localhost is the same site to a browser).
+ */
+function writable(c: Context<AppEnv>) {
+  sameOriginWrite(c, "the sign-in setup");
+  const pin = c.get("deps").env.CONNECT;
+  if (pin === "default" || pin === "off") {
+    throw new ApiError(409, "conflict", pin === "default"
+      ? "SEARCHABLE_CONNECT=default is set, so Searchable's own Connect app signs people in and your own app is not used. Remove that setting to use your own."
+      : "SEARCHABLE_CONNECT=off is set, so sign-in is off. Remove that setting first.");
+  }
+}
+
 /** The Connect app as code: one.connect.ts (its ask is "everything", so a new source never changes it). */
 export function askHash(env: Pick<ServerEnv, "ROOT" | "ENV_DIR">): string {
   const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8") : "");
@@ -59,7 +75,10 @@ export function setupStatus(deps: Deps): ConnectSetupResponse {
   // An app made before the ask became "everything" still has a permission set (the CLI removes it on update).
   const askChanged = !!env.ONE_CLIENT_ID && (prev ? prev !== askHash(env) : !!env.ONE_PERMISSION_SET);
   const fromEnv = connectEnvOf(env);
+  const app = env.DEFAULT_APP;
   return {
+    mode: connectModeOf(env), signIn: !!deps.oneConnect, pinned: env.CONNECT === "default" || env.CONNECT === "off",
+    defaultApp: app ? { clientId: app.clientId, brokerUrl: app.brokerUrl } : null,
     available: true, configured, source: setup.resolution.source,
     redirectUri: env.ONE_REDIRECT_URI ?? localRedirectUri(env.PORT),
     storage: setup.store.preferred, shadowed: !!setup.resolution.shadowedClientId,
@@ -98,6 +117,9 @@ const SECRETS: ConnectName[] = ["ONE_CLIENT_SECRET", "ONE_CONNECT_KEY"];
 
 setupRoutes.post("/setup/connect", async (c) => {
   const setup = guard(c);
+  writable(c);
+  // JSON only: a form post from another page cannot reach it as a simple request (audit 2)
+  if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/json")) throw new ApiError(415, "unsupported_media_type", "Send the values as JSON.");
   const deps = c.get("deps");
   await freshen(c);
   const body = await readJson<Partial<Record<ConnectFieldName, unknown>>>(c);
@@ -136,6 +158,7 @@ setupRoutes.post("/setup/connect", async (c) => {
 
 setupRoutes.post("/setup/connect/create", async (c) => {
   const setup = guard(c);
+  writable(c);
   await setup.creator.start();
   return c.json(setupStatus(c.get("deps")));
 });
@@ -153,6 +176,7 @@ setupRoutes.delete("/setup/connect/create", (c) => {
 
 setupRoutes.delete("/setup/connect/:name", async (c) => {
   const setup = guard(c);
+  writable(c);
   const field = CONNECT_FIELDS.find((f) => f.name === c.req.param("name"));
   if (!field) throw badRequest("Not a Connect setting.");
   await setup.store.remove([field.name]);

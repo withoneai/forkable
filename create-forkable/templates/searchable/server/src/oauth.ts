@@ -28,10 +28,13 @@ import type { AppEnv, Deps, UserRow } from "./deps.js";
 import { consentPage, messagePage } from "./oauth-pages.js";
 import { bootstrapSample, SAMPLE_USER } from "./sample.js";
 import { API_LIMIT, takeCall, tooMany } from "./rate-limit.js";
-import { bindSid, isSecure, signedInUser } from "./session.js";
+import { bindSid, isSecure, retirementWaiting, sidKey, signedInUser } from "./session.js";
 import { isInternalBearer, podOwner } from "./pod.js";
+import { connectModeOf } from "./config.js";
+import { markerLive } from "./default-connect.js";
+import { assertSignInHolds, inTxRetry, lockAccount, signInGeneration, SignInChanged, type SignInSnapshot } from "./signin-generation.js";
 
-const { oauthClients, oauthPending, oauthCodes, oauthTokens, users } = dbSchema;
+const { oauthClients, oauthPending, oauthCodes, oauthTokens, users, connectUsers } = dbSchema;
 
 export const SCOPES = ["search:read", "search:ask", "sources:write", "account:read"] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -219,6 +222,8 @@ export class PgOAuthProvider implements OAuthServerProvider {
     await this.db.insert(oauthPending).values({
       id, clientId: client.client_id, redirectUri: params.redirectUri, state: params.state ?? null, codeChallenge: params.codeChallenge,
       codeChallengeMethod: "S256", scopes, resource: params.resource?.href ?? null, expiresAt: new Date(Date.now() + PENDING_TTL),
+      // audit 2 H1: only the browser session that saw this page can act on it
+      viewerSid: c.get("sid") ? sidKey(c.get("sid")) : null,
     });
     setCookie(c, PENDING_COOKIE, id, { httpOnly: true, sameSite: "Lax", secure: isSecure(c), path: "/", maxAge: PENDING_TTL / 1000 });
     c.res = c.html(await renderConsent(this.deps, c, id));
@@ -240,19 +245,31 @@ export class PgOAuthProvider implements OAuthServerProvider {
       if (used?.usedAt) await this.db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.familyId, codeFamily(code)), isNull(oauthTokens.revokedAt)));
       throw new InvalidGrantError(used?.usedAt ? "This code was already used; every token it gave is revoked. Sign in again." : "Unknown, used or expired code.");
     }
+    // H4: a code made before the account's sign-in ended (disconnect, or One ended it) never issues anything
+    if (r.generation !== await signInGeneration(this.db, r.userId)) throw new InvalidGrantError("This sign-in ended before the code was used. Sign in again.");
     if (r.clientId !== client.client_id) throw new InvalidGrantError("The code was issued to another client.");
     if (redirectUri !== undefined && redirectUri !== r.redirectUri) throw new InvalidGrantError("redirect_uri does not match the authorization request.");
     if (resource && r.resource && resource.href !== r.resource) throw new InvalidTargetError("resource does not match the authorization request.");
     await this.touchClient(client.client_id);
-    return this.issue(client.client_id, r.userId, r.scopes, r.resource, codeFamily(code));
+    return this.issue(client.client_id, r.userId, r.scopes, r.resource, codeFamily(code), this.db, r.generation);
   }
 
   async exchangeRefreshToken(client: OAuthClientInformationFull, refreshToken: string, scopes?: string[], resource?: URL): Promise<OAuthTokens> {
     const hash = sha256(refreshToken);
-    const out = await this.db.transaction(async (tx) => {
+    // audit 3 Medium 1: the account row is locked BEFORE the token row, the order retirement uses, and a
+    // deadlock victim runs the whole rotation again
+    const [owner] = await this.db.select({ userId: oauthTokens.userId }).from(oauthTokens).where(and(eq(oauthTokens.tokenHash, hash), eq(oauthTokens.kind, "refresh"))).limit(1);
+    if (!owner) throw new InvalidGrantError("Unknown refresh token.");
+    const out = await inTxRetry(this.db, async (tx) => {
+      // H4: the account's row is locked for the rotation, so an end of the sign-in cannot slip between check and insert
+      const current = await lockAccount(tx, owner.userId);
       const found = await tx.execute(sql`select * from oauth_tokens where token_hash = ${hash} and kind = 'refresh' for update`);
-      const r = found.rows[0] as { client_id: string; user_id: string; family_id: string; scopes: string[]; resource: string | null; expires_at: Date; revoked_at: Date | null; replaced_by: string | null } | undefined;
-      if (!r) return { error: new InvalidGrantError("Unknown refresh token.") };
+      const r = found.rows[0] as { client_id: string; user_id: string; family_id: string; scopes: string[]; resource: string | null; generation: number; expires_at: Date; revoked_at: Date | null; replaced_by: string | null } | undefined;
+      if (!r || r.user_id !== owner.userId) return { error: new InvalidGrantError("Unknown refresh token.") };
+      if (current === null || Number(r.generation) !== current) {
+        recentRotations.delete(hash);
+        return { error: new InvalidGrantError("This sign-in ended. Sign in again.") };
+      }
       if (r.client_id !== client.client_id) return { error: new InvalidGrantError("The refresh token belongs to another client.") };
       if (r.replaced_by) {
         const g = recentRotations.get(hash);
@@ -272,7 +289,7 @@ export class PgOAuthProvider implements OAuthServerProvider {
       const want = scopes?.length ? scopes : r.scopes;
       if (want.some((s) => !r.scopes.includes(s))) return { error: new InvalidScopeError("A refresh cannot widen the scopes.") };
       if (resource && r.resource && resource.href !== r.resource) return { error: new InvalidTargetError("resource does not match the original grant.") };
-      const issued = await this.issue(client.client_id, r.user_id, want, r.resource, r.family_id, tx as unknown as Db);
+      const issued = await this.issue(client.client_id, r.user_id, want, r.resource, r.family_id, tx as unknown as Db, Number(r.generation));
       const successor = sha256(issued.refresh_token);
       await tx.update(oauthTokens).set({ replacedBy: successor, revokedAt: new Date(), lastUsedAt: new Date() }).where(eq(oauthTokens.tokenHash, hash));
       // remembered before commit, so a second request waiting on this row's lock finds it
@@ -292,6 +309,8 @@ export class PgOAuthProvider implements OAuthServerProvider {
     const [r] = await this.db.select().from(oauthTokens).where(and(eq(oauthTokens.tokenHash, hash), eq(oauthTokens.kind, "access"))).limit(1);
     if (!r || !sameHash(r.tokenHash, hash)) throw new TokenProblem("unauthorized", "Unknown access token. Sign in again: `pnpm run searchable login` in the Searchable folder, or run OAuth again.");
     if (r.revokedAt) throw new TokenProblem("unauthorized", "This token was revoked. Sign in again.");
+    // H4: a token of an ended generation is dead even if a revoke never reached its row
+    if (r.generation !== await signInGeneration(this.db, r.userId)) throw new TokenProblem("unauthorized", "This sign-in ended. Sign in again.");
     if (r.expiresAt.getTime() <= Date.now()) throw new TokenProblem("token_expired", "The access token expired. Use the refresh token at /token, or sign in again with `pnpm run searchable login`.");
     if (!r.lastUsedAt || Date.now() - r.lastUsedAt.getTime() > 60_000) {
       await this.db.update(oauthTokens).set({ lastUsedAt: new Date() }).where(eq(oauthTokens.tokenHash, hash));
@@ -307,12 +326,14 @@ export class PgOAuthProvider implements OAuthServerProvider {
     await this.db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.familyId, r.familyId), isNull(oauthTokens.revokedAt)));
   }
 
-  async issue(clientId: string, userId: string, scopes: string[], resource: string | null, familyId: string, db: Db = this.db): Promise<IssuedTokens> {
+  /** `generation` is the sign-in generation the grant was made in (a code's, a refresh token's); default the account's current one. */
+  async issue(clientId: string, userId: string, scopes: string[], resource: string | null, familyId: string, db: Db = this.db, generation?: number): Promise<IssuedTokens> {
     const access = token("sat_"), refresh = token("srt_");
+    if (generation === undefined) generation = await signInGeneration(db, userId);
     const now = Date.now();
     await db.insert(oauthTokens).values([
-      { tokenHash: sha256(access), kind: "access", clientId, userId, familyId, scopes, resource, expiresAt: new Date(now + ACCESS_TTL) },
-      { tokenHash: sha256(refresh), kind: "refresh", clientId, userId, familyId, scopes, resource, expiresAt: new Date(now + REFRESH_TTL) },
+      { tokenHash: sha256(access), kind: "access", clientId, userId, familyId, scopes, resource, generation, expiresAt: new Date(now + ACCESS_TTL) },
+      { tokenHash: sha256(refresh), kind: "refresh", clientId, userId, familyId, scopes, resource, generation, expiresAt: new Date(now + REFRESH_TTL) },
     ]);
     return { access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL / 1000, refresh_token: refresh, scope: scopes.join(" ") };
   }
@@ -330,12 +351,53 @@ export class TokenProblem extends Error {
 
 type PendingRow = typeof oauthPending.$inferSelect;
 
+/** The consent page's request, for the buttons on it: the id must match the pending cookie and the session that saw the page (audit 2 H1). */
 export async function loadPending(deps: Deps, c: Context, id?: string | null): Promise<PendingRow | null> {
   const fromCookie = getCookie(c, PENDING_COOKIE);
-  if (!fromCookie || (id && id !== fromCookie)) return null;
+  // audit 3 Medium 5: the form must name its request, and it must be the one this browser's cookie holds
+  if (!fromCookie || !id || id !== fromCookie) return null;
   const [r] = await deps.db.select().from(oauthPending).where(eq(oauthPending.id, fromCookie)).limit(1);
   if (!r || r.expiresAt.getTime() <= Date.now()) return null;
+  const sid = (c as Context<AppEnv>).get("sid");
+  if (!sid || r.viewerSid !== sidKey(sid)) return null;
   return r;
+}
+
+/**
+ * Audit 2 H1. Sign in with One pressed on a consent page: the request is marked approved by this session.
+ * Only an approved request can start a One sign-in for an OAuth client, and only once.
+ */
+export async function approvePending(deps: Deps, c: Context, p: PendingRow): Promise<void> {
+  await deps.db.update(oauthPending).set({ approvedSid: sidKey((c as Context<AppEnv>).get("sid")), oneState: null }).where(eq(oauthPending.id, p.id));
+}
+
+/** /api/one/authorize?oauth=1&p=<id>: the request this session approved, not yet tied to a One sign-in. */
+export async function approvedPending(deps: Deps, c: Context, id: string | undefined): Promise<PendingRow | null> {
+  const sid = (c as Context<AppEnv>).get("sid");
+  if (!id || !sid) return null;
+  const [r] = await deps.db.select().from(oauthPending)
+    .where(and(eq(oauthPending.id, id), eq(oauthPending.approvedSid, sidKey(sid)), isNull(oauthPending.oneState), sql`${oauthPending.expiresAt} > now()`)).limit(1);
+  return r ?? null;
+}
+
+/** Ties the approved request to One's OAuth state for the sign-in that starts now (a hash; the state itself stays in the URL). */
+export async function bindOneState(deps: Deps, id: string, state: string): Promise<boolean> {
+  const r = await deps.db.update(oauthPending).set({ oneState: sha256(`one-state:${state}`) })
+    .where(and(eq(oauthPending.id, id), isNull(oauthPending.oneState))).returning({ id: oauthPending.id });
+  return r.length === 1;
+}
+
+/**
+ * The One callback: takes, once, the request this session approved for exactly this One sign-in (its state).
+ * A consent page opened later, a request nobody approved, or another browser's request never matches.
+ */
+export async function claimApprovedPending(deps: Deps, c: Context, state: string | null | undefined): Promise<PendingRow | null> {
+  const sid = (c as Context<AppEnv>).get("sid");
+  if (!state || !sid) return null;
+  const rows = await deps.db.delete(oauthPending)
+    .where(and(eq(oauthPending.oneState, sha256(`one-state:${state}`)), eq(oauthPending.approvedSid, sidKey(sid)), sql`${oauthPending.expiresAt} > now()`))
+    .returning();
+  return rows[0] ?? null;
 }
 
 export async function dropPending(deps: Deps, c: Context, id: string): Promise<void> {
@@ -350,17 +412,43 @@ function clientRedirect(p: PendingRow, params: Record<string, string>): string {
   return u.toString();
 }
 
-/** Mints the one-time code for this pending request and user, drops the pending row, and answers the redirect to the client. */
-export async function finishPending(deps: Deps, c: Context, p: PendingRow, userId: string): Promise<Response> {
+/**
+ * Mints the one-time code for this pending request and answers the redirect to the client (audit 3 High 2).
+ * `snap` is what the authorization saw (account, its generation, the browser session); the code is made only if all
+ * of it still holds, in the same transaction that inserts it, and carries exactly that generation. `consume`: the
+ * consent page's own approval takes the pending row in that transaction too (it must still be this session's), so
+ * two approvals cannot both get a code. The One callback already took its row (claimApprovedPending).
+ */
+export async function finishPending(deps: Deps, c: Context, p: PendingRow, snap: SignInSnapshot, opts: { consume: boolean }): Promise<Response> {
   const code = token("sac_");
-  await deps.db.insert(oauthCodes).values({
-    codeHash: sha256(code), clientId: p.clientId, userId, redirectUri: p.redirectUri, codeChallenge: p.codeChallenge,
-    scopes: p.scopes, resource: p.resource, expiresAt: new Date(Date.now() + CODE_TTL),
+  const issued = await inTxRetry(deps.db, async (tx) => {
+    // the account row first (lockAccount inside assertSignInHolds), then the pending row
+    try { await assertSignInHolds(tx, snap, (m) => markerLive(m, deps.env), sidKey); } catch (e) { if (e instanceof SignInChanged) return false; throw e; }
+    if (opts.consume) {
+      const taken = await tx.delete(oauthPending)
+        .where(and(eq(oauthPending.id, p.id), snap.sid ? eq(oauthPending.viewerSid, sidKey(snap.sid)) : sql`false`, sql`${oauthPending.expiresAt} > now()`))
+        .returning({ id: oauthPending.id });
+      if (!taken.length) return false;
+    }
+    await tx.insert(oauthCodes).values({
+      codeHash: sha256(code), clientId: p.clientId, userId: snap.userId, redirectUri: p.redirectUri, codeChallenge: p.codeChallenge,
+      scopes: p.scopes, resource: p.resource, generation: snap.generation, expiresAt: new Date(Date.now() + CODE_TTL),
+    });
+    return true;
   });
-  await dropPending(deps, c, p.id);
+  deleteCookie(c, PENDING_COOKIE, { path: "/" });
+  if (!issued) {
+    await deps.db.delete(oauthPending).where(eq(oauthPending.id, p.id));
+    return c.redirect(clientRedirect(p, { error: "access_denied", error_description: "The sign-in ended before access was given. Start again from your app." }), 302);
+  }
   // RFC 9207 iss: the origin the client discovered us on (its resource), else SEARCHABLE_PUBLIC_URL.
   const iss = p.resource && resourceKind(deps, p.resource) ? new URL(p.resource).origin : new URL(deps.env.PUBLIC_URL).origin;
   return c.redirect(clientRedirect(p, { code, iss }), 302);
+}
+
+/** What the browser's signed-in account looks like right now, for an authorization it is about to give (audit 3 High 2). */
+export function snapshotOf(user: { id: string; signinGeneration: number; isSample: boolean }, sid: string | null): SignInSnapshot {
+  return { userId: user.id, generation: user.signinGeneration, sid: sid || null, isSample: user.isSample };
 }
 
 export async function denyPending(deps: Deps, c: Context, p: PendingRow, error = "access_denied", description = "The user declined."): Promise<Response> {
@@ -490,7 +578,8 @@ export function mountOAuth(app: Hono<AppEnv>, deps: Deps): PgOAuthProvider {
   app.post("/oauth/consent", async (c) => {
     const form = await c.req.parseBody();
     const origin = c.req.header("origin");
-    if (origin && origin !== "null" && !origins(deps).includes(origin) && origin !== baseFor(deps, c)) {
+    // audit 3 Medium 5: an Origin is required and must be this Searchable's (a missing or "null" Origin is refused)
+    if (!origin || origin === "null" || (!origins(deps).includes(origin) && origin !== baseFor(deps, c))) {
       return c.html(messagePage("That did not come from this page", "Start the sign-in again from your app."), 403);
     }
     const p = await loadPending(deps, c, typeof form.pending === "string" ? form.pending : null);
@@ -501,17 +590,20 @@ export function mountOAuth(app: Hono<AppEnv>, deps: Deps): PgOAuthProvider {
       const u = await signedInUser(c);
       if (!u && deps.env.POD) return c.html(messagePage("Open your Searchable first", "Open this Searchable in your browser and enter its password. Then start the sign-in again from your app."), 401);
       if (!u) return c.html(await renderConsent(deps, c, p.id));
-      return finishPending(deps, c, p, u.id);
+      // the account, its generation and this session as the person saw them when pressing Allow
+      return finishPending(deps, c, p, snapshotOf(u, c.get("sid")), { consume: true });
     }
     if (action === "sample") {
       if (deps.env.POD) return c.html(messagePage("Not on this Searchable", "This Searchable belongs to one person. Choose Allow."), 400);
       await bootstrapSample(deps);
       await bindSid(deps.db, c.get("sid"), SAMPLE_USER);
-      return finishPending(deps, c, p, SAMPLE_USER);
+      const [sample] = await deps.db.select().from(users).where(eq(users.id, SAMPLE_USER)).limit(1);
+      return finishPending(deps, c, p, snapshotOf(sample!, c.get("sid")), { consume: true });
     }
     if (action === "one") {
       if (!deps.oneConnect) return c.html(messagePage("Sign in with One is not set up", "Open /setup/connect on this computer first, or use the Acme sample."), 409);
-      return c.redirect(`/api/one/authorize?oauth=1`, 302);
+      await approvePending(deps, c, p);
+      return c.redirect(`/api/one/authorize?oauth=1&p=${encodeURIComponent(p.id)}`, 302);
     }
     return c.html(messagePage("Unknown choice", "Start the sign-in again from your app."), 400);
   });
@@ -533,6 +625,15 @@ export async function resolveBearer(deps: Deps, provider: PgOAuthProvider, heade
   const userId = String(auth.extra?.userId ?? "");
   const [user] = await deps.db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) throw new TokenProblem("unauthorized", "The account behind this token is gone.");
+  // A real account answers only while its Sign in with One stands, on the app this server runs now:
+  // the same check the browser gets (session.ts signedInUser), so MCP, the CLI and the API end with it (audit 6.2 #7).
+  if (!user.isSample) {
+    const [grant] = await deps.db.select({ reference: connectUsers.reference, clientId: connectUsers.clientId }).from(connectUsers).where(eq(connectUsers.userId, userId)).limit(1);
+    // audit 3 High 5: the right kind of sign-in AND made by the app this server runs now
+    if (!markerLive(grant, deps.env) || (await retirementWaiting(deps.db, userId))) {
+      throw new TokenProblem("unauthorized", "This account's Sign in with One has ended. Sign in again: open Searchable in the browser, or run `pnpm run searchable login`.");
+    }
+  }
   return { userId, user, clientId: auth.clientId, scopes: auth.scopes, auth };
 }
 
@@ -587,7 +688,7 @@ export function apiBearer(deps: Deps, provider: PgOAuthProvider): MiddlewareHand
  * The tokens go to SEARCHABLE_HOME/agents/<agent>-token.json (0600) for the stdio
  * bridge, never into the agent's own config.
  */
-export async function issueAgentSignIn(deps: Deps, userId: string, o: { agentId: string; clientName: string; resource: string }): Promise<{ clientId: string; tokens: IssuedTokens }> {
+export async function issueAgentSignIn(deps: Deps, userId: string, o: { agentId: string; clientName: string; resource: string; holds?: SignInSnapshot }): Promise<{ clientId: string; tokens: IssuedTokens }> {
   const provider = new PgOAuthProvider(deps);
   const software = `withone-search-agent:${o.agentId}`;
   const rows = await deps.db.select().from(oauthClients).where(eq(oauthClients.clientName, o.clientName));
@@ -600,8 +701,21 @@ export async function issueAgentSignIn(deps: Deps, userId: string, o: { agentId:
       grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: "search:read search:ask",
     } as unknown as OAuthClientInformationFull, { dcr: false, metadata: { software_id: software } });
   }
-  // one live sign-in per agent: a new Connect replaces the old one
-  await deps.db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.userId, userId), eq(oauthTokens.clientId, clientId), isNull(oauthTokens.revokedAt)));
-  const tokens = await provider.issue(clientId, userId, ["search:read", "search:ask"], o.resource, localId("fam"));
+  // audit 3 High 2: in one transaction, only while the sign-in the click came from still holds (its generation, the
+  // browser session, the live marker), and stamped with exactly that generation. One live sign-in per agent: a new
+  // Connect replaces the old one.
+  const cid = clientId;
+  const tokens = await inTxRetry(deps.db, async (tx) => {
+    let generation: number;
+    if (o.holds) {
+      if (o.holds.userId !== userId) throw new SignInChanged("The sign-in changed before access was given.");
+      await assertSignInHolds(tx, o.holds, (m) => markerLive(m, deps.env), sidKey);
+      generation = o.holds.generation;
+    } else {
+      generation = (await lockAccount(tx, userId)) ?? -1;
+    }
+    await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.userId, userId), eq(oauthTokens.clientId, cid), isNull(oauthTokens.revokedAt)));
+    return provider.issue(cid, userId, ["search:read", "search:ask"], o.resource, localId("fam"), tx, generation);
+  });
   return { clientId, tokens };
 }

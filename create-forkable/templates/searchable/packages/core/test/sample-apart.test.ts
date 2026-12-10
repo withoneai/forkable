@@ -28,6 +28,8 @@ const SPANS: [string, string, string][] = [
   ["packages/core/src/search/hybrid.ts", "not exists (select 1 from entity_links", "a fragment inside a WHERE that starts with i.user_id"],
   ["packages/core/src/search/hybrid.ts", "(i.source_id, i.group_key) in", "pairs from the person's own result rows"],
   ["server/src/oauth.ts", "familyId", "revokes one sign-in's token family"],
+  ["server/src/connect.ts", ".from(users).where(and(eq(users.oneUserId, oneUserId!), real))", "the sign-in's account lookup by One user id, across people by design (audit 6.2 #4); real excludes the sample"],
+  ["server/src/connect.ts", ".from(users).where(and(eq(users.email, email), real))", "only names an older email-only account in the log, never merges (audit 6.2 #4)"],
   ["server/src/routes/sources.ts", ".delete(itemErrors).where(where)", "where names the person's source"],
   ["server/src/scheduler.ts", ".from(sources) .where(and(lte(sources.nextRunAt", "the tick picks due sources; each run is one source of one person"],
   ["server/src/scheduler.ts", ".from(runs) .where(and(eq(runs.outcome, \"running\")", "boot: runs a crash left open"],

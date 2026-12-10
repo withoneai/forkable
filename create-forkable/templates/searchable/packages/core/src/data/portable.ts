@@ -19,6 +19,7 @@ import { finished } from "node:stream/promises";
 import { sql } from "drizzle-orm";
 import type pg from "pg";
 import type { Db } from "../db/client.js";
+import { waitLease } from "../db/locks.js";
 
 export const EXPORT_FORMAT = "search-export-1";
 
@@ -53,11 +54,60 @@ async function appliedMigrations(db: Db): Promise<string[]> {
 
 // ---------- the Acme sample stays apart from real people (E-43) ----------
 
-/** A real person on this install: someone who finished Sign in with One (the sample never has). */
+/**
+ * A real person's data on this install (E-43, audit 6.2 #3): a non-sample account with a One
+ * identity, a grant (live or ended), or anything indexed. Judged by what is stored, never by
+ * whether the sign-in still stands: a person whose grant One ended still owns their index.
+ */
+const REAL_PEOPLE = `select u.id from users u where not u.is_sample and (
+  u.one_user_id is not null
+  or exists (select 1 from connect_users c where c.user_id = u.id)
+  or exists (select 1 from connect_tokens t where t.user_id = u.id)
+  or exists (select 1 from sources s where s.user_id = u.id))`;
+
+async function runQuery<T extends Record<string, unknown>>(db: Db | pg.PoolClient, text: string): Promise<T[]> {
+  const r = "query" in db && !("$client" in db) ? await (db as pg.PoolClient).query<T>(text) : await (db as Db).$client.query<T>(text);
+  return r.rows;
+}
+
 export async function hasRealPerson(db: Db | pg.PoolClient): Promise<boolean> {
-  const text = `select exists (select 1 from users u join connect_users cu on cu.user_id = u.id where not u.is_sample) as y`;
-  const r = "query" in db && !("$client" in db) ? await (db as pg.PoolClient).query<{ y: boolean }>(text) : await (db as Db).$client.query<{ y: boolean }>(text);
-  return !!r.rows[0]?.y;
+  return !!(await runQuery<{ y: boolean }>(db, `select exists (${REAL_PEOPLE}) as y`))[0]?.y;
+}
+
+/** Every real person with data here (audit 6.2 #3), for "delete everything", which is install-wide. */
+export async function realPeople(db: Db | pg.PoolClient): Promise<string[]> {
+  return (await runQuery<{ id: string }>(db, REAL_PEOPLE)).map((r) => r.id);
+}
+
+/**
+ * Tables that hold sign-in material: sessions, the OAuth server's clients (secret hashes), codes,
+ * pending requests and tokens, and the sealed One token pairs. Never in an ordinary export (audit 6.2 #3);
+ * after an import, people sign in again.
+ */
+export const CREDENTIAL_TABLES = new Set(["sessions", "oauth_clients", "oauth_pending", "oauth_codes", "oauth_tokens", "connect_tokens", "connect_users", "connect_retirements"]);
+// connect_users (audit 2): a sign-in marker. In own mode its reference plus the app's Connect key is enough
+// to call One, so a restored row would resume reads before the person signs in again. The account's stable
+// identity (users.one_user_id) stays in the export; the person signs in again after an import.
+/**
+ * Tables with no owner that are not personal. None today: catalog_cache (One's action lists and docs) is filled
+ * through one person's grant and keyed only by platform or action, so another owner's archive would show which
+ * platforms and docs were fetched (audit 3 Medium 4). It is regenerated on demand, so a person's export leaves
+ * it out. Every owner-less table not listed here is left out of a person's export.
+ */
+const SHARED_TABLES = new Set<string>();
+
+/**
+ * The rows of `table` that belong to `owner`, as a WHERE clause; undefined when the table is not
+ * that person's to take (no owner column and not shared). `owner` must be an id Searchable made.
+ */
+export function ownerWhere(table: string, columns: Set<string>, owner: string): string | null | undefined {
+  const o = `'${owner.replace(/'/g, "''")}'`;
+  if (table === "users") return `id = ${o}`;
+  if (columns.has("user_id")) return `(user_id is null or user_id = ${o})`;
+  if (columns.has("source_id")) return `(source_id is null or source_id in (select id from sources where user_id = ${o}))`;
+  if (columns.has("chat_id")) return `(chat_id in (select id from chats where user_id = ${o}))`;
+  if (columns.has("profile_id")) return `(profile_id in (select id from profiles where user_id is null or user_id = ${o}))`;
+  return SHARED_TABLES.has(table) ? null : undefined;
 }
 
 const SAMPLE_USERS = `(select id from users where is_sample)`;
@@ -80,8 +130,9 @@ export function notSampleWhere(table: string, columns: Set<string>): string | nu
  * the default), so a backup never carries demo mail into a real index; an install that only ever
  * opened the sample exports the sample.
  */
-export async function exportData(db: Db, write: (line: string) => Promise<void> | void, o: { version?: string; vectors?: boolean; sample?: "auto" | "include" | "exclude" } = {}): Promise<ExportHeader> {
-  const tables = (await dataTables(db)).filter((t) => o.vectors !== false || !VECTOR_TABLES.has(t));
+export async function exportData(db: Db, write: (line: string) => Promise<void> | void, o: { version?: string; vectors?: boolean; sample?: "auto" | "include" | "exclude"; owner?: string } = {}): Promise<ExportHeader> {
+  // sign-in material never leaves in an export (audit 6.2 #3)
+  let tables = (await dataTables(db)).filter((t) => (o.vectors !== false || !VECTOR_TABLES.has(t)) && !CREDENTIAL_TABLES.has(t));
   // read on the pool BEFORE the transaction below opens on its own client. PGlite is one session: a pool
   // query made while that transaction is open would wait for it to end, and it would be waiting for us.
   const migrations = await appliedMigrations(db);
@@ -92,7 +143,17 @@ export async function exportData(db: Db, write: (line: string) => Promise<void> 
     const mode = o.sample ?? "auto";
     const dropSample = mode === "exclude" || (mode === "auto" && (await hasRealPerson(client)));
     const filter = new Map<string, string>();
-    if (dropSample) for (const t of tables) { const w = notSampleWhere(t, await allColumns(client, t)); if (w) filter.set(t, w); }
+    if (o.owner) {
+      // one person's export: their own rows only (audit 6.2 #3)
+      const keep: string[] = [];
+      for (const t of tables) {
+        const w = ownerWhere(t, await allColumns(client, t), o.owner);
+        if (w === undefined) continue;
+        keep.push(t);
+        if (w) filter.set(t, w);
+      }
+      tables = keep;
+    } else if (dropSample) for (const t of tables) { const w = notSampleWhere(t, await allColumns(client, t)); if (w) filter.set(t, w); }
     const from = (t: string) => `${q(t)}${filter.has(t) ? ` where ${filter.get(t)}` : ""}`;
     const counts: Record<string, number> = {};
     for (const t of tables) counts[t] = Number((await client.query<{ n: string }>(`select count(*) as n from ${from(t)}`)).rows[0]!.n);
@@ -119,7 +180,7 @@ export async function exportData(db: Db, write: (line: string) => Promise<void> 
 }
 
 /** Writes a .jsonl.gz export to `path`. */
-export async function exportToFile(db: Db, path: string, o: { version?: string; vectors?: boolean; sample?: "auto" | "include" | "exclude" } = {}): Promise<ExportHeader> {
+export async function exportToFile(db: Db, path: string, o: { version?: string; vectors?: boolean; sample?: "auto" | "include" | "exclude"; owner?: string } = {}): Promise<ExportHeader> {
   const gz = createGzip();
   const out = createWriteStream(path, { mode: 0o600 });
   gz.pipe(out);
@@ -144,6 +205,7 @@ export async function importData(db: Db, lines: AsyncIterable<string>, o: { forc
   let header: ExportHeader | null = null;
   const imported: Record<string, number> = {};
   const skipped = new Set<string>();
+  const ignored = new Set<string>();
   const cols = new Map<string, Set<string>>();
   let batch: { t: string; rows: Record<string, unknown>[] } | null = null;
   const client = await db.$client.connect();
@@ -168,6 +230,8 @@ export async function importData(db: Db, lines: AsyncIterable<string>, o: { forc
       }
       const { t, r } = JSON.parse(line) as { t: string; r: Record<string, unknown> };
       if (!have.has(t)) { skipped.add(t); continue; }
+      // sign-in material in an archive (older ones carried connect_users) is never restored (audit 2)
+      if (CREDENTIAL_TABLES.has(t)) { ignored.add(t); continue; }
       if (!cols.has(t)) cols.set(t, await insertableColumns(client, t));
       if (batch && batch.t !== t) await flush();
       if (!batch || batch.t !== t) batch = { t, rows: [] };
@@ -187,6 +251,7 @@ export async function importData(db: Db, lines: AsyncIterable<string>, o: { forc
     client.release();
   }
   if (skipped.size) o.log?.(`skipped tables this Searchable does not have: ${[...skipped].join(", ")}`);
+  if (ignored.size) o.log?.(`left out sign-in material in the file (${[...ignored].join(", ")}); people sign in again`);
   return { header: header!, imported, skipped: [...skipped] };
 }
 
@@ -198,13 +263,55 @@ export async function* readExportFile(path: string): AsyncIterable<string> {
   yield* createInterface({ input: gz, crlfDelay: Infinity });
 }
 
-/** Empties every table Searchable keeps (the schema stays). Callers stop sync first and re-seed built-ins after. */
-export async function deleteEverything(db: Db): Promise<{ tables: number; rows: number }> {
+/**
+ * Audit 2 H3: the install-wide lock that making an account (Sign in with One's promotion) and
+ * "delete everything" share, so no new person's data can arrive between the check and the wipe.
+ */
+export const ACCOUNTS_LOCK = "searchable:accounts";
+
+export class AccountsBusy extends Error {
+  constructor() { super("Another Searchable process is signing someone in. Try again in a minute."); }
+}
+
+/** Runs `run` holding the accounts lock (taken before any per-person lock, never after). */
+export async function withAccountsLock<T>(db: Db, run: () => Promise<T>, timeoutMs = 90_000): Promise<T> {
+  const lease = await waitLease(db, ACCOUNTS_LOCK, timeoutMs);
+  if (!lease) throw new AccountsBusy();
+  try { return await run(); } finally { await lease.release(); }
+}
+
+/** Someone other than the person asking keeps data here (found inside the wiping transaction). */
+export class OthersHere extends Error {
+  constructor(public readonly owners: string[]) { super("Someone else also keeps their data in this Searchable."); }
+}
+
+/**
+ * Empties every table Searchable keeps (the schema stays). Callers stop sync first, hold the accounts
+ * lock, and re-seed built-ins after. With `onlyOwner`, the wipe rechecks inside its own transaction that
+ * no other real person's data is here and changes nothing if there is (audit 2 H3).
+ */
+export async function deleteEverything(db: Db, o: { onlyOwner?: string } = {}): Promise<{ tables: number; rows: number }> {
   const tables = await dataTables(db);
-  let rows = 0;
-  for (const t of tables) rows += Number(((await db.$client.query<{ n: string }>(`select count(*) as n from ${q(t)}`)).rows[0]!.n));
-  if (tables.length) await db.$client.query(`truncate table ${tables.map(q).join(", ")} restart identity`);
-  return { tables: tables.length, rows };
+  const client = await db.$client.connect();
+  try {
+    await client.query("begin");
+    if (o.onlyOwner !== undefined) {
+      // every table this wipe empties, locked before the recheck: nothing commits into them until it ends
+      if (tables.length) await client.query(`lock table ${tables.map(q).join(", ")} in access exclusive mode`);
+      const others = (await realPeople(client)).filter((id) => id !== o.onlyOwner);
+      if (others.length) throw new OthersHere(others);
+    }
+    let rows = 0;
+    for (const t of tables) rows += Number(((await client.query<{ n: string }>(`select count(*) as n from ${q(t)}`)).rows[0]!.n));
+    if (tables.length) await client.query(`truncate table ${tables.map(q).join(", ")} restart identity`);
+    await client.query("commit");
+    return { tables: tables.length, rows };
+  } catch (e) {
+    await client.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 /**

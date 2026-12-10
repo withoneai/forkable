@@ -10,11 +10,12 @@ import { isHosted } from "@searchable/core/local-agent";
 import { ConfigError } from "../agent-config.js";
 import { setupSentence } from "../agent-docs.js";
 import { AGENT_IDS, agentRows, bridgeClientName, checkAgent, connectAgent, disconnectAgent, type AgentContext } from "../agents.js";
-import { issueAgentSignIn, origins } from "../oauth.js";
+import { issueAgentSignIn, origins, snapshotOf } from "../oauth.js";
+import { SignInChanged } from "../signin-generation.js";
 import { forgetAgentClients } from "../agent-signins.js";
 import { bootstrapSample, SAMPLE_USER } from "../sample.js";
 import type { AppEnv } from "../deps.js";
-import { ApiError } from "../errors.js";
+import { ApiError, notSignedIn } from "../errors.js";
 import { requireUser } from "../session.js";
 import { oauthClientRows, revokeClients } from "./account.js";
 import { cookieOnly } from "./lib.js";
@@ -59,10 +60,10 @@ export function allowedOrigins(c: Context<AppEnv>): string[] {
  * cookie alone would let any local page click Connect. A write needs the exact
  * Origin of this server or its UI, and a browser that says it is not cross-site.
  */
-function sameOriginWrite(c: Context<AppEnv>): void {
+export function sameOriginWrite(c: Context<AppEnv>, what = "your agents"): void {
   const origin = c.req.header("origin");
   if (!origin) throw new ApiError(403, "forbidden_origin", "This change needs to come from Searchable's own page.");
-  if (!allowedOrigins(c).includes(origin)) throw new ApiError(403, "forbidden_origin", `${origin} may not change your agents. Open Searchable itself.`);
+  if (!allowedOrigins(c).includes(origin)) throw new ApiError(403, "forbidden_origin", `${origin} may not change ${what}. Open Searchable itself.`);
   const site = c.req.header("sec-fetch-site");
   if (site && site !== "same-origin") throw new ApiError(403, "forbidden_origin", "This change needs to come from Searchable's own page.");
 }
@@ -128,7 +129,9 @@ agentRoutes.post("/agents/:id/connect", async (c) => {
   ctx.clients = await ctx.loadClients();
   // One click: the agent's own sign-in, bound to /mcp, issued from this session.
   ctx.issueSignIn = async (id) => {
-    const { clientId, tokens } = await issueAgentSignIn(deps, u.id, { agentId: id, clientName: bridgeClientName(id), resource: `${ctx.base}/mcp` });
+    // audit 3 High 2: issued only while this session's sign-in, as it was at the click, still holds
+    const { clientId, tokens } = await issueAgentSignIn(deps, u.id, { agentId: id, clientName: bridgeClientName(id), resource: `${ctx.base}/mcp`, holds: snapshotOf(u, c.get("sid")) })
+      .catch((e: unknown) => { if (e instanceof SignInChanged) throw notSignedIn(); throw e; });
     return { clientId, accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: new Date(Date.now() + Number(tokens.expires_in ?? 3600) * 1000).toISOString(), scopes: (tokens.scope ?? "").split(" ").filter(Boolean) };
   };
   try {

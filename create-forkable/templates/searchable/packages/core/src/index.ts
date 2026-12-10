@@ -16,7 +16,7 @@ export { bootDatabase, maskDatabaseUrl, detectFreePort, ensurePrivateDir, type B
 export { analyzeStale, maybeAnalyze, tableStats, isStale, BIG_TABLES } from "./db/analyze.js";
 export { dbEngineFromEnv, engineOf, pgliteDirFor, pgliteFor, DbConfigError, PGLITE_MEMORY, type DbEngine, type DbEngineChoice } from "./db/engine.js";
 export { PgliteStartError, pgliteHolder, pgliteLockFile } from "./db/pglite.js";
-export { tryLease, leasesHeld, type Lease } from "./db/locks.js";
+export { tryLease, leasesHeld, waitLease, type Lease } from "./db/locks.js";
 export { createDb, runMigrations, ensureDatabase, detectCapability, ensureVectorSchema, dropSchema, type Db, type Tx } from "./db/client.js";
 export * as dbSchema from "./db/schema.js";
 export { newId, type IdPrefix } from "./ids.js";
@@ -79,5 +79,5 @@ export { companyHistory } from "./consolidate/history.js";
 export { survive, type FieldConflict } from "./consolidate/view.js";
 export { proposeIdentity } from "./consolidate/propose-identity.js";
 export { decideGroup, undoBatch } from "./consolidate/review.js";
-export { pruneStorage, databaseUsage, KEEP as STORAGE_KEEP, exportData, exportToFile, importData, readExportFile, deleteEverything, hasRealPerson, notSampleWhere, pruneAfterSourceDelete, dataTables, NotEmpty, EXPORT_FORMAT, type ExportHeader } from "./data/portable.js";
+export { pruneStorage, databaseUsage, KEEP as STORAGE_KEEP, exportData, exportToFile, importData, readExportFile, deleteEverything, withAccountsLock, AccountsBusy, OthersHere, ACCOUNTS_LOCK, hasRealPerson, realPeople, CREDENTIAL_TABLES, ownerWhere, notSampleWhere, pruneAfterSourceDelete, dataTables, NotEmpty, EXPORT_FORMAT, type ExportHeader } from "./data/portable.js";
 export { nodeCheck, oneCliNodeOk, homeChecks, databaseChecks, embeddedPostgresCheck, pgliteCheck, otherServerOnHome, diskUse, fmtBytes, report as doctorReport, NODE_FOR_SEARCH, NODE_FOR_ONE_CLI, type DoctorCheck, type DoctorReport, type CheckStatus } from "./doctor.js";

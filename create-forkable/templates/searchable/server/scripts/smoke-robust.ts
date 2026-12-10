@@ -29,7 +29,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   if (ok) passed++; else failures++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${typeof detail === "string" ? detail : JSON.stringify(detail)?.slice(0, 400)})` : ""}`);
 };
-const envFor = () => ({ HOME: home, PORT, PG_PORT, SECRETS: "file" as const, ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` });
+const envFor = () => ({ CONNECT: "own" as const, HOME: home, PORT, PG_PORT, SECRETS: "file" as const, ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` });
 let server = await startServer({ env: envFor(), serveUi: false, startScheduler: false, log: () => {} });
 const base = `http://localhost:${PORT}`;
 const ROOT = server.env.ROOT;

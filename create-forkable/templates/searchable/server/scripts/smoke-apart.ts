@@ -27,7 +27,9 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && detail !== undefined ? `  (${JSON.stringify(detail).slice(0, 500)})` : ""}`);
 };
 
-const server = await startServer({ env: { HOME: home, PORT, PG_PORT: PG, SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: () => {} });
+const server = await startServer({ env: { CONNECT: "own", HOME: home, PORT, PG_PORT: PG, SECRETS: "file", ENV_DIR: home, UI_URL: undefined, ONE_CLIENT_ID: undefined, PUBLIC_URL: `http://localhost:${PORT}` }, serveUi: false, startScheduler: false, log: () => {} });
+// audit 3 High 5: a sign-in counts only on the app this server runs; the stub own app is "smoke-own-app"
+server.deps.env.ONE_CLIENT_ID = "smoke-own-app";
 const deps = server.deps;
 const db = deps.db as Db;
 const base = `http://localhost:${PORT}`;
@@ -86,7 +88,7 @@ try {
   let r = await call("sample", "POST", "/sources/sample");
   check("the Acme sample signs in and indexes", r.status === 200 && r.json.sources.length >= 18, r.status);
   await db.insert(users).values({ id: REAL, name: "Dana Oyelaran", email: "dana@acme.com", isSample: false });
-  await db.insert(connectUsers).values({ userId: REAL, reference: "ref:cu_smoke", connectUserId: "cu_smoke" });
+  await db.insert(connectUsers).values({ userId: REAL, reference: "ref:cu_smoke", connectUserId: "cu_smoke", clientId: "smoke-own-app" });
   await db.insert(sessions).values({ sid: sidKey(REAL_SID), userId: REAL });
   await indexAcmeFor(REAL);
   const realItems = await n(`select count(*) as n from items where user_id = '${REAL}'`);

@@ -31,7 +31,8 @@ export function Start() {
   // What came back from One, said once in plain words above the button (B-01).
   const [ret] = useState(() => takeSignInReturn());
   const [connectErr, setConnectErr] = useState<string | null>(null);
-  const note = ret && me.data ? signInMessage(ret, signedIn) : connectErr ? { title: "Sign in did not finish.", detail: "Nothing was shared. Try again when you're ready." } : null;
+  const note = ret && me.data ? signInMessage(ret, signedIn) : connectErr ? { title: "Sign in did not finish.", detail: "Nothing was shared. Try again when you're ready." }
+    : me.data?.connect.notice ? { title: "You were signed out.", detail: me.data.connect.notice } : null;
   useEffect(() => {
     if (connect.status === "connected") void qc.invalidateQueries({ queryKey: keys.me }).then(() => nav("/"));
     if (connect.status === "error") setConnectErr(connect.error?.message ?? "failed"); // copy-ok: kept for the Details only

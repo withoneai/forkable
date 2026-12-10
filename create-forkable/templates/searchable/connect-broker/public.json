@@ -1,0 +1,6 @@
+{
+  "_note": "Public values of Searchable's own Connect app, the default for every fork. None is a secret: the client secret lives only on the Worker.",
+  "clientId": "ab57b3bfa50b62778cc74af43253145db88bc0e1",
+  "redirectUri": "http://localhost:52289/api/one/callback",
+  "brokerUrl": "https://searchable.one.new"
+}

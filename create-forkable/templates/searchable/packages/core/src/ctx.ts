@@ -1,12 +1,13 @@
 // Server-side context types (CONTRACT 3). Not browser-safe: they name Db and the Connect client.
 
-import type { OneConnectKeyClient as KeyClient } from "@withone/connect/server";
+import type { OneConnectClient as AnyClient } from "@withone/connect/server";
 import type { Capability, FixtureTransport, LedgerActor, ServerEvent, SettingsData } from "./contract.js";
 import type { Db } from "./db/client.js";
 import type { LedgerRollup } from "./ledger.js";
 import type { SampleWorld } from "./sample/world.js";
 
-export type OneConnectKeyClient = KeyClient;
+/** The Connect client in either mode: key mode (an own app) or token mode (Searchable's default app). Every call goes through the same methods. */
+export type OneConnectKeyClient = AnyClient;
 
 export interface EngineCtx {
   db: Db;

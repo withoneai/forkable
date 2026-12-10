@@ -194,6 +194,14 @@ check("B-05 a real person with nothing shared: says sign-in worked, offers One, 
 
 check("B-24/B-25/B-16 setup: three steps, one story about where secrets go, the dashboard path folded", async ({ page }, scheme) => {
   await page.goto(base + "/setup/connect", { waitUntil: "networkidle" });
+  // on Searchable's own Connect app (the default) sign-in already works and the own-app steps are folded
+  if (await page.getByTestId("own-app").count()) {
+    const card = await page.getByTestId("default-card").innerText();
+    expect(/Searchable's app \(default\)/.test(card), "the default card does not say which app signs people in");
+    expect(/One plan/.test(card), "the default card does not say whose One plan it counts against");
+    await shots(page, "b24-setup-default", scheme);
+    await page.getByTestId("own-app").locator("summary").first().click();
+  }
   await page.getByTestId("setup-steps").waitFor({ timeout: 5000 });
   const lead = await page.getByTestId("setup-lead").innerText();
   const keychain = /Keychain/.test(lead);
