@@ -1,10 +1,15 @@
 {
-  "$shapedFrom": "conn_mod_def::GJ3k1yj_vd8::B3vvaICzRKeqGbG66JUHDQ Response Fields (One CLI 2.10.0 actions load, 2026-10-29), docs/research/one-actions.md section 1",
-  "actionId": "conn_mod_def::GJ3k1yj_vd8::B3vvaICzRKeqGbG66JUHDQ",
+  "$shapedFrom": "conn_mod_def::GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ Response Fields (One CLI 2.10.0 actions load, 2026-10-29), docs/research/one-actions.md section 1",
+  "actionId": "conn_mod_def::GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ",
   "pages": [
     {
       "match": {
-        "cursor": null
+        "cursor": null,
+        "request": {
+          "pathParams": {
+            "objectType": "notes"
+          }
+        }
       },
       "response": {
         "total": 5,

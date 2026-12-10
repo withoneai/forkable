@@ -103,12 +103,12 @@
     },
     {
       "platform": "hubspot",
-      "actionId": "conn_mod_def::GJ3kSC2Sp7I::L6cYnwOfTUatg0cXeWjCBA",
+      "actionId": "conn_mod_def::GOllV7shFWg::9x4Av8doRsqtwif-m7czeQ",
       "access": "read",
       "usedBy": "profiles/hubspot/pack.json",
       "reason": "Index HubSpot contacts for search",
       "method": "POST",
-      "path": "/crm/v3/objects/contacts/search"
+      "path": "/crm/objects/2026-09/contacts/search"
     },
     {
       "platform": "hubspot",
@@ -121,21 +121,12 @@
     },
     {
       "platform": "hubspot",
-      "actionId": "conn_mod_def::GJ3kQvNreBM::Zpab8Ig5TSivqCj1UhG37w",
+      "actionId": "conn_mod_def::GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ",
       "access": "read",
       "usedBy": "profiles/hubspot/pack.json",
       "reason": "Index HubSpot companies for search",
       "method": "POST",
-      "path": "/crm/objects/2026-03/{{objectType}}/search"
-    },
-    {
-      "platform": "hubspot",
-      "actionId": "conn_mod_def::GJ3kYWYoo38::XLCOkotzRHyXigkeSyVCKg",
-      "access": "read",
-      "usedBy": "profiles/hubspot/pack.json",
-      "reason": "Index HubSpot deals for search",
-      "method": "POST",
-      "path": "/crm/objects/2026-03/{{objectType}}/search"
+      "path": "/crm/objects/2026-09/{{objectType}}/search"
     },
     {
       "platform": "hubspot",
@@ -154,15 +145,6 @@
       "reason": "Index HubSpot deals for search",
       "method": "GET",
       "path": "/crm/pipelines/2026-09/{{objectType}}"
-    },
-    {
-      "platform": "hubspot",
-      "actionId": "conn_mod_def::GJ3k1yj_vd8::B3vvaICzRKeqGbG66JUHDQ",
-      "access": "read",
-      "usedBy": "profiles/hubspot/pack.json",
-      "reason": "Index HubSpot notes for search",
-      "method": "POST",
-      "path": "/crm/objects/2026-03/{{objectType}}/search"
     },
     {
       "platform": "intercom",

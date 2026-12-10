@@ -446,7 +446,7 @@ is the source. The `u/?authuser=` link form is I.
     "optional": true
   },
   "list": {
-    "actionId": "conn_mod_def::GJ3kSC2Sp7I::L6cYnwOfTUatg0cXeWjCBA",
+    "actionId": "conn_mod_def::GOllV7shFWg::9x4Av8doRsqtwif-m7czeQ",
     "body": {
       "filterGroups": [{ "filters": [{ "propertyName": "lastmodifieddate", "operator": "GTE", "value": "{{ run.since | unixms }}" }] }],
       "sorts": [{ "propertyName": "lastmodifieddate", "direction": "ASCENDING" }],
@@ -555,10 +555,10 @@ V there unless marked.
 
 | Pack | Profile id | Kind | List action | Incremental | Hydrate / children | Deletes | Default schedule | On by default |
 |---|---|---|---|---|---|---|---|---|
-| hubspot | `hubspot.contacts` | person | Search CRM Contacts `GJ3kSC2Sp7I::L6cYnwOfTUatg0cXeWjCBA` | watermark `lastmodifieddate`, restartOnCap 10000 | none | `archived == true`, reconcile 7d | 15m | yes |
-| hubspot | `hubspot.companies` | company | Search CRM Objects (Companies) `GJ3kQvNreBM::Zpab8Ig5TSivqCj1UhG37w` (`objectType=companies`) | watermark `hs_lastmodifieddate` (I) | none | archived, reconcile | 15m | yes |
-| hubspot | `hubspot.deals` | deal | Search CRM Objects by Type `GJ3kYWYoo38::XLCOkotzRHyXigkeSyVCKg` (`objectType=deals`), `associations` via list action `GJ3kZwJB6ZM::EwizjHo3RHOfHbNXzQSw0A` on full pass | watermark `hs_lastmodifieddate` (I) | none | archived, reconcile | 15m | yes |
-| hubspot | `hubspot.notes` | note | Search CRM Objects (Notes) `GJ3k1yj_vd8::B3vvaICzRKeqGbG66JUHDQ` | watermark `hs_lastmodifieddate` (I) | none | archived, reconcile | 30m | yes |
+| hubspot | `hubspot.contacts` | person | Search Contacts `GOllV7shFWg::9x4Av8doRsqtwif-m7czeQ` | watermark `lastmodifieddate`, restartOnCap 10000 | none | `archived == true`, reconcile 7d | 15m | yes |
+| hubspot | `hubspot.companies` | company | Search CRM Objects by Type `GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ` (`objectType=companies`) | watermark `hs_lastmodifieddate` (I) | none | archived, reconcile | 15m | yes |
+| hubspot | `hubspot.deals` | deal | Search CRM Objects by Type `GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ` (`objectType=deals`), `associations` via list action `GJ3kZwJB6ZM::EwizjHo3RHOfHbNXzQSw0A` on full pass | watermark `hs_lastmodifieddate` (I) | none | archived, reconcile | 15m | yes |
+| hubspot | `hubspot.notes` | note | Search CRM Objects by Type `GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ` (`objectType=notes`) | watermark `hs_lastmodifieddate` (I) | none | archived, reconcile | 30m | yes |
 | attio | `attio.people` | person | List an Object's Records `GJ0CbN-LPiU::A6h6M9QkS0Cs2Lt9CdPH7Q` (`object=people`) | full (no updated filter in Attio) | none | reconcile every full pass | 60m | yes |
 | attio | `attio.companies` | company | List an Object's Records `GJ0CbN-LPiU::A6h6M9QkS0Cs2Lt9CdPH7Q` (`object=companies`) | full | none | reconcile | 60m | yes |
 | attio | `attio.deals` | deal | List an Object's Records `GJ0CbN-LPiU::A6h6M9QkS0Cs2Lt9CdPH7Q` (`object=deals`) | full | none | reconcile | 60m | yes |
