@@ -45,9 +45,9 @@ export const COPY = {
   meaningSample: "Search by meaning is off in the sample. Results match your words.",
   meaningOffResults: "Results match your words.",
   // when it is off and the person can fix it: one title, one sentence, one button
-  meaningTurnOn: "Turn on search by meaning",
+  meaningTurnOn: "Find it without the exact words",
   meaningConnect: (name: string) => `Connect ${name}`,
-  meaningConnectBody: (name: string) => `Connect ${name} to find what you mean, not only the exact words.`,
+  meaningConnectBody: (name: string) => `Search for “pricing pushback” and find the email where they said it was too expensive. Connect ${name} and Searchable understands what you mean, across every search.`,
   meaningNotAnswering: (name: string) => `${name} is not answering`,
   meaningNotAnsweringBody: "Search matches exact words until it is back. Searchable keeps trying.",
   meaningConnected: (name: string) => `${name} connected`,
