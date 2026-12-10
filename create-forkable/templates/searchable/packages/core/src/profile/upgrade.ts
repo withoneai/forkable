@@ -105,7 +105,14 @@ export async function applyBuiltinUpgrades(db: Db): Promise<{ moved: string[]; c
       .where(eq(sources.profileId, b.p.id));
     for (const r of behind) {
       if (r.s.profileVersionId === b.v.id || r.v.version >= b.v.version) continue;
-      if (callHash(r.v.json) !== callHash(b.v.json)) continue; // calls the tool differently: the person decides
+      if (callHash(r.v.json) !== callHash(b.v.json)) {
+        // calls the tool differently: the person decides, unless the source never read anything. Then there
+        // is nothing to keep, and the old call is often the reason (One retired HubSpot's v3 actions, 2026-12)
+        if (r.s.lastSuccessAt || r.s.itemCount > 0) continue;
+        await db.update(sources).set({ profileVersionId: b.v.id, fetchHash: null, status: "new", consecutiveFailures: 0, retryAt: null, lastError: null, nextRunAt: new Date() }).where(eq(sources.id, r.s.id));
+        moved.push(r.s.id);
+        continue;
+      }
       await db.update(sources).set({ profileVersionId: b.v.id, ...carriedFetch(r.s, r.v, b.v) }).where(eq(sources.id, r.s.id));
       moved.push(r.s.id);
     }

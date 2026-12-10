@@ -145,10 +145,12 @@ def shaped(action_id, doc):
 # ================================================================== HubSpot
 HS = {
     "account": "conn_mod_def::GJ3jRLECRkM::lBDjqllWStu_7SjZb1LvSg",
-    "contacts": "conn_mod_def::GJ3kSC2Sp7I::L6cYnwOfTUatg0cXeWjCBA",
-    "companies": "conn_mod_def::GJ3kQvNreBM::Zpab8Ig5TSivqCj1UhG37w",
-    "deals": "conn_mod_def::GJ3kYWYoo38::XLCOkotzRHyXigkeSyVCKg",
-    "notes": "conn_mod_def::GJ3k1yj_vd8::B3vvaICzRKeqGbG66JUHDQ",
+    # One moved HubSpot to its 2026-09 API (2026-12-10): contacts has its own search, the
+    # rest share Search CRM Objects by Type and differ by objectType (matched below)
+    "contacts": "conn_mod_def::GOllV7shFWg::9x4Av8doRsqtwif-m7czeQ",
+    "companies": "conn_mod_def::GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ",
+    "deals": "conn_mod_def::GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ",
+    "notes": "conn_mod_def::GOlldtFIClg::awJIkPb5SI6Sr6q2sx_7NQ",
 }
 PORTAL = 48213907
 OWNER = {"sam": "71001", "dana": "71002"}
@@ -179,7 +181,10 @@ def hs_pages(rec_type, records, action, page_size=None, mod_key="hs_lastmodified
             if rec_type == "contacts":
                 nxt["link"] = "https://api.hubapi.com/crm/v3/objects/contacts/search?after=" + after
             resp["paging"] = {"next": nxt}
-        pages.append({"match": {"cursor": None if i == 0 else "hs-%s-after-%d" % (rec_type, i * len(chunks[0]))}, "response": resp})
+        match = {"cursor": None if i == 0 else "hs-%s-after-%d" % (rec_type, i * len(chunks[0]))}
+        if rec_type != "contacts":
+            match["request"] = {"pathParams": {"objectType": rec_type}}
+        pages.append({"match": match, "response": resp})
     return {
         "$shapedFrom": shaped(action, "docs/research/one-actions.md section 1"),
         "actionId": action, "pages": pages,
