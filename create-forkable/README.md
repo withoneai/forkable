@@ -139,18 +139,27 @@ The official templates are built in their own repos and copied in here by
 `npm run sync-template` (also run as `prepack`). `node
 scripts/sync-template.mjs --only searchable` copies one template and leaves the
 rest alone, so syncing Searchable never re-copies Remail from whatever branch
-its repo has checked out. Searchable is exported from git (`git archive` of its
-`public-ready` branch, `--ref <ref>` to pick another), never from its
-working tree, so private or uncommitted files there never ship.
+its repo has checked out. Searchable, Remail and Builder are exported from git
+(`git archive` of their `searchable-public`, `remail-public` and `public-ready`
+branches, `--ref <ref>` to pick another), never from a working tree, so
+private or uncommitted files there never ship.
+
+Pull requests here edit `templates/<id>` too, so a sync only overwrites a
+template when its source branch already has every change merged here since the
+last sync. Otherwise it stops, lists the files and the commits they came from,
+and prints the command that applies them to the source repo.
+`scripts/sync-state.json` records the source commit each sync copied; commit it
+with the template. `--allow-revert` overwrites anyway.
 
 ## Template mirrors
 
 Replit and Bolt import whole repos, and `gh repo create --template` needs a
 repo marked as a template, so each template here also has a standalone
 mirror (`withoneai/forkable-remail`, `withoneai/forkable-searchable`,
-`withoneai/forkable-starter`).
+`withoneai/forkable-builder`, `withoneai/forkable-starter`).
 `npm run mirror-templates` writes them to `~/projects/forkable-mirrors/<repo>`
 (`--out` to change it), one commit per sync that names the source commit,
 and only when the content changed. `npm run mirror-templates:check` fails
-when a mirror is stale. `scripts/mirror-templates.workflow.yml` is the CI
-job that would push them; it is not enabled.
+when a mirror is stale. After a merge to main, the `Template mirrors`
+workflow (`.github/workflows/mirror-templates.yml`) does the same and pushes,
+once a reviewer approves it in the `template-mirrors` environment.
