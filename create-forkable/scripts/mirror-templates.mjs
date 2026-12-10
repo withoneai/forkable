@@ -15,7 +15,7 @@
 // local/profile.md with {{FOR}} and {{IN}} left as placeholders), plus a
 // mirror note at the top of the README, a .gitignore, an MIT LICENSE and
 // per-builder config (.replit). Nothing is pushed: the workflow in
-// scripts/mirror-templates.workflow.yml does that once it is enabled.
+// .github/workflows/mirror-templates.yml does that on every push to main.
 //
 // The mirrors read the committed templates/ directory, not the source
 // repos sync-template.mjs copies from, so this runs the same in CI.

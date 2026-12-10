@@ -152,5 +152,6 @@ mirror (`withoneai/forkable-remail`, `withoneai/forkable-searchable`,
 `npm run mirror-templates` writes them to `~/projects/forkable-mirrors/<repo>`
 (`--out` to change it), one commit per sync that names the source commit,
 and only when the content changed. `npm run mirror-templates:check` fails
-when a mirror is stale. `scripts/mirror-templates.workflow.yml` is the CI
-job that would push them; it is not enabled.
+when a mirror is stale. `.github/workflows/mirror-templates.yml` runs it in
+CI: every push to main that touches a template syncs and pushes the mirror
+(Searchable today; each mirror needs its own deploy key, see the file).

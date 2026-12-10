@@ -1,27 +1,17 @@
-# Template mirrors: keeps withoneai/forkable-<id> in sync with
+# Template mirrors: keeps withoneai/forkable-<repo> in sync with
 # create-forkable/templates/<id>.
 #
-# NOT ENABLED. GitHub only runs workflows under .github/workflows/, and this
-# file sits in create-forkable/scripts/ on purpose. To turn it on, once Moe
-# has approved publishing the mirror repos:
+# On every push to main that touches a template, the mirror is cloned,
+# rewritten by create-forkable/scripts/mirror-templates.mjs (one commit,
+# only when content changed, message naming the source commit) and pushed
+# with that mirror's deploy key. Pull requests get the read-only --check,
+# which lists what the mirror would get; it never blocks a merge.
 #
-#   1. Create each mirror repo, public, and mark it as a GitHub template:
-#        gh repo create withoneai/forkable-remail --public --description "Remail, a Forkable template (mirror of withoneai/forkable)"
-#        gh repo edit withoneai/forkable-remail --template
-#      (same for forkable-starter). `--template` is what makes
-#      "Use this template" and `gh repo create <new> --template withoneai/forkable-remail` work.
-#   2. One deploy key per mirror (GitHub deploy keys are per repo):
-#        ssh-keygen -t ed25519 -N "" -C "forkable-mirror-remail" -f mirror-remail
-#        gh repo deploy-key add mirror-remail.pub --repo withoneai/forkable-remail --allow-write --title "forkable mirror sync"
-#        gh secret set MIRROR_DEPLOY_KEY_REMAIL --repo withoneai/forkable < mirror-remail
-#      Then delete the local key files. Starter: MIRROR_DEPLOY_KEY_STARTER.
-#   3. git mv create-forkable/scripts/mirror-templates.workflow.yml .github/workflows/mirror-templates.yml
-#
-# On every push to main that touches a template, each mirror is cloned,
-# rewritten by scripts/mirror-templates.mjs (one commit, only when content
-# changed, message naming the source commit) and pushed. Pull requests get
-# the read-only --check, which fails when a mirror would change; that is a
-# heads-up for the reviewer, not a blocker, since the push on merge syncs it.
+# Add a mirror: make a write deploy key on the mirror repo, store the
+# private half here as a secret, add a matrix row.
+#   ssh-keygen -t ed25519 -N "" -C "forkable-mirror-<id>" -f k
+#   gh repo deploy-key add k.pub --repo withoneai/<repo> --allow-write --title "forkable mirror sync"
+#   gh secret set MIRROR_DEPLOY_KEY_<ID> --repo withoneai/forkable < k && rm k k.pub
 
 name: Template mirrors
 
@@ -31,10 +21,12 @@ on:
     paths:
       - "create-forkable/templates/**"
       - "create-forkable/scripts/mirror-templates.mjs"
+      - ".github/workflows/mirror-templates.yml"
   pull_request:
     paths:
       - "create-forkable/templates/**"
       - "create-forkable/scripts/mirror-templates.mjs"
+      - ".github/workflows/mirror-templates.yml"
   workflow_dispatch:
 
 permissions:
@@ -51,12 +43,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: remail
-            repo: forkable-remail
-            key: MIRROR_DEPLOY_KEY_REMAIL
-          - id: forkable-starter
-            repo: forkable-starter
-            key: MIRROR_DEPLOY_KEY_STARTER
+          - id: searchable
+            repo: forkable-searchable
+            key: MIRROR_DEPLOY_KEY_SEARCHABLE
     steps:
       - uses: actions/checkout@v4
 
@@ -84,7 +73,9 @@ jobs:
       - name: Check (pull requests)
         if: github.event_name == 'pull_request'
         working-directory: create-forkable
-        run: node scripts/mirror-templates.mjs --check --only "${{ matrix.id }}" --out "$RUNNER_TEMP/mirrors"
+        run: |
+          node scripts/mirror-templates.mjs --check --only "${{ matrix.id }}" --out "$RUNNER_TEMP/mirrors" \
+            || echo "::notice::${{ matrix.repo }} gets these changes when this merges"
 
       - name: Sync and push (main)
         if: github.event_name != 'pull_request'
@@ -96,5 +87,6 @@ jobs:
           GIT_COMMITTER_EMAIL: noreply@forkable.dev
         run: |
           node scripts/mirror-templates.mjs --only "${{ matrix.id }}" --out "$RUNNER_TEMP/mirrors" --source "${GITHUB_SHA::7}"
+          if [ ! -f ~/.ssh/mirror_key ]; then echo "::error::secret ${{ matrix.key }} is not set"; exit 1; fi
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes"
           git -C "$RUNNER_TEMP/mirrors/${{ matrix.repo }}" push origin main
