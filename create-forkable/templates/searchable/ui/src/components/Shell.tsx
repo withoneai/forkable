@@ -89,6 +89,13 @@ export function rollup(list: ApiSource[]): { status: SourceStatus; items: number
   return { status, items: list.reduce((n, s) => n + s.health.itemCount, 0) };
 }
 
+/** A tool's page: the part that most needs a look, else the first. That page lists the tool's other parts,
+ *  so a tool opens the same kind of page whether Searchable reads one part of it or several. */
+export function toolPage(list: ApiSource[]): string {
+  const worst = [...list].sort((a, b) => RANK.indexOf(a.health.status) - RANK.indexOf(b.health.status))[0];
+  return worst ? `/sources/${worst.id}` : "/settings/integrations";
+}
+
 export function HealthDot({ status, className }: { status: SourceStatus; className?: string }) {
   const tone = status === "healthy" ? "bg-success-text"
     : status === "syncing" || status === "new" ? "bg-accent pulse-dot"
@@ -159,6 +166,8 @@ function ShellInner() {
   for (const s of sources.data?.sources ?? []) byPlatform.set(s.platform, [...(byPlatform.get(s.platform) ?? []), s]);
   const indexing = (sources.data?.sources ?? []).find((s) => s.health.status === "syncing");
   const needs = (sources.data?.sources ?? []).filter((s) => ["auth_needed", "grant_blocked", "error", "degraded"].includes(s.health.status));
+  // counted by tool, like the sidebar: HubSpot's four failing parts are one tool that needs attention
+  const needTools = [...byPlatformAll(needs).values()];
   const { down } = useServerDown();
   const [sourcesOpen, setSourcesOpen] = usePersistedBoolean("search.sidebar.sources", false);
   const steps = useSteps();
@@ -239,8 +248,9 @@ function ShellInner() {
           )}
           {[...byPlatform.entries()].filter(([, list]) => sourcesOpen || rollup(list).status !== "healthy" && rollup(list).status !== "syncing" && rollup(list).status !== "new").map(([platform, list]) => {
             const r = rollup(list);
-            // one part: its own page; several (Attio companies, deals, notes, people): the tool's group with its total (B-35)
-            const to = list.length === 1 ? `/sources/${list[0]!.id}` : `/settings/integrations?platform=${encodeURIComponent(platform)}`;
+            // a tool always opens its page, whether it has one part or several (HubSpot contacts, companies, deals,
+            // notes) or two accounts (each account is listed under it, with its own page); the part that needs a look first
+            const to = toolPage(list);
             return (
               <RailTip key={platform} rail={folded} label={`${platformName(platform)}, ${STATUS_WORD[r.status].toLowerCase()}, ${fmtNum(r.items)} items`}>
               <NavLink to={to} aria-label={`${platformName(platform)}, ${STATUS_WORD[r.status]}, ${r.items} items`}
@@ -283,13 +293,13 @@ function ShellInner() {
         <div className={cn("flex shrink-0 flex-col gap-1.5 p-2", folded && "items-center px-1.5")}>
           {!folded && loc.pathname !== "/" && <GettingStartedPill />}
           {!folded && (
-            <NavLink to={indexing ? `/sources/${indexing.id}` : needs.length === 1 ? `/sources/${needs[0]!.id}` : "/settings/integrations"} className="flex h-7 items-center gap-2 rounded-md px-2 text-11 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground" data-testid="indexing-chip">
+            <NavLink to={indexing ? `/sources/${indexing.id}` : needTools.length === 1 ? toolPage(needTools[0]!) : "/settings/integrations"} className="flex h-7 items-center gap-2 rounded-md px-2 text-11 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground" data-testid="indexing-chip">
               <HealthDot status={down ? "error" : indexing || sources.data?.settingUp ? "syncing" : needs.length ? "degraded" : !(sources.data?.sources ?? []).length ? "paused" : "healthy"} />
               <span className="truncate">
                 {down ? "Can't reach Searchable"
                   : indexing
                   ? `Updating ${indexing.name}${indexing.health.progress?.estimate ? ` ${Math.min(99, Math.floor(((indexing.health.progress.done ?? 0) / indexing.health.progress.estimate) * 100))}%` : ""}`
-                  : needs.length ? `${needs.length === 1 ? platformName(needs[0]!.platform) : `${needs.length} sources`} need${needs.length === 1 ? "s" : ""} attention`
+                  : needTools.length ? `${needTools.length === 1 ? platformName(needTools[0]![0]!.platform) : `${needTools.length} tools`} need${needTools.length === 1 ? "s" : ""} attention`
                   // no sources yet: never "all up to date" (critic 3)
                   : !(sources.data?.sources ?? []).length ? (sources.data?.settingUp ? "Getting your tools ready" : "Nothing shared yet")
                   : `${fmtNum((sources.data?.sources ?? []).reduce((n, s) => n + s.health.itemCount, 0))} items, all up to date`}
