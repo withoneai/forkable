@@ -9,7 +9,7 @@ import type { EngineCtx } from "../ctx.js";
 import { chunks, pendingEmbeddings, users } from "../db/schema.js";
 import type { EmbedderStatus, SemanticOffReason } from "../api-types.js";
 import { BlockedByGrant, HttpError, NotConnected } from "../errors.js";
-import { one, OneTimeout } from "../one.js";
+import { grantedConnections, one, OneTimeout } from "../one.js";
 import { OneBudgetDeadline } from "../one-budget.js";
 import { platformName } from "../platforms.js";
 import { hashEmbed, LOCAL_LABEL, LOCAL_MODEL } from "./local-hash.js";
@@ -198,12 +198,28 @@ function noteEmbed(userId: string, spec: EmbedderSpec, e: unknown | null): void 
 /** What a search would get from the vector arm right now, without calling anything, with how much waits and when it asks again (E-04). */
 export async function semanticStatus(ctx: EngineCtx, userId: string): Promise<EmbedderStatus> {
   const spec = pickEmbedder(await ctx.settingsFor(userId), await userMode(ctx, userId));
+  await checkGrant(ctx, userId, spec);
   const st = statusFor(ctx, userId, spec);
   if (ctx.capability.mode !== "hybrid") return st;
   const [{ n } = { n: 0 }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(pendingEmbeddings).where(eq(pendingEmbeddings.userId, userId));
   const h = holds.get(userId);
   const fail = health.get(userId);
   return { ...st, pending: n, nextTryAt: h && h.until > ctx.now().getTime() ? new Date(h.until).toISOString() : null, since: !st.semantic && fail && !fail.ok ? new Date(h?.since ?? fail.at).toISOString() : null };
+}
+
+/**
+ * Health only changes when a call to the embedder fails, and an idle account makes no calls:
+ * removing OpenAI in One went unnoticed. Compare with the connections One lists (cached a
+ * minute): gone means off now, back means ask again now. An empty or failed list says nothing.
+ */
+async function checkGrant(ctx: EngineCtx, userId: string, spec: EmbedderSpec): Promise<void> {
+  if (spec.local || !ctx.oneConnect || ctx.capability.mode !== "hybrid") return;
+  const conns = await grantedConnections(ctx.oneConnect, userId).catch(() => null);
+  if (!conns?.length) return;
+  const has = conns.some((c) => c.platform === spec.provider);
+  const h = health.get(userId);
+  if (!has && h?.reason !== "not_in_grant") noteEmbed(userId, spec, new NotConnected(spec.provider));
+  else if (has && h && !h.ok && h.reason === "not_in_grant") { health.delete(userId); clearEmbedHold(userId); }
 }
 
 function statusFor(ctx: EngineCtx, userId: string, spec: EmbedderSpec): EmbedderStatus {
