@@ -131,12 +131,12 @@ const DISPLAY: Record<string, Display> = {
       { name: "HubSpot", slug: "hubspot" },
       { name: "Attio", slug: "attio" },
     ],
-    // TODO(scout): swap for three rows from Scout's keyless sample hunt
-    // (`pnpm start`) once it lands, so the preview shows real sample state.
+    // The first three companies of Scout's keyless sample hunt, "European
+    // fintechs" (templates/scout/fixtures/sample-hunt.json).
     previewRows: [
-      { label: "Globex, Head of Revenue Ops", detail: "Fits 4 of 4 · email checked" },
-      { label: "Initech, VP Sales", detail: "Fits 3 of 4 · email found" },
-      { label: "Umbrella Corp, Growth lead", detail: "Unclear · pricing page" },
+      { label: "Ledgerline, London", detail: "Series A · $14M" },
+      { label: "Brightmoor, Manchester", detail: "Series A · $11.5M" },
+      { label: "Tallyhaven, Amsterdam", detail: "Series A · $9M" },
     ],
   },
   brief: {
