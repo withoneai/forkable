@@ -10,7 +10,7 @@
 //   node scripts/mirror-templates.mjs --source <sha>   source commit named in the commit message (default: git HEAD)
 //
 // Each mirror is <out>/<repo> (forkable-remail, forkable-searchable,
-// forkable-starter), its own git repo. The files are what `npm create forkable` would hand a fork
+// forkable-builder, forkable-scout, forkable-starter), its own git repo. The files are what `npm create forkable` would hand a fork
 // (package.json and forkable.json renamed and given lineage,
 // local/profile.md with {{FOR}} and {{IN}} left as placeholders), plus a
 // mirror note at the top of the README, a .gitignore, an MIT LICENSE and
@@ -171,6 +171,17 @@ externalPort = 80
     builders: `- Builder runs on your own computer, because it drives your own coding
   agent (Claude Code or Codex) and its own Postgres. Clone it or fork it
   with \`npm create forkable@latest builder\`. Browser sandboxes can't run it.`,
+  },
+  scout: {
+    repo: "forkable-scout",
+    title: "Scout",
+    pm: "pnpm",
+    // Like Builder: Scout reads sites with your own Claude Code, Codex or
+    // Gemini CLI and keeps leads in an embedded Postgres, so no .replit.
+    builders: `- Scout runs on your own computer, because it reads each company's site
+  with your own coding agent (Claude Code, Codex or Gemini CLI) and keeps
+  leads in its own Postgres. Clone it or fork it with
+  \`npm create forkable@latest scout\`. Browser sandboxes can't run it.`,
   },
 };
 
