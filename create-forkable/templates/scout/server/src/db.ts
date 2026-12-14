@@ -101,6 +101,7 @@ export async function bootDb(log: (l: string) => void): Promise<Db> {
   const external = process.env.SCOUT_DATABASE_URL;
   if (external) {
     pool = new pg.Pool({ connectionString: external, max: 8 });
+    pool.on("error", onPoolError);
   } else {
     const dataDir = resolve(HOME, "db");
     mkdirSync(dataDir, { recursive: true });
@@ -126,6 +127,7 @@ export async function bootDb(log: (l: string) => void): Promise<Db> {
     if (!has.rowCount) await admin.query(`create database ${DB_NAME}`);
     await admin.end();
     pool = new pg.Pool({ host: "127.0.0.1", port, user: USER, password: pw, database: DB_NAME, max: 8 });
+    pool.on("error", onPoolError);
   }
   // A new version of Scout may change the tables below: keep a backup of how they were first.
   if (lastVersion() !== VERSION) {
@@ -140,7 +142,14 @@ export async function bootDb(log: (l: string) => void): Promise<Db> {
   return pool;
 }
 
+let stopping = false;
+/** An idle client can lose its connection (a restart, or Postgres stopping). Without a listener pg throws and the process dies. */
+function onPoolError(e: Error) {
+  if (!stopping) console.error("[scout] database connection lost:", e.message);
+}
+
 export async function stopDb(): Promise<void> {
+  stopping = true;
   await pool?.end().catch(() => {});
   await embedded?.stop().catch(() => {});
 }

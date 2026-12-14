@@ -38,7 +38,7 @@ export function Landing() {
         <nav>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <Link to="/" style={{ display: "flex", alignItems: "center", gap: 8 }} aria-label="Scout home">
-              <Logo size={22} color="var(--land-fg)" />
+              <Logo size={22} />
               <span className="serif" style={{ fontSize: 17, letterSpacing: "-0.01em" }}>Scout</span>
             </Link>
             <span className="hide-sm" style={{ width: 1, height: 16, background: "var(--land-border-strong)" }} />

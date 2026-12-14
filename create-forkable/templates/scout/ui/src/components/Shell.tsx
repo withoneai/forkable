@@ -11,7 +11,8 @@ import { FeedbackDialog } from "./Dialogs";
 import { api, colorFor, type Playbook, type Sources } from "../lib/api";
 import { PLAYBOOK_EVENT } from "../screens/Playbook";
 import markSvg from "../assets/one-mark.svg?raw";
-import scoutSvg from "../assets/scout-mark.svg?raw";
+import scoutMark from "../assets/brand/scout-mark.png";
+import scoutMark2x from "../assets/brand/scout-mark@2x.png";
 import { useStore } from "../lib/store";
 import { Avatar } from "./bits";
 import { SampleBar, SampleSignIn } from "./Sample";
@@ -36,12 +37,9 @@ const MARK = markSvg
 export function OneLogo({ size = 16, color = "var(--font-primary)" }: { size?: number; color?: string }) {
   return <span aria-hidden style={{ width: size, height: size, color, display: "inline-flex", flexShrink: 0 }} dangerouslySetInnerHTML={{ __html: MARK }} />;
 }
-/** Scout's S from the Forkable brand kit (public/brand), cropped to the mark. It takes currentColor. */
-const SCOUT = scoutSvg.replace(/width="\d+" height="\d+"/, 'width="100%" height="100%"');
-/** Below 24px the radar arcs blur into the S and it reads as "$": the plain S only. */
-const SCOUT_PLAIN = SCOUT.replace(/<path d="[^"]*" fill="none"[^>]*\/>/g, "");
-export function Logo({ size = 16, color = "var(--font-primary)" }: { size?: number; color?: string }) {
-  return <span aria-hidden style={{ width: size, height: size, color, display: "inline-flex", flexShrink: 0 }} dangerouslySetInnerHTML={{ __html: size < 24 ? SCOUT_PLAIN : SCOUT }} />;
+/** Scout's glossy S mark. It is a picture, so it looks the same in both themes and at every size. */
+export function Logo({ size = 16 }: { size?: number }) {
+  return <img src={scoutMark} srcSet={`${scoutMark} 1x, ${scoutMark2x} 2x`} alt="" aria-hidden draggable={false} style={{ width: size, height: size, flexShrink: 0, objectFit: "contain", userSelect: "none" }} />;
 }
 
 export function Shell() {
