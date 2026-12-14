@@ -10,7 +10,6 @@ import { one, pool, q } from "./db.js";
 import { cellsOf, columnsOf, extraFor, type Column, type Extra } from "./engine/columns.js";
 import { cutOffOf, newId, resumeRun, type HuntRow } from "./engine/run.js";
 import { othersHere, tidyOwners } from "./owners.js";
-import { NPM_PACKAGE } from "./npm.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type App = Hono<any>;
@@ -29,24 +28,6 @@ function dirSize(dir: string): number {
   }
   return n;
 }
-
-/** The latest Scout on npm, checked at most every 6 hours. Nothing about the person is sent. */
-let latest: { v: string | null; at: number } = { v: null, at: 0 };
-export async function latestVersion(): Promise<string | null> {
-  if (Date.now() - latest.at < 6 * 3600_000) return latest.v;
-  latest.at = Date.now();
-  try {
-    const r = await fetch(`https://registry.npmjs.org/${NPM_PACKAGE}/latest`, { signal: AbortSignal.timeout(4000) });
-    if (r.ok) latest.v = ((await r.json()) as { version?: string }).version ?? null;
-  } catch { /* offline */ }
-  return latest.v;
-}
-const newer = (a: string | null, b: string) => {
-  if (!a) return false;
-  const x = a.split(".").map(Number), y = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) { if ((x[i] ?? 0) > (y[i] ?? 0)) return true; if ((x[i] ?? 0) < (y[i] ?? 0)) return false; }
-  return false;
-};
 
 /** Anything in Recently deleted for more than 30 days goes for good. */
 export async function purgeTrash() {
@@ -87,17 +68,16 @@ export function dataRoutes(app: App, requireUser: Need, sidOf: (c: Context<any>)
       ...(await q<{ id: string; label: string; kind: string; hunt: null; deleted_at: Date }>("select id, name label, 'hunt' kind, null hunt, deleted_at from hunts where user_id = $1 and deleted_at is not null", [uid])).rows,
       ...(await q<{ id: string; label: string; kind: string; hunt: string; deleted_at: Date }>("select ch.id, ch.title label, 'chat' kind, h.name hunt, ch.deleted_at from chats ch join hunts h on h.id = ch.hunt_id where ch.user_id = $1 and ch.deleted_at is not null", [uid])).rows,
     ].sort((a, z) => z.deleted_at.getTime() - a.deleted_at.getTime());
-    const lv = await latestVersion();
     return c.json({
       home: HOME, bytes: dirSize(resolve(HOME, "db")),
       counts: Object.fromEntries(Object.entries(n).map(([k, v]) => [k, Number(v)])),
       backups: listBackups().map((b) => ({ name: b.name, kind: b.kind, at: b.at, bytes: b.bytes })),
       backupDir: settings().backupDir ?? null, others: await othersHere(uid), trash,
-      version: VERSION, latest: lv, update: newer(lv, VERSION),
+      version: VERSION,
     });
   });
 
-  app.get("/api/version", async (c) => { const lv = await latestVersion(); return c.json({ version: VERSION, latest: lv, update: newer(lv, VERSION) }); });
+  app.get("/api/version", (c) => c.json({ version: VERSION }));
 
   app.post("/api/data/backup", async (c) => {
     await requireUser(c);

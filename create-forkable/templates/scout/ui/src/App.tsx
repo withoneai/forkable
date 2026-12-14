@@ -29,8 +29,8 @@ export function App() {
   if (!me) return <div className="empty" style={{ height: "100vh" }}><Spinner size={18} /></div>;
   return (
     <Routes>
-      {/* npx Scout (and the keyless demo) runs on the person's own computer: no landing page, straight to the app. */}
-      <Route path="/" element={me.packaged || me.sample?.demo ? <Navigate to="/app" replace /> : <Landing />} />
+      {/* The keyless demo goes straight to the app: no landing page. */}
+      <Route path="/" element={me.sample?.demo ? <Navigate to="/app" replace /> : <Landing />} />
       <Route path="/start" element={me.signedIn ? <Navigate to="/app" replace /> : <Start me={me} />} />
       <Route path="/setup/connect" element={<Setup />} />
       <Route path="/app/*" element={me.signedIn ? <StoreProvider me={me}><AppRoutes /></StoreProvider> : <Navigate to="/start" replace />} />

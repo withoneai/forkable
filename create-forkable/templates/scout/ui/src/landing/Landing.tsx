@@ -6,7 +6,6 @@ import sampleLight from "../assets/landing/sample-light.png";
 import sampleDark from "../assets/landing/sample-dark.png";
 import butterfly from "../assets/ascii-butterfly.png";
 import largeAndSmall from "../assets/ascii-large-and-small.png";
-import { NPM_PACKAGE } from "../lib/npm";
 
 const STEPS = [
   { n: "01", t: "Say who you sell to", d: "One sentence. Claude Code turns it into filters and rules you can edit: stage, size, country, and the must-haves a company has to show on its own site." },
@@ -69,7 +68,6 @@ export function Landing() {
             <button className="term" onClick={copy} aria-label={`Copy ${cmd}`}><span style={{ opacity: 0.6 }}>$</span><span className="ellipsis">{cmd}</span>{copied ? <IconCheck size={14} /> : <IconCopy size={14} style={{ opacity: 0.7 }} />}</button>
             {SITE ? <a className="learn" href="#how">How it works<IconArrowRight size={14} /></a> : <Link className="learn" to="/start">Open Scout<IconArrowRight size={14} /></Link>}
           </div>
-          <p style={{ marginTop: 16, fontSize: 13, color: "var(--land-subtle)" }}>Just want to use it? <span className="mono">npx {NPM_PACKAGE}</span>. Look first: <span className="mono">npx {NPM_PACKAGE} demo</span> opens a sample hunt.</p>
         </div>
 
         <div style={{ position: "relative", marginTop: 64 }}>

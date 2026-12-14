@@ -3,7 +3,7 @@
 // Ports are pinned so the Connect redirect URI never floats:
 //   server  http://localhost:52390   (API, Sign in with One callback)
 //   ui      http://localhost:5690    (Vite, proxies /api to the server)
-//   mcp     http://localhost:52390/mcp  (for AI apps; the CLI and `scout mcp` use it too)
+//   mcp     http://localhost:52390/mcp  (for AI apps; the CLI and `pnpm scout mcp` use it too)
 //
 // Two Connect apps can sign people in (SCOUT_CONNECT picks, see connectModeOf):
 //   default  Scout's own Connect app (connect-broker/public.json), token mode. Nothing to set up.

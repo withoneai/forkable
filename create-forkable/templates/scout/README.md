@@ -221,8 +221,6 @@ Open http://localhost:5690 and press **Continue with One**. That is all: sign-in
 
 Running Scout for a team or a product of your own? Make your own Connect app with `pnpm connect`. See [Two ways to sign in](#two-ways-to-sign-in).
 
-Just want to use it, without the code? `npx @krishp/scout` runs the same app from npm, and `npx @krishp/scout demo` opens the sample.
-
 ### 4. Update your fork
 
 ```sh
@@ -255,18 +253,27 @@ Once your app's values are complete Scout uses it automatically. `SCOUT_CONNECT=
 
 ## Use it from your AI app
 
-In Scout, open **Agents and CLI** and press **Connect** next to Claude Code, Codex, Cursor or Claude Desktop. Or from a terminal:
+**From a clean computer, with one paste.** Paste this into Claude Code, Codex or any coding agent.
 
-```sh
-scout login                   # sign the CLI in, in your browser
-scout install claude-code     # or codex, cursor, claude-desktop
+```
+Set up Scout for me. Run: npm create forkable@latest scout -- --json --yes
+Then in the scout folder start Scout in the background: pnpm dev
+Wait until curl -sf http://localhost:52390/api/health answers (a few seconds), then tell me to open
+http://localhost:5690 and press Continue with One. When I say I am signed in, add Scout to yourself:
+pnpm scout install <claude-code | codex | cursor | claude-desktop>
+It opens my browser once to sign the CLI in. Then tell me to open a new session and ask
+"who are the best fits in my latest hunt?".
 ```
 
-Then ask your AI app "who are the best fits in my latest hunt?" or "find 20 more companies like Lindy".
+Scout is not on npm. You get it with `npm create forkable@latest scout` or a clone, and the CLI and MCP bridge run from that folder.
+
+**From the app.** Open Scout, then **Agents and CLI** in the sidebar. Each AI app on your computer (Claude Code, Codex, Cursor, Claude Desktop) has a Connect button. It adds Scout to the app's own settings (Cursor and Claude Desktop keep a backup of the old file) and signs the app in. From the Scout folder, `pnpm scout install <agent>` does the same.
+
+Then ask your AI app "who are the best fits in my latest hunt?" or "find 20 more companies like Lindy". No token ever goes into an agent's config. The sign-in stays in Scout's own folder.
 
 ### MCP
 
-Scout serves MCP at `http://localhost:52390/mcp`, and `scout mcp` is a stdio bridge. Each app gets its own sign-in in `~/.scout/agents`; its config only names the command, never a token.
+Scout serves MCP at `http://localhost:52390/mcp`. Agents added from the Agents screen run the stdio bridge `cli/bin/scout-mcp` in your Scout folder, by its full path, which finds Node 22 or newer each time it starts. Each app gets its own sign-in in `~/.scout/agents`; its config only names the command, never a token. If you move the folder, press Connect again.
 
 | Tool | What it does |
 |---|---|
@@ -280,19 +287,25 @@ Scout serves MCP at `http://localhost:52390/mcp`, and `scout mcp` is a stdio bri
 
 ### CLI
 
-```sh
-scout hunts                               # your hunts, with what each found
-scout hunt <id> [--all]                   # companies, column values and people
+Run it from the Scout folder with `pnpm scout` (`pnpm scout --help` lists everything).
+
+```
+scout                                     start Scout (same as pnpm dev)
+scout demo                                the sample hunt (same as pnpm start), nothing sent out
+scout login                               sign the CLI in (your browser, Continue with One)
+scout hunts                               your hunts, with what each found
+scout hunt <id> [--all]                   companies, column values and people
 scout companies [words] [--hunt <id>] [--status passed|unclear|left_out|any]
-scout company <id>                        # one company, with quotes and people
+scout company <id>                        one company, with quotes and people
 scout people [words] [--hunt <id>] [--with-email]
-scout ask "<question>" [--hunt <id>]      # Scout's chat, with sources
-scout run <hunt id>                       # find more companies
-scout demo                                # the sample hunt, nothing sent out
-scout status | logout | --version
+scout ask "<question>" [--hunt <id>]      Scout's chat, with sources
+scout run <hunt id>                       find more companies
+scout install cursor                      add Scout to an AI app (same as Connect)
+scout mcp [--agent <name>]                stdio MCP bridge for apps that run local servers
+scout status | logout | version
 ```
 
-Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 Scout not running.
+`scout login` uses PKCE against your own Scout server, and the token is stored in `~/.scout/cli-token.json` (mode 0600). Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 Scout not running.
 
 ## Your data
 
@@ -310,7 +323,7 @@ Everything Scout finds lives in one Postgres database in `~/.scout/db`, started 
 | `ui/` | The web app (Vite and React) and the landing page for scout.forkable.dev |
 | `connect-broker/` | The sign-in broker on scout.one.new. Two token requests, stores nothing |
 | `site/` | The Cloudflare Worker that serves scout.forkable.dev |
-| `pkg/` | The npm package, built by `node scripts/pack.mjs` |
+| `cli/` | The CLI (`pnpm scout`) and `cli/bin/scout-mcp`, the bridge AI apps run. Not published to npm |
 | `one.connect.ts` | What the Connect app asks for |
 | `local/profile.md` | Who this fork is for and where |
 | `AGENTS.md` | Rules for coding agents working in this repo |

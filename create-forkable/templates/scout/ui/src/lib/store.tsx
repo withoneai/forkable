@@ -22,7 +22,7 @@ interface Store {
   chatPick: { huntId: string; chatId: string; n: number } | null; openChat: (huntId: string, chatId: string) => void;
   recentChats: ChatSummary[]; bumpChats: () => void;
   cutoff: CutOff | null;
-  version: { version: string; latest: string | null; update: boolean } | null;
+  version: { version: string } | null;
   /** Open a person's email (a new draft or their conversation), from anywhere. */
   compose: { personIds: string[] } | null; setCompose: (v: { personIds: string[] } | null) => void;
   threadId: string | null; setThreadId: (id: string | null) => void;
@@ -93,8 +93,8 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
   const [chatsN, setChatsN] = useState(0);
   const bumpChats = useCallback(() => setChatsN((n) => n + 1), []);
   useEffect(() => { void api<{ chats: ChatSummary[] }>("/chats").then((r) => setRecentChats(r.chats.slice(0, 5))).catch(() => {}); }, [chatsN, hunts.length]);
-  const [version, setVersion] = useState<{ version: string; latest: string | null; update: boolean } | null>(null);
-  useEffect(() => { void api<{ version: string; latest: string | null; update: boolean }>("/version").then(setVersion).catch(() => {}); }, []);
+  const [version, setVersion] = useState<{ version: string } | null>(null);
+  useEffect(() => { void api<{ version: string }>("/version").then(setVersion).catch(() => {}); }, []);
   const [compose, setCompose] = useState<{ personIds: string[] } | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);

@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IconBrandOpenai, IconPointer, IconRefresh, IconTerminal2 } from "@tabler/icons-react";
 import { api, type AgentsInfo } from "../lib/api";
 import { Spinner } from "../components/bits";
-import { NPM_PACKAGE } from "../lib/npm";
 
 /** What an AI app can do with Scout. Only run_hunt changes anything, and it spends the person's own credits. */
 const TOOLS: [string, string, boolean][] = [
@@ -83,20 +82,18 @@ export function Agents() {
             <div className="card" style={{ overflow: "hidden" }}>
               <div className="status" style={{ display: "flex", padding: "12px 16px", borderBottom: "1px solid var(--border-light)" }}><span className="section-title">Terminal</span></div>
               <pre className="mono" style={{ margin: 0, padding: 16, fontSize: 12, lineHeight: 1.7, whiteSpace: "pre-wrap", color: "var(--font-secondary)", background: "var(--bg-secondary)" }}>
-{`# scout on your PATH (or put npx ${NPM_PACKAGE} in front)
-npm install -g ${NPM_PACKAGE}
-
+{`# from your Scout folder
 # sign in once, in your browser
-scout login
+pnpm scout login
 
-scout hunts
-scout companies --hunt <id> fintech
-scout people "head of growth"
-scout ask "which ones have a free plan?"
-scout run <hunt id>
+pnpm scout hunts
+pnpm scout companies --hunt <id> fintech
+pnpm scout people "head of growth"
+pnpm scout ask "which ones have a free plan?"
+pnpm scout run <hunt id>
 
 # add Scout to an AI app
-scout install claude-code`}
+pnpm scout install claude-code`}
               </pre>
             </div>
           </div>

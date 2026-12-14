@@ -1,6 +1,6 @@
 // Scout Connect broker.
 //
-// Scout (a copy of the repo, or `npx @krishp/scout`) signs people in with One on Scout's own
+// Scout (a fork or a clone of the repo) signs people in with One on Scout's own
 // Connect app by default, so nobody has to make one first. Scout runs on each person's own
 // computer and cannot carry a client secret, so the secret lives here and nowhere else. This
 // Worker does one thing: it takes the two token requests Scout's local server would send to One

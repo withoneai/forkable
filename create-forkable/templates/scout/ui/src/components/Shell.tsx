@@ -3,7 +3,7 @@ import { AppsDialog, AppStack } from "./AppsDialog";
 import { AiPicker } from "./AiPicker";
 import { ChatDock } from "./ChatDock";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { IconActivity, IconBook2, IconBuildingSkyscraper, IconChevronDown, IconDatabase, IconLayoutKanban, IconListDetails, IconLogout, IconMessage2, IconMessageCircle, IconMoon, IconPencil, IconPlug, IconPlus, IconSearch, IconSun, IconTerminal2, IconUser, IconArrowUpCircle, IconChecklist } from "@tabler/icons-react";
+import { IconActivity, IconBook2, IconBuildingSkyscraper, IconChevronDown, IconDatabase, IconLayoutKanban, IconListDetails, IconLogout, IconMessage2, IconMessageCircle, IconMoon, IconPencil, IconPlug, IconPlus, IconSearch, IconSun, IconTerminal2, IconUser, IconChecklist } from "@tabler/icons-react";
 import { Composer } from "./Composer";
 import { ThreadPanel } from "./ThreadPanel";
 import { Palette } from "./Palette";
@@ -16,7 +16,6 @@ import { useStore } from "../lib/store";
 import { Avatar } from "./bits";
 import { SampleBar, SampleSignIn } from "./Sample";
 import { missingJobs } from "../screens/GetReady";
-import { NPM_PACKAGE } from "../lib/npm";
 
 export function useTheme() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
@@ -145,7 +144,6 @@ export function Shell() {
         </div>
 
         <div style={{ marginTop: "auto", paddingBottom: 8 }}>
-          {version?.update && <a className="update-pill" href={`https://www.npmjs.com/package/${NPM_PACKAGE}`} target="_blank" rel="noreferrer" title={`Run: npm i -g ${NPM_PACKAGE}, then restart Scout`}><IconArrowUpCircle size={14} />Scout {version.latest} is out<span className="faint">npm i -g {NPM_PACKAGE}</span></a>}
           <AiPicker />
           <button className="apps-pill" onClick={() => setAppsOpen(true)} title="Your apps and the access you gave Scout">
             <span className="ellipsis">{missingApps ? `Connect ${missingApps} more ${missingApps === 1 ? "app" : "apps"}` : "Your apps"}</span>

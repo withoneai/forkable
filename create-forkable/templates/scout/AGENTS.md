@@ -13,8 +13,9 @@ business: One Connect wired up in two routes, a keyless sample hunt, MIT.
 ## What is verified
 `pnpm start` (the keyless sample hunt in a throwaway home), `pnpm dev` (the
 full app), `pnpm typecheck`, `pnpm build`, `cd connect-broker && pnpm test`
-(the broker, including workerd runtime tests) and `node scripts/pack.mjs`
-(the npm package). Sign-in in both routes was tested against a local fake
+(the broker, including workerd runtime tests), `pnpm scout --help` and
+`pnpm scout install <agent>` (the CLI and the MCP bridge, run from the repo).
+Sign-in in both routes was tested against a local fake
 broker; a real exchange needs the broker deployed with its secret.
 Releases are listed in `CHANGELOG.md`.
 
@@ -94,7 +95,7 @@ http on localhost).
 - **A column type or field:** `server/src/engine/columns.ts`.
 - **A prompt:** `server/src/engine/prompts.ts`. Keep every judgement backed by
   an exact quote and a URL.
-- **An MCP tool or CLI command:** `server/src/mcp.ts` and `pkg/bin/scout.js`,
+- **An MCP tool or CLI command:** `server/src/mcp.ts` and `cli/bin/scout.mjs`,
   then the README's tables.
 - **Sample data:** `fixtures/sample-hunt.json`, following the rules above.
 
@@ -108,7 +109,9 @@ http on localhost).
   (`ui/src/landing/`, built with `VITE_SITE=1`).
 - `connect-broker/` Cloudflare Worker `scout-connect`.
 - `site/` Cloudflare Worker `scout` that serves the landing page.
-- `pkg/` the npm package; `node scripts/pack.mjs` builds it.
+- `cli/` the CLI (`pnpm scout <command>`) and `cli/bin/scout-mcp`, the stdio
+  bridge AI apps run by its absolute path in this repo. Scout is not on npm:
+  people get it with `npm create forkable@latest scout` or a clone.
 
 ## Ports and data
 - Server 52390 (the redirect URI is pinned to it), UI dev 5690, embedded

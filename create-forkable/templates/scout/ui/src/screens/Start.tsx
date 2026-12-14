@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconArrowRight, IconFlask } from "@tabler/icons-react";
 import { api, type Me } from "../lib/api";
-import { NPM_PACKAGE } from "../lib/npm";
 import { Spinner } from "../components/bits";
 import { Logo, useTheme } from "../components/Shell";
 import { OneLink, OneMark } from "./Setup";
@@ -24,12 +23,12 @@ export function Start({ me }: { me: Me }) {
         <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 22, maxWidth: 400 }}>
           <h1 className="serif" style={{ fontWeight: 400, fontSize: 38, lineHeight: "44px", letterSpacing: "-0.02em", margin: 0 }}>Every company that fits, <span style={{ color: "var(--accent-text)" }}>and who to email at each.</span></h1>
           <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>Scout finds companies that fit your rules, quotes the proof from their own site, and hands you the person who owns the problem, with an email checked twice.</p>
-          {params.get("cli") && <div className="tag blue" style={{ height: "auto", padding: "8px 10px", whiteSpace: "normal" }}>The Scout CLI asked to sign in. Continue with One here first, then run scout login again in your terminal.</div>}
+          {params.get("cli") && <div className="tag blue" style={{ height: "auto", padding: "8px 10px", whiteSpace: "normal" }}>The Scout CLI asked to sign in. Continue with One here first, then run pnpm scout login again in your terminal.</div>}
           {err && err !== "success" && <div className="tag red" style={{ height: "auto", padding: "8px 10px", whiteSpace: "normal" }}>Sign in with One did not finish{err === "denied" ? ": you said no on One's page" : ""}. Try again.</div>}
           {demo ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <SampleLink primary />
-              <div style={{ padding: "10px 12px", borderRadius: 8, background: "var(--bg-tertiary)", color: "var(--font-secondary)", lineHeight: 1.5 }}>This copy of Scout runs the sample only: no sign-in, no keys, nothing sent. To find your own leads, run <span className="mono">npx {NPM_PACKAGE}</span> and Continue with One.</div>
+              <div style={{ padding: "10px 12px", borderRadius: 8, background: "var(--bg-tertiary)", color: "var(--font-secondary)", lineHeight: 1.5 }}>This copy of Scout runs the sample only: no sign-in, no keys, nothing sent. To find your own leads, run <span className="mono">pnpm dev</span> in your Scout folder and Continue with One.</div>
             </div>
           ) : ready ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

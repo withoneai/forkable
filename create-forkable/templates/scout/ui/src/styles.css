@@ -462,8 +462,6 @@ html.dark .overlay { background: rgba(0, 0, 0, 0.55); }
 
 /* bars */
 .bulkbar { height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; background: var(--accent-soft); border-bottom: 1px solid var(--border-light); min-width: 0; }
-.update-pill { display: flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 0 0 6px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 500; flex-wrap: wrap; }
-.update-pill .faint { font-family: var(--font-mono); font-size: 11px; font-weight: 400; }
 
 /* dialogs */
 .dialog-body { overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }

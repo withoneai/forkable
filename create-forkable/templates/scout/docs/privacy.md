@@ -21,7 +21,6 @@ what it gets.
 | The AI on this computer (Claude Code, Codex or Gemini CLI) | Your hunt, your rules, the text of the company pages Scout read, and your questions in Ask. Each CLI sends them to its own model under your own account and its terms | Every hunt, every draft and every question | Pick another AI at the bottom left |
 | AI apps you connect over MCP (Claude Code, Codex, Cursor, Claude Desktop) | The hunts, companies and people each call returns | Only when that app calls Scout | Agents and CLI: sign the app out |
 | Your browser | App logos from assets.withone.ai, and company icons from Google's favicon service (the company's domain) | When a screen shows them | None today |
-| The npm registry | A request for Scout's latest version number | Once when Scout starts | Run Scout from source |
 
 The sample hunt (`pnpm start`, or "See a sample hunt first") sends nothing out. Its companies
 are real, as Scout read their public sites on 9 December 2026. It holds no personal contact

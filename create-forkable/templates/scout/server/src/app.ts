@@ -98,7 +98,7 @@ async function signedIn(c: Context<Env>): Promise<string | null> {
 }
 async function requireUser(c: Context<Env>): Promise<string> {
   const u = await signedIn(c);
-  if (!u) throw fail(401, c.get("bearer") ? "That Scout sign-in is no longer valid. Run scout login." : "Sign in with One first.");
+  if (!u) throw fail(401, c.get("bearer") ? "That Scout sign-in is no longer valid. Run pnpm scout login." : "Sign in with One first.");
   return u;
 }
 
@@ -121,8 +121,6 @@ app.get("/api/me", async (c) => {
     connect: { configured: !!getOneConnect() },
     // default: Scout's own Connect app; own: yours (pnpm connect); off: SCOUT_CONNECT=off
     mode: connectMode(),
-    // npx @krishp/scout (the packed build), as opposed to a copy of the repo
-    packaged: !!process.env.SCOUT_UI_DIST,
     // One ended this browser's last sign-in (revoked, or 30 days unused): said once on the sign-in screen
     signInNote: uid ? null : await endedNote(c),
     claude: claudeHealth().ok,
@@ -577,7 +575,7 @@ app.get("/cli/authorize", async (c) => {
   const challenge = c.req.query("code_challenge") ?? "";
   const redirect = c.req.query("redirect_uri") ?? "";
   const state = c.req.query("state") ?? "";
-  if (!/^[A-Za-z0-9_-]{43}$/.test(challenge) || !/^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(redirect) || !/^[A-Za-z0-9_-]{8,128}$/.test(state)) return c.text("This sign-in link is broken. Run scout login again.", 400);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(challenge) || !/^http:\/\/127\.0\.0\.1:\d+\/callback$/.test(redirect) || !/^[A-Za-z0-9_-]{8,128}$/.test(state)) return c.text("This sign-in link is broken. Run pnpm scout login again.", 400);
   const uid = await signedIn(c);
   if (!uid) return c.redirect(`${UI_URL}/start?cli=1`, 302);
   const code = newId("code");
@@ -588,7 +586,7 @@ app.get("/cli/authorize", async (c) => {
 app.post("/api/cli/token", async (c) => {
   const { code, code_verifier, name } = (await c.req.json()) as { code?: string; code_verifier?: string; name?: string };
   const row = await one<{ user_id: string; challenge: string; expires: Date }>("delete from cli_codes where code = $1 returning user_id, challenge, expires", [code ?? ""]);
-  if (!row || row.expires < new Date() || !code_verifier || !pkceOk(code_verifier, row.challenge)) throw fail(400, "That sign-in did not finish. Run scout login again.");
+  if (!row || row.expires < new Date() || !code_verifier || !pkceOk(code_verifier, row.challenge)) throw fail(400, "That sign-in did not finish. Run pnpm scout login again.");
   return c.json({ token: await mintToken(row.user_id, String(name ?? "Scout CLI").slice(0, 80)) });
 });
 app.post("/api/cli/logout", async (c) => {
@@ -601,7 +599,7 @@ app.post("/api/cli/logout", async (c) => {
 
 app.post("/mcp", async (c) => {
   const uid = await userForToken(c.get("bearer"));
-  if (!uid) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Sign in to Scout first: run scout login, or add Scout from its Agents and CLI screen." } }, 401);
+  if (!uid) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Sign in to Scout first: run pnpm scout login, or add Scout from its Agents and CLI screen." } }, 401);
   const body = (await c.req.json().catch(() => null)) as Parameters<typeof handleMcp>[1] | Parameters<typeof handleMcp>[1][] | null;
   if (!body || typeof body !== "object") return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
   const who = await tokenName(c.get("bearer"));
@@ -619,7 +617,7 @@ const MIME: Record<string, string> = {
   woff: "font/woff", woff2: "font/woff2", txt: "text/plain; charset=utf-8", map: "application/json",
 };
 // resolve() normalises the path: an unresolved ".." would never match file.startsWith(DIST) and every asset would fall through to index.html.
-const DIST = resolve(process.env.SCOUT_UI_DIST ?? resolve(ROOT, "ui/dist"));
+const DIST = resolve(ROOT, "ui/dist");
 app.get("*", async (c) => {
   if (c.req.path.startsWith("/api/")) return c.json({ error: { message: "Not found" } }, 404);
   if (!existsSync(DIST)) return c.redirect(`${UI_URL}${c.req.path}`, 302);

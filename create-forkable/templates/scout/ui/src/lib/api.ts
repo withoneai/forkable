@@ -1,4 +1,4 @@
-export interface Me { signedIn: boolean; user: { name: string | null; email: string | null; avatarUrl: string | null } | null; connect: { configured: boolean }; claude: boolean; claudeIssue?: string | null; ai?: { id: "claude" | "codex" | "gemini"; name: string }; mode?: string; packaged?: boolean;
+export interface Me { signedIn: boolean; user: { name: string | null; email: string | null; avatarUrl: string | null } | null; connect: { configured: boolean }; claude: boolean; claudeIssue?: string | null; ai?: { id: "claude" | "codex" | "gemini"; name: string }; mode?: string;
   /** One ended this browser's last sign-in (revoked, or 30 days unused): one plain line for the sign-in screen. */
   signInNote?: string | null;
   /** The sample hunt (real companies from a dated hunt, read only): this browser is looking at it, whether this Scout is the keyless demo (`pnpm start`), and the day it was researched. */
@@ -124,7 +124,7 @@ export interface DataInfo {
   backups: { name: string; kind: string; at: string; bytes: number }[]; backupDir: string | null;
   others: { id: string; name: string | null; email: string | null; hunts: number; companies: number; people: number; chats: number; names: string[] }[];
   trash: { id: string; label: string; kind: "column" | "chat" | "hunt"; hunt: string | null; deleted_at: string }[];
-  version: string; latest: string | null; update: boolean;
+  version: string;
 }
 export interface PushPlan { companies: number; people: number; already: number; alreadyNames: string[]; newFields: string[]; list: string; mapping: [string, string][] }
 export interface PushResult { platform: "hubspot" | "attio"; companies: { created: number; updated: number }; people: { created: number; updated: number }; listUrl: string | null; listName?: string | null; errors: string[] }

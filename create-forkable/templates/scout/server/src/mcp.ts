@@ -12,7 +12,6 @@ import { one, q } from "./db.js";
 import { chatTurn } from "./chat.js";
 import { startRun, stageOf, type HuntRow } from "./engine/run.js";
 import { columnsOf, extraFor, type Column, type Extra } from "./engine/columns.js";
-import { NPM_PACKAGE } from "./npm.js";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -289,10 +288,16 @@ export type Agent = (typeof AGENTS)[number];
 const NAMES: Record<Agent, string> = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", "claude-desktop": "Claude Desktop" };
 const agentFile = (a: Agent) => resolve(HOME, "agents", `${a}.json`);
 const which = (bin: string) => { const r = spawnSync("which", [bin], { encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : null; };
-/** The command an agent runs to reach Scout: this package's own launcher, so its config never holds a token. */
-function bridge(a: Agent): { command: string; args: string[] } {
-  const bin = process.env.SCOUT_BIN ?? [resolve(ROOT, "bin/scout.js"), resolve(ROOT, "pkg/bin/scout.js")].find((f) => existsSync(f));
-  return bin ? { command: process.execPath, args: [bin, "mcp", "--agent", a] } : { command: "npx", args: ["-y", NPM_PACKAGE, "mcp", "--agent", a] };
+/**
+ * The command an agent runs to reach Scout: `cli/bin/scout-mcp` in this copy of the repo, by its
+ * absolute path. It is a small sh launcher that finds a Node 22+ each time it starts (SCOUT_NODE,
+ * PATH, Homebrew, /usr/local, Volta, fnm, nvm), so a Node upgrade never breaks the entry. The
+ * config only names the command; the agent's sign-in stays in ~/.scout/agents. On Windows
+ * (unverified), `node` from PATH with the absolute CLI script.
+ */
+export function bridge(a: Agent): { command: string; args: string[] } {
+  if (process.platform === "win32") return { command: "node", args: [resolve(ROOT, "cli/bin/scout.mjs"), "mcp", "--agent", a] };
+  return { command: resolve(ROOT, "cli/bin/scout-mcp"), args: ["--agent", a] };
 }
 function jsonEdit(file: string, fn: (j: Record<string, unknown>) => void) {
   let j: Record<string, unknown> = {};

@@ -10,6 +10,7 @@
     "dev:server": "pnpm --filter @scout/server dev",
     "dev:ui": "pnpm --filter @scout/ui dev",
     "start": "node scripts/demo.mjs",
+    "scout": "node cli/bin/scout.mjs",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm --filter @scout/ui build",
     "connect": "node scripts/connect.mjs",
