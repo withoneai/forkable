@@ -131,12 +131,12 @@ const DISPLAY: Record<string, Display> = {
       { name: "HubSpot", slug: "hubspot" },
       { name: "Attio", slug: "attio" },
     ],
-    // The first three companies of Scout's keyless sample hunt, "European
-    // fintechs" (templates/scout/fixtures/sample-hunt.json).
+    // The first three companies of Scout's keyless sample hunt, "Texting AI
+    // assistants" (templates/scout/fixtures/sample-hunt.json). Company facts only.
     previewRows: [
-      { label: "Ledgerline, London", detail: "Series A · $14M" },
-      { label: "Brightmoor, Manchester", detail: "Series A · $11.5M" },
-      { label: "Tallyhaven, Amsterdam", detail: "Series A · $9M" },
+      { label: "Lindy, San Francisco", detail: "Fit 88 · Seed" },
+      { label: "Martin (YC S23), Mountain View", detail: "Fit 85 · Seed" },
+      { label: "Ollie AI, San Diego", detail: "Fit 85 · Seed" },
     ],
   },
   brief: {
