@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 // (F6_ROUNDED, LETTER_R_ROUNDED, LETTER_B_ROUNDED, LETTER_S_ROUNDED) via the
 // approved exports (S from design/brand/search/marks/search-mark-current.svg), so
 // this is the same geometry Moe signed off on, not a redraw. Sc is Scout's
-// mark, the inner 100-unit geometry of Scout's ui/src/assets/scout-mark.svg
+// flat mark, the inner 100-unit geometry of Scout's ui/public/brand/scout-mark-*.svg
 // (withoneai/forkable-scout) without its outer viewBox transform. Single
 // `currentColor` fill/stroke: color comes from the CSS class around it.
 export type GlyphId = "F6" | "R" | "B" | "S" | "Sc";
