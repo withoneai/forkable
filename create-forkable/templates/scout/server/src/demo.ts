@@ -41,8 +41,8 @@ type Company = {
   rules: (Quote & { rule: string; verdict: string })[]; extras: (Quote & { id: string; label: string; value: string | null; tried?: string })[];
   why: string | null; leftOutReason: string | null; stage: string; rating: string | null; ratingWhy?: string | null;
 };
-/** A person named, with their title, on their own company's site (`sourceUrl`). Never an email, phone or personal link. */
-type Person = { company: string; first_name: string; last_name: string | null; title: string; seniority: string | null; department: string | null; sourceUrl: string };
+/** A real person named, with their title, on their company's site or its launch or press coverage (`sourceUrl`, and the words that say so in `quote`). Never an email, phone or personal link. */
+type Person = { company: string; first_name: string; last_name: string | null; title: string; seniority: string | null; department: string | null; sourceUrl: string; quote: string };
 /** At most a draft written from the company's own site, to a role: never a named person's address. */
 type Draft = { person: number; subject: string; body: string; evidence: { text: string; url: string; kind: string }[] };
 type Fixture = {

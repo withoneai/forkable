@@ -32,8 +32,9 @@ export function StageTag({ stage }: { stage: string | null }) {
   return <span className={`tag ${STAGE_TONE[stage] ?? "gray"}`}>{stage}</span>;
 }
 
-export function CheckStatus({ p }: { p: Pick<Person, "check_status" | "email" | "check_source"> }) {
-  if (!p.email) return <span className="faint">No email found</span>;
+/** `sample`: the sample hunt never looks emails up, so an empty one reads as not looked up rather than not found. */
+export function CheckStatus({ p, sample = false }: { p: Pick<Person, "check_status" | "email" | "check_source">; sample?: boolean }) {
+  if (!p.email) return <span className="faint">{sample ? "Not looked up yet" : "No email found"}</span>;
   const m: Record<Person["check_status"], [string, string]> = {
     verified_twice: ["var(--accent)", "Verified twice"], verified: ["var(--accent)", "Verified"], may_bounce: ["var(--amber)", "May bounce"],
     invalid: ["var(--red)", "Invalid"], unknown: ["var(--font-light)", "Could not tell"], unchecked: ["var(--font-light)", "Not checked yet"], checking: ["var(--font-light)", "Checking"],

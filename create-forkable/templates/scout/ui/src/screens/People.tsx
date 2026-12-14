@@ -27,7 +27,8 @@ export function CrmCell({ crm }: { crm: Person["crm"] }) {
 }
 
 export function People() {
-  const { people, run, refresh, toast, hunt, setCompose, setThreadId } = useStore();
+  const { me, people, run, refresh, toast, hunt, setCompose, setThreadId } = useStore();
+  const sample = !!me?.sample?.active;
   const [tab, setTab] = useState<Tab>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -114,7 +115,7 @@ export function People() {
                 <div className="td" style={{ width: 210 }}><span className="ellipsis">{p.title ?? <span className="faint">-</span>}</span></div>
                 <div className="td" style={{ width: 170 }}>{p.company_domain && <CompanyChip domain={p.company_domain} name={p.company_name ?? p.company_domain} onClick={() => setOpen(p.company_id)} />}</div>
                 <div className="td" style={{ width: 240 }}>{p.email ? <span className="status" style={{ minWidth: 0 }}><span className="mono ellipsis" style={{ fontSize: 12 }}>{p.email}</span><button className="icon-btn" onClick={(e) => { e.stopPropagation(); void copy(p.email!, `Copied ${p.email}`); }} title="Copy"><IconCopy size={14} /></button></span> : <span className="faint">-</span>}</div>
-                <div className="td" style={{ width: 150 }}><CheckStatus p={p} /></div>
+                <div className="td" style={{ width: 150 }}><CheckStatus p={p} sample={sample} /></div>
                 <div className="td" style={{ width: 160 }} onClick={(e) => e.stopPropagation()}><PhoneCell p={p} /></div>
                 <div className="td" style={{ width: 170 }}><Conversation p={p} /></div>
                 <div className="td" style={{ width: 150 }}><CrmCell crm={p.crm} /></div>

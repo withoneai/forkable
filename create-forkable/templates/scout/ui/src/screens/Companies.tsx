@@ -117,6 +117,7 @@ export function Companies() {
   const active = filters.stages.length + filters.countries.length + (filters.vendor ? 1 : 0) + (filters.people ? 1 : 0) + filters.has.length + filters.rulesYes.length + Object.keys(filters.match).length;
   const flip = (k: "stages" | "countries" | "has" | "rulesYes", v: string) => setFilters((f) => ({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] }));
   const needPeople = companies.filter((c) => c.status === "passed" && c.people_status === "none").length;
+  const somePeople = companies.some((c) => c.status === "passed" && c.people_status !== "none");
 
   // Tell the chat which companies are on screen.
   const idsKey = rows.map((r) => r.id).join(",");
@@ -311,7 +312,7 @@ export function Companies() {
       {!running && needPeople > 0 && !hideNext && tab === "passed" && !chatFilter && (
         <div className="runstrip" style={{ background: "var(--accent-soft)", color: "var(--accent-text)" }}>
           <IconUsers size={15} />
-          <span><b style={{ fontWeight: 600 }}>{needPeople} {needPeople === 1 ? "company" : "companies"} passed.</b> Next, find the people who own the problem there, with work emails checked.</span>
+          <span><b style={{ fontWeight: 600 }}>{somePeople ? `${needPeople} passed ${needPeople === 1 ? "company has" : "companies have"} no people yet.` : `${needPeople} ${needPeople === 1 ? "company" : "companies"} passed.`}</b> Next, find the people who own the problem there, with work emails checked.</span>
           <span className="spacer" />
           <span className="faint hide-sm" style={{ fontSize: 12 }}>Uses your Apollo or Hunter credits</span>
           <button className="btn primary" onClick={findPeople}>Find people<IconArrowRight size={13} /></button>

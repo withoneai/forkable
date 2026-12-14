@@ -1,5 +1,5 @@
 {
-  "about": "Scout's sample hunt. The companies are real: what Scout found and read on their own public sites on 9 December 2026, with a quote and link for every rule. It holds no email addresses, phone numbers or personal LinkedIn links, and no invented people, emails or replies: the two people listed are named, with their title, on their own company's site (sourceUrl). The seller, Acme Inc, and its user are made up. Loaded for the sample user only, read only, never mixed with your own leads.",
+  "about": "Scout's sample hunt. The companies are real: what Scout found and read on their own public sites on 9 December 2026, with a quote and link for every rule. It holds no email addresses, phone numbers or personal LinkedIn links, and no invented people, emails or replies. The 21 people were added on 14 December 2026: each is named, with their title, on their own company's site or in its launch or press coverage (sourceUrl), with the words that say so (quote). The seller, Acme Inc, and its user are made up. Loaded for the sample user only, read only, never mixed with your own leads.",
   "researched": "9 Dec 2026",
   "user": {
     "name": "Alex Moreno",
@@ -2347,13 +2347,144 @@
   ],
   "people": [
     {
+      "company": "lindy",
+      "first_name": "Flo",
+      "last_name": "Crivello",
+      "title": "Founder and CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://www.lindy.ai/blog/claude-vs-grok",
+      "quote": "Flo Crivello is the founder and CEO of Lindy."
+    },
+    {
+      "company": "martin",
+      "first_name": "Dawson",
+      "last_name": "Chen",
+      "title": "Co-founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://www.producthunt.com/p/martin/martin-4",
+      "quote": "Hey Product Hunt! Dawson here (co-founder of Martin)."
+    },
+    {
+      "company": "ollie_ai",
+      "first_name": "Bill",
+      "last_name": "Lennon",
+      "title": "Co-Founder & CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://ollie.ai/about",
+      "quote": "Bill Lennon, Co-Founder & CEO"
+    },
+    {
+      "company": "ollie_ai",
+      "first_name": "Christy",
+      "last_name": "Shannon",
+      "title": "Co-Founder & CMO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://ollie.ai/about",
+      "quote": "Christy Shannon, Co-Founder & CMO"
+    },
+    {
+      "company": "ollie_ai",
+      "first_name": "Chao",
+      "last_name": "Wu",
+      "title": "Head of Product",
+      "seniority": "head",
+      "department": null,
+      "sourceUrl": "https://ollie.ai/about",
+      "quote": "Chao Wu, Head of Product"
+    },
+    {
+      "company": "ordaily",
+      "first_name": "Josh",
+      "last_name": "Macdonald",
+      "title": "Founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://ordaily.ai/about",
+      "quote": "Josh Macdonald is the 19-year-old founder of Ordaily, an AI PA (personal assistant) in WhatsApp"
+    },
+    {
+      "company": "pally",
+      "first_name": "Haz",
+      "last_name": "Hubble",
+      "title": "Founder/CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://www.ycombinator.com/companies/pally",
+      "quote": "Founded in 2024 by Haz Hubble and Wyatt Lansford"
+    },
+    {
+      "company": "pally",
+      "first_name": "Wyatt",
+      "last_name": "Lansford",
+      "title": "Founder/CTO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://www.ycombinator.com/companies/pally",
+      "quote": "Founded in 2024 by Haz Hubble and Wyatt Lansford"
+    },
+    {
       "company": "pinechat",
       "first_name": "Ben",
       "last_name": null,
       "title": "Founder",
       "seniority": "founder",
       "department": null,
-      "sourceUrl": "https://pinechat.ai/"
+      "sourceUrl": "https://pinechat.ai/",
+      "quote": "Ben · Founder, PineChat"
+    },
+    {
+      "company": "dana",
+      "first_name": "Brad",
+      "last_name": "Lindenberg",
+      "title": "Founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://heydana.ai/brand",
+      "quote": "Founders Brad Lindenberg David Lavecky"
+    },
+    {
+      "company": "dana",
+      "first_name": "David",
+      "last_name": "Lavecky",
+      "title": "Founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://heydana.ai/brand",
+      "quote": "Founders Brad Lindenberg David Lavecky"
+    },
+    {
+      "company": "howie",
+      "first_name": "Austin",
+      "last_name": "Petersmith",
+      "title": "Co-founder and CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://thenextweb.com/news/google-labs-buys-howie-ai-scheduling-agent",
+      "quote": "Howie’s co-founder and CEO, Austin Petersmith"
+    },
+    {
+      "company": "hyv",
+      "first_name": "Ramani",
+      "last_name": "Ramachandran",
+      "title": "Co-founder & CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://hyv.me/about",
+      "quote": "Ramani Ramachandran, Co-founder & CEO."
+    },
+    {
+      "company": "hyv",
+      "first_name": "Shubham",
+      "last_name": "Singh",
+      "title": "Co-founder & CTO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://hyv.me/about",
+      "quote": "Shubham Singh, Co-founder & CTO."
     },
     {
       "company": "catch",
@@ -2362,7 +2493,68 @@
       "title": "Co-founder",
       "seniority": "founder",
       "department": null,
-      "sourceUrl": "https://www.catchagent.ai/integrations/gmail"
+      "sourceUrl": "https://www.catchagent.ai/integrations/gmail",
+      "quote": "I’m Nir Sabato, co-founder of Catch."
+    },
+    {
+      "company": "catch",
+      "first_name": "Yoav",
+      "last_name": "Ramon",
+      "title": "Co-founder & CTO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://www.catchagent.ai/about",
+      "quote": "Meet the founders, Nir Sabato and Yoav Ramon."
+    },
+    {
+      "company": "xtrac_ai",
+      "first_name": "Anil",
+      "last_name": "Kumar Hanchya Mallikarjuna",
+      "title": "Founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://xtrac.app/about",
+      "quote": "Founder: Anil Kumar Hanchya Mallikarjuna"
+    },
+    {
+      "company": "hania",
+      "first_name": "Waqas",
+      "last_name": "Amjad",
+      "title": "Co-founder & CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://hania.ai/about",
+      "quote": "Waqas Amjad Co-founder & CEO"
+    },
+    {
+      "company": "hania",
+      "first_name": "Farhan",
+      "last_name": "Ahmed",
+      "title": "Founder & CTO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://hania.ai/about",
+      "quote": "Farhan Ahmed Founder & CTO"
+    },
+    {
+      "company": "send_it_by_text",
+      "first_name": "Harry",
+      "last_name": "Hedaya",
+      "title": "Founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://senditbytext.com/",
+      "quote": "Harry Hedaya Founder, Send It By Text and Verasio"
+    },
+    {
+      "company": "photon",
+      "first_name": "Daniel",
+      "last_name": "Tian",
+      "title": "Co-founder and CEO",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://techcrunch.com/2026/10/01/photon-held-a-funeral-for-mobile-apps-now-it-has-4-5m-to-help-replace-them-with-agents",
+      "quote": "Photon co-founder and CEO Daniel Tian"
     }
   ],
   "drafts": [],

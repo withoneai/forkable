@@ -67,7 +67,7 @@ cd scout && pnpm install
 pnpm start                         # opens a finished sample hunt at http://localhost:52399
 ```
 
-You get the whole app on a finished hunt of real companies, researched on 9 December 2026: 25 AI assistants that people text, judged against three rules, every pass with the quote and the page it came from, and a Playbook. It holds no personal contact data: no emails or phones, and no invented people, drafts or replies. Nothing leaves your computer and the sample's home folder is deleted when you stop it. Already running Scout? Press **See a sample hunt first** on the start screen.
+You get the whole app on a finished hunt of real companies, researched on 9 December 2026: 25 AI assistants that people text, judged against three rules, every pass with the quote and the page it came from, and a Playbook. Its 21 people are founders and product leads named, with their titles, on their company's site or in its launch or press coverage. It holds no personal contact data: no emails or phones, and no invented people, drafts or replies. Nothing leaves your computer and the sample's home folder is deleted when you stop it. Already running Scout? Press **See a sample hunt first** on the start screen.
 
 ## What it does
 
@@ -84,7 +84,7 @@ You get the whole app on a finished hunt of real companies, researched on 9 Dece
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/people-dark.png">
-        <img alt="People in the sample: two founders named on their own company sites, with titles and no contact details" src="docs/images/people-light.png">
+        <img alt="People in the sample: 21 founders and product leads at 14 of the companies, each named with their title on their company's site or in its launch or press coverage, with no contact details" src="docs/images/people-light.png">
       </picture>
       <h3>The person who owns the problem</h3>
       <p>Press <b>Find people</b> and Scout looks up the right titles with Apollo or Hunter, then checks every email with ZeroBounce. Each one says Verified twice, Verified or May bounce. Turn on phones for a hunt and Apollo adds them.</p>

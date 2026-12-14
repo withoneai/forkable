@@ -13,7 +13,8 @@ type Rating = "strong" | "maybe" | "no";
 const RATINGS: { key: Rating; label: string }[] = [{ key: "strong", label: "Strong fit" }, { key: "maybe", label: "Maybe" }, { key: "no", label: "Not a fit" }];
 
 export function CompanyPanel({ id, onClose }: { id: string; onClose: () => void }) {
-  const { refresh, toast, huntId, hunt, setCompose, setThreadId, setHuntId } = useStore();
+  const { me, refresh, toast, huntId, hunt, setCompose, setThreadId, setHuntId } = useStore();
+  const sample = !!me?.sample?.active;
   const [notes, setNotes] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [np, setNp] = useState({ first_name: "", last_name: "", title: "", email: "" });
@@ -137,8 +138,8 @@ export function CompanyPanel({ id, onClose }: { id: string; onClose: () => void 
                   <Avatar name={fullName(p)} size={28} />
                   <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1, gap: 2 }}>
                     <span style={{ fontWeight: 500 }}>{fullName(p)} <span className="muted" style={{ fontWeight: 400 }}>· {p.title ?? "-"}</span></span>
-                    <span className="status" style={{ minWidth: 0 }}><span className="mono ellipsis" style={{ fontSize: 12, color: "var(--font-secondary)" }}>{p.email ?? "no email"}</span>{p.email && <button className="icon-btn" title="Copy" onClick={async () => { try { await navigator.clipboard.writeText(p.email!); toast(`Copied ${p.email}`); } catch { /* blocked */ } }}><IconCopy size={12} /></button>}</span>
-                    <span style={{ fontSize: 12 }}><CheckStatus p={p} /></span>
+                    <span className="status" style={{ minWidth: 0 }}>{!p.email && sample ? <span className="faint" style={{ fontSize: 12 }}>Email not looked up yet</span> : <span className="mono ellipsis" style={{ fontSize: 12, color: "var(--font-secondary)" }}>{p.email ?? "no email"}</span>}{p.email && <button className="icon-btn" title="Copy" onClick={async () => { try { await navigator.clipboard.writeText(p.email!); toast(`Copied ${p.email}`); } catch { /* blocked */ } }}><IconCopy size={12} /></button>}</span>
+                    {(p.email || !sample) && <span style={{ fontSize: 12 }}><CheckStatus p={p} /></span>}
                     <span style={{ fontSize: 12 }}><PhoneCell p={p} /></span>
                   </div>
                   {p.thread_id ? <button className="btn" onClick={() => setThreadId(p.thread_id!)}><Conversation p={p} /></button>
