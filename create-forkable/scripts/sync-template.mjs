@@ -18,7 +18,12 @@
 // copied from its working tree, so private untracked or uncommitted files
 // in that repo never reach the package. Searchable defaults to its
 // `searchable-public` branch, Builder to `public-ready`, Remail to `remail-public`,
-// Scout to `scout-public` (its repo is github.com/withoneai/forkable-scout).
+// Scout to `dev` (github.com/withoneai/forkable-scout: `dev` is the source,
+// `main` is the mirror the template-mirrors workflow rewrites).
+//
+// Each source repo is read from the path in TEMPLATES below. --src <path>, with
+// exactly one --only <id>, reads that template's repo from another folder, e.g.
+//   node scripts/sync-template.mjs --only scout --src ~/code/forkable-scout --ref origin/dev
 //
 // Pull requests to withoneai/forkable edit templates/<id> too. So a git-sourced
 // template is only overwritten when its source ref already has every change
@@ -45,7 +50,7 @@ const TEMPLATES = [
   { id: "remail", src: join(homedir(), "projects", "connect-usecases", "rill"), ref: "remail-public" },
   { id: "searchable", src: join(homedir(), "projects", "connect-usecases", "search"), ref: "searchable-public" },
   { id: "builder", src: join(homedir(), "projects", "connect-usecases", "builder"), ref: "public-ready" },
-  { id: "scout", src: join(homedir(), "projects", "connect-usecases", "scout"), ref: "scout-public" },
+  { id: "scout", src: join(homedir(), "projects", "connect-usecases", "scout"), ref: "dev" },
 ];
 
 const only = [];

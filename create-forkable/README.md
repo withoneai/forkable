@@ -143,7 +143,7 @@ scripts/sync-template.mjs --only searchable` copies one template and leaves the
 rest alone, so syncing Searchable never re-copies Remail from whatever branch
 its repo has checked out. Searchable, Remail, Builder and Scout are exported from git
 (`git archive` of their `searchable-public`, `remail-public`, `public-ready`
-and `scout-public` branches, `--ref <ref>` to pick another), never from a working tree, so
+and `dev` branches (Scout's `main` is its mirror), `--ref <ref>` to pick another), never from a working tree, so
 private or uncommitted files there never ship. Each source repo is read from
 `~/projects/connect-usecases/<repo>`; `--src <path>` with one `--only <id>`
 reads it from another folder.
