@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 import { useKeys } from "@/lib/keys";
 import { useMailbox } from "@/lib/mailbox";
 import { toast } from "@/lib/toast";
-import { cn, fmtDateTime, fmtRelative, LANE_LABEL, MOD, pct, snoozeTargets } from "@/lib/utils";
+import { cn, fmtDateTime, fmtMessageTime, fmtRelative, LANE_LABEL, MOD, pct, snoozeTargets } from "@/lib/utils";
 import { checkText, splitChecks, whyLead, whyReasons, whySentence } from "@/lib/why";
 import { closedSentence, longWhen, reasonSentence } from "@/lib/filing";
 import { MONEY_TITLE, moneyLabel } from "./Row";
@@ -666,7 +666,7 @@ function Message({ m, html, showImages, expanded, onToggle, locked, mailboxId }:
             ? (m.to.length > 0 || m.cc.length > 0) && <span className="truncate text-11 text-muted-foreground">to {m.to.join(", ")}{m.cc.length ? ` · cc ${m.cc.join(", ")}` : ""}</span>
             : <span className="truncate text-xs text-muted-foreground">{m.body.replace(/\s+/g, " ").slice(0, 140)}</span>}
         </span>
-        <time dateTime={m.date} title={fmtDateTime(m.date)} className="tnum shrink-0 text-11 text-muted-foreground">{fmtRelative(m.date)}</time>
+        <time dateTime={m.date} title={fmtDateTime(m.date)} className="tnum shrink-0 whitespace-nowrap text-11 text-muted-foreground">{fmtMessageTime(m.date)}</time>
       </button>
       {expanded && (
         <div className="fade-in pb-4 pt-0.5 sm:pl-9">

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 import type { ThreadResponse } from "@remail/core/api-types";
-import { fmtRelative, TIER_LABEL } from "@/lib/utils";
+import { fmtDateTime, fmtListTime, TIER_LABEL } from "@/lib/utils";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 
@@ -45,7 +45,7 @@ export function PersonRail({ person, currentThreadId }: { person: ThreadResponse
               <li key={t.threadId}>
                 <Link to={`/thread/${t.threadId}`} className="-mx-2 flex h-7 items-center gap-2 rounded-md px-2 text-xs transition-colors hover:bg-card-hover">
                   <span className="min-w-0 flex-1 truncate">{t.subject}</span>
-                  <span className="tnum shrink-0 text-11 text-muted-foreground">{fmtRelative(t.lastMessageAt)}</span>
+                  <span className="tnum shrink-0 text-11 text-muted-foreground" title={fmtDateTime(t.lastMessageAt)}>{fmtListTime(t.lastMessageAt)}</span>
                 </Link>
               </li>
             ))}

@@ -53,6 +53,33 @@ export function fmtRelative(iso: string, now = Date.now()): string {
   return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+const clockOf = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/** A mail list's time: the clock for today ("6:47 AM"), the weekday this week, then the date, and a short numeric date ("11/2/25") before this year. */
+export function fmtListTime(iso: string, now = Date.now()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const today = new Date(now);
+  if (sameDay(d, today)) return clockOf(d);
+  if (now - d.getTime() < 6 * DAY) return d.toLocaleDateString(undefined, { weekday: "short" });
+  if (d.getFullYear() === today.getFullYear()) return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return d.toLocaleDateString(undefined, { month: "numeric", day: "numeric", year: "2-digit" });
+}
+
+/** One message's time in a thread, always with the clock: "6:47 AM (3h ago)" today, "Mon, Dec 8, 6:47 AM" before, the year once it is not this year. */
+export function fmtMessageTime(iso: string, now = Date.now()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const today = new Date(now);
+  if (sameDay(d, today)) {
+    const ago = fmtRelative(iso, now);
+    return ago === "now" ? `${clockOf(d)} (now)` : `${clockOf(d)} (${ago} ago)`;
+  }
+  const date = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
+  return `${date}, ${clockOf(d)}`;
+}
+
 export function fmtClock(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";

@@ -2,7 +2,7 @@ import { memo } from "react";
 import { Paperclip, PenLine, Pin } from "lucide-react";
 import type { InboxRow } from "@remail/core/api-types";
 import type { Lane } from "@remail/core/types";
-import { cn, fmtRelative, TIER_LABEL } from "@/lib/utils";
+import { cn, fmtDateTime, fmtListTime, TIER_LABEL } from "@/lib/utils";
 import { checkText, isSafetyCheck } from "@/lib/why";
 import { Badge } from "../ui/Badge";
 import { Tooltip } from "../ui/Tooltip";
@@ -90,8 +90,8 @@ export const Row = memo(function Row({ row, selected, open, onSelect, onOpen, on
     : row.replyLater ? <Badge tone="outline" title="You marked this to reply later.">Later</Badge>
     : null;
   const time = (
-    <time dateTime={row.lastMessageAt} className="tnum shrink-0 text-right text-11 font-normal text-muted-foreground">
-      {fmtRelative(row.lastMessageAt)}
+    <time dateTime={row.lastMessageAt} title={fmtDateTime(row.lastMessageAt)} className="tnum shrink-0 whitespace-nowrap text-right text-11 font-normal text-muted-foreground">
+      {fmtListTime(row.lastMessageAt)}
     </time>
   );
   const clip = row.hasAttachments && (
@@ -176,7 +176,7 @@ export const Row = memo(function Row({ row, selected, open, onSelect, onOpen, on
         {clip}
         {pin}
         {account && <span className="w-36 shrink-0 truncate text-right text-11 text-muted-foreground" title={account}>{account}</span>}
-        <span className="w-10 shrink-0 text-right">{time}</span>
+        <span className="w-16 shrink-0 text-right">{time}</span>
         {owner}
       </div>
     </div>
