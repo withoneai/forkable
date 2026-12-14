@@ -1,0 +1,8 @@
+{
+  "starter": "0.3.0",
+  "forkedFrom": "scout@0.7.0",
+  "name": "scout",
+  "tagline": "Your next 50 customers, and who to email at each",
+  "sample": "European fintechs",
+  "welcome": "forkable/welcome.mjs"
+}

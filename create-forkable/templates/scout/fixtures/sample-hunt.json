@@ -1,0 +1,2000 @@
+{
+  "about": "Scout's sample hunt. Every company, person, email, phone number and web address in this file is made up (.example domains, UK drama phone numbers +44 20 7946 0xxx). It is loaded for the sample user only, read only, and never mixed with your own leads.",
+  "user": {
+    "name": "Dana Oyelaran",
+    "email": "dana@acme.example",
+    "company": "Acme Inc"
+  },
+  "hunt": {
+    "name": "European fintechs",
+    "prompt": "Series A fintechs in Europe that sell to finance teams",
+    "countries": [
+      "United Kingdom",
+      "Ireland",
+      "Germany",
+      "France",
+      "Netherlands",
+      "Spain",
+      "Portugal",
+      "Italy",
+      "Sweden",
+      "Denmark",
+      "Norway",
+      "Finland",
+      "Austria",
+      "Poland"
+    ],
+    "stages": [
+      "Series A"
+    ],
+    "employeesMin": 15,
+    "employeesMax": 150,
+    "mustHaves": [
+      "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+      "Its product connects to its customers' bank accounts or accounting system",
+      "Names customers in at least two European countries"
+    ],
+    "mustLabels": [
+      "Sells to finance",
+      "Bank or ERP data",
+      "EU customers"
+    ],
+    "niceToHaves": [
+      "Asks customers to upload bank statements or bank files by hand"
+    ],
+    "titles": [
+      "Head of Finance Operations",
+      "CFO",
+      "CTO",
+      "Head of Product",
+      "VP Engineering",
+      "Head of Partnerships"
+    ],
+    "queries": [
+      "Series A software for finance teams in Europe",
+      "month-end close software for controllers",
+      "cash forecasting software for CFOs Europe",
+      "accounts payable automation startup UK",
+      "treasury management software for scale-ups"
+    ],
+    "maxCompanies": 25,
+    "provider": {
+      "label": "Bank feeds",
+      "question": "Where does their bank data come from: their own connections, a provider, or files customers upload?",
+      "known": []
+    },
+    "pageHints": [
+      "integrations",
+      "customers",
+      "pricing",
+      "help"
+    ],
+    "columns": [
+      {
+        "id": "k_headcount",
+        "label": "Team size",
+        "question": "",
+        "type": "number",
+        "known": "headcount"
+      },
+      {
+        "id": "c_free_trial",
+        "label": "Free trial",
+        "question": "Can people start a free trial without talking to sales?",
+        "type": "yes_no"
+      }
+    ],
+    "cardFields": [
+      "fit",
+      "sells",
+      "hq"
+    ],
+    "angle": "Your customers' finance teams still upload bank statements by hand. Acme replaces that with a live, reconciled bank feed through one API.",
+    "createdDaysAgo": 9
+  },
+  "run": {
+    "searched": 40,
+    "found": 26,
+    "read": 26,
+    "passed": 14,
+    "left_out": 8,
+    "unclear": 4,
+    "people": 10,
+    "emails": 10,
+    "checked": 10,
+    "daysAgo": 9,
+    "minutes": 7
+  },
+  "companies": [
+    {
+      "key": "ledgerline",
+      "name": "Ledgerline",
+      "domain": "ledgerline.example",
+      "url": "https://ledgerline.example",
+      "description": "Ledgerline is month-end close software for finance teams at growing companies.",
+      "founded": 2021,
+      "headcount": 64,
+      "city": "London",
+      "country": "United Kingdom",
+      "raised": 14000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-03-18",
+      "linkedin": "https://www.linkedin.com/company/ledgerline-sample",
+      "status": "passed",
+      "sells": "Month-end close software for finance teams",
+      "fit": 94,
+      "fitBase": 74,
+      "builtWith": "CSV upload only",
+      "builtWithQuote": "Upload your bank statements as CSV before you start the close.",
+      "builtWithUrl": "https://ledgerline.example/help/bank-statements",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Close the books in days, not weeks. Built for controllers and finance teams.",
+          "url": "https://ledgerline.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Upload your bank statements as CSV before you start the close.",
+          "url": "https://ledgerline.example/help/bank-statements"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Trusted by finance teams at Halden Foods (UK), Brouwer Logistiek (NL) and Maison Corvel (FR).",
+          "url": "https://ledgerline.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Start a 14-day free trial. No card needed.",
+          "url": "https://ledgerline.example/pricing"
+        }
+      ],
+      "why": "Ledgerline sells close software to finance teams and still asks customers to upload bank statements as CSV. A live bank feed removes the first step of every close they run.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": "strong",
+      "ratingWhy": "Bank statements still come in by CSV",
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "pass",
+          "quote": "Upload your bank statements as CSV before you start the close.",
+          "url": "https://ledgerline.example/help/bank-statements"
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "brightmoor",
+      "name": "Brightmoor",
+      "domain": "brightmoor.example",
+      "url": "https://brightmoor.example",
+      "description": "Brightmoor automates accounts payable for mid-size finance teams.",
+      "founded": 2020,
+      "headcount": 48,
+      "city": "Manchester",
+      "country": "United Kingdom",
+      "raised": 11500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-11-04",
+      "linkedin": "https://www.linkedin.com/company/brightmoor-sample",
+      "status": "passed",
+      "sells": "Accounts payable automation for mid-size companies",
+      "fit": 91,
+      "fitBase": 91,
+      "builtWith": "In-house",
+      "builtWithQuote": "We built our own bank connections so payments reconcile the moment they clear.",
+      "builtWithUrl": "https://brightmoor.example/product/payments",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Accounts payable your CFO will actually like.",
+          "url": "https://brightmoor.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "We built our own bank connections so payments reconcile the moment they clear.",
+          "url": "https://brightmoor.example/product/payments"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Used by finance teams across the UK, Ireland and Germany.",
+          "url": "https://brightmoor.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "No",
+          "quote": "Book a demo to see Brightmoor with your own invoices.",
+          "url": "https://brightmoor.example/pricing"
+        }
+      ],
+      "why": "Brightmoor's buyers are CFOs and AP leads, and it already connects to customers' banks. It runs its own bank connections, so a second provider would be an easy add for coverage.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "tallyhaven",
+      "name": "Tallyhaven",
+      "domain": "tallyhaven.example",
+      "url": "https://tallyhaven.example",
+      "description": "Tallyhaven forecasts cash for CFOs from live bank and ERP data.",
+      "founded": 2021,
+      "headcount": 37,
+      "city": "Amsterdam",
+      "country": "Netherlands",
+      "raised": 9000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-01-22",
+      "linkedin": "https://www.linkedin.com/company/tallyhaven-sample",
+      "status": "passed",
+      "sells": "Cash forecasting for CFOs",
+      "fit": 89,
+      "fitBase": 69,
+      "builtWith": "CSV upload, two banks direct",
+      "builtWithQuote": "Connect ING and Rabobank directly, or upload statements from any other bank.",
+      "builtWithUrl": "https://tallyhaven.example/integrations",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "The 13-week cash forecast your CFO checks every Monday.",
+          "url": "https://tallyhaven.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Connect ING and Rabobank directly, or upload statements from any other bank.",
+          "url": "https://tallyhaven.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Customers in the Netherlands, Belgium and Germany.",
+          "url": "https://tallyhaven.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Try Tallyhaven free for 30 days.",
+          "url": "https://tallyhaven.example/pricing"
+        }
+      ],
+      "why": "Tallyhaven forecasts cash for CFOs but connects only two banks directly. Every other bank means a statement upload, which is the gap a bank feed fills.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "pass",
+          "quote": "Connect ING and Rabobank directly, or upload statements from any other bank.",
+          "url": "https://tallyhaven.example/integrations"
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "saltmarsh",
+      "name": "Saltmarsh Finance",
+      "domain": "saltmarsh.example",
+      "url": "https://saltmarsh.example",
+      "description": "Saltmarsh Finance gives scale-up finance teams one view of cash across every entity.",
+      "founded": 2022,
+      "headcount": 29,
+      "city": "Edinburgh",
+      "country": "United Kingdom",
+      "raised": 8000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-05-07",
+      "linkedin": "https://www.linkedin.com/company/saltmarsh-finance-sample",
+      "status": "passed",
+      "sells": "Treasury management for scale-ups",
+      "fit": 88,
+      "fitBase": 68,
+      "builtWith": "CSV upload only",
+      "builtWithQuote": "Import statements from each of your banks to see group cash.",
+      "builtWithUrl": "https://saltmarsh.example/how-it-works",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Treasury for finance teams that outgrew spreadsheets.",
+          "url": "https://saltmarsh.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Import statements from each of your banks to see group cash.",
+          "url": "https://saltmarsh.example/how-it-works"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "From Glasgow to Lyon, finance teams run on Saltmarsh.",
+          "url": "https://saltmarsh.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Free for your first entity.",
+          "url": "https://saltmarsh.example/pricing"
+        }
+      ],
+      "why": "Saltmarsh shows group cash to finance teams but imports statements by hand. They already replied and asked for a call.",
+      "leftOutReason": null,
+      "stage": "replied",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "pass",
+          "quote": "Import statements from each of your banks to see group cash.",
+          "url": "https://saltmarsh.example/how-it-works"
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "quillcount",
+      "name": "Quillcount",
+      "domain": "quillcount.example",
+      "url": "https://quillcount.example",
+      "description": "Quillcount gives finance teams spend controls and approvals.",
+      "founded": 2020,
+      "headcount": 72,
+      "city": "Berlin",
+      "country": "Germany",
+      "raised": 16000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-09-30",
+      "linkedin": "https://www.linkedin.com/company/quillcount-sample",
+      "status": "passed",
+      "sells": "Spend controls and approvals for finance teams",
+      "fit": 86,
+      "fitBase": 86,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Approvals and spend limits, set by finance, followed by everyone.",
+          "url": "https://quillcount.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Every approved spend syncs to your ledger the same day.",
+          "url": "https://quillcount.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Finance teams in Germany, Austria and Switzerland use Quillcount.",
+          "url": "https://quillcount.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Start free, upgrade when you add a second entity.",
+          "url": "https://quillcount.example/pricing"
+        }
+      ],
+      "why": "Quillcount sells spend controls to finance teams in Germany and Austria and syncs to the ledger. Their site does not say who provides their bank data.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "northrow",
+      "name": "Northrow",
+      "domain": "northrow.example",
+      "url": "https://northrow.example",
+      "description": "Northrow reconciles intercompany balances for multi-entity groups.",
+      "founded": 2021,
+      "headcount": 41,
+      "city": "Dublin",
+      "country": "Ireland",
+      "raised": 10000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-02-11",
+      "linkedin": "https://www.linkedin.com/company/northrow-sample",
+      "status": "passed",
+      "sells": "Intercompany reconciliation for group finance",
+      "fit": 85,
+      "fitBase": 65,
+      "builtWith": "CSV upload only",
+      "builtWithQuote": "Drop in bank exports from every entity and Northrow matches them.",
+      "builtWithUrl": "https://northrow.example/product",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Intercompany, reconciled. For group controllers.",
+          "url": "https://northrow.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Drop in bank exports from every entity and Northrow matches them.",
+          "url": "https://northrow.example/product"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Groups in Ireland, the UK and Spain close faster with Northrow.",
+          "url": "https://northrow.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "No",
+          "quote": "Talk to us for a guided pilot.",
+          "url": "https://northrow.example/pricing"
+        }
+      ],
+      "why": "Northrow matches intercompany balances for group finance teams from bank exports. A live feed per entity replaces the exports they ask for today.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "pass",
+          "quote": "Drop in bank exports from every entity and Northrow matches them.",
+          "url": "https://northrow.example/product"
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "vantafold",
+      "name": "Vantafold",
+      "domain": "vantafold.example",
+      "url": "https://vantafold.example",
+      "description": "Vantafold is FP&A planning software for SaaS finance teams.",
+      "founded": 2020,
+      "headcount": 55,
+      "city": "Paris",
+      "country": "France",
+      "raised": 12000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-10-15",
+      "linkedin": "https://www.linkedin.com/company/vantafold-sample",
+      "status": "passed",
+      "sells": "FP&A planning for SaaS finance teams",
+      "fit": 82,
+      "fitBase": 82,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Planning for SaaS CFOs and FP&A teams.",
+          "url": "https://vantafold.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Actuals sync from your accounting system every night.",
+          "url": "https://vantafold.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Finance teams in France, Spain and Italy plan in Vantafold.",
+          "url": "https://vantafold.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Free 21-day trial with sample data.",
+          "url": "https://vantafold.example/pricing"
+        }
+      ],
+      "why": "Vantafold plans budgets for SaaS finance teams from accounting data. Actuals come from the ledger, so bank data would be a smaller add for them.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "kestrelbook",
+      "name": "Kestrelbook",
+      "domain": "kestrelbook.example",
+      "url": "https://kestrelbook.example",
+      "description": "Kestrelbook matches bank lines to ledger entries for accountants and finance teams.",
+      "founded": 2022,
+      "headcount": 33,
+      "city": "Stockholm",
+      "country": "Sweden",
+      "raised": 7500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-06-02",
+      "linkedin": "https://www.linkedin.com/company/kestrelbook-sample",
+      "status": "passed",
+      "sells": "Bank reconciliation for Nordic finance teams",
+      "fit": 81,
+      "fitBase": 81,
+      "builtWith": "In-house",
+      "builtWithQuote": "Our own open banking connections cover every Nordic bank.",
+      "builtWithUrl": "https://kestrelbook.example/security",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Reconciliation for finance teams, done before lunch.",
+          "url": "https://kestrelbook.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Our own open banking connections cover every Nordic bank.",
+          "url": "https://kestrelbook.example/security"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Customers in Sweden, Norway and Finland.",
+          "url": "https://kestrelbook.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Reconcile your first month free.",
+          "url": "https://kestrelbook.example/pricing"
+        }
+      ],
+      "why": "Kestrelbook reconciles bank lines for finance teams and runs its own Nordic bank connections. Expanding outside the Nordics is where a feed provider helps.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "fennick",
+      "name": "Fennick",
+      "domain": "fennick.example",
+      "url": "https://fennick.example",
+      "description": "Fennick helps finance teams collect what customers owe.",
+      "founded": 2021,
+      "headcount": 46,
+      "city": "Madrid",
+      "country": "Spain",
+      "raised": 9500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-12-03",
+      "linkedin": "https://www.linkedin.com/company/fennick-sample",
+      "status": "passed",
+      "sells": "Accounts receivable collections for finance teams",
+      "fit": 80,
+      "fitBase": 60,
+      "builtWith": "CSV upload only",
+      "builtWithQuote": "Upload a bank statement and Fennick marks invoices as paid.",
+      "builtWithUrl": "https://fennick.example/help/payments",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Get paid sooner. Built for credit controllers and finance teams.",
+          "url": "https://fennick.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Upload a bank statement and Fennick marks invoices as paid.",
+          "url": "https://fennick.example/help/payments"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Finance teams in Spain, Portugal and France.",
+          "url": "https://fennick.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Free for up to 100 invoices a month.",
+          "url": "https://fennick.example/pricing"
+        }
+      ],
+      "why": "Fennick chases invoices for finance teams and marks them paid from uploaded statements. A bank feed would mark them paid on its own.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "pass",
+          "quote": "Upload a bank statement and Fennick marks invoices as paid.",
+          "url": "https://fennick.example/help/payments"
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "gildway",
+      "name": "Gildway",
+      "domain": "gildway.example",
+      "url": "https://gildway.example",
+      "description": "Gildway audits every expense against policy for finance teams.",
+      "founded": 2021,
+      "headcount": 39,
+      "city": "Copenhagen",
+      "country": "Denmark",
+      "raised": 8500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-04-14",
+      "linkedin": "https://www.linkedin.com/company/gildway-sample",
+      "status": "passed",
+      "sells": "Expense audit for finance teams",
+      "fit": 78,
+      "fitBase": 78,
+      "builtWith": "Card data only",
+      "builtWithQuote": "Gildway reads card transactions from your corporate card provider.",
+      "builtWithUrl": "https://gildway.example/integrations",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Expense audit that finance teams trust.",
+          "url": "https://gildway.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Gildway reads card transactions from your corporate card provider.",
+          "url": "https://gildway.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Used in Denmark, Sweden and the Netherlands.",
+          "url": "https://gildway.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Audit 30 days of expenses free.",
+          "url": "https://gildway.example/pricing"
+        }
+      ],
+      "why": "Gildway audits expenses for finance teams from card data. Bank transactions would let them audit spend that never touches a card.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "halcyra",
+      "name": "Halcyra",
+      "domain": "halcyra.example",
+      "url": "https://halcyra.example",
+      "description": "Halcyra files VAT returns for finance teams selling across Europe.",
+      "founded": 2022,
+      "headcount": 31,
+      "city": "Lisbon",
+      "country": "Portugal",
+      "raised": 7000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-07-21",
+      "linkedin": "https://www.linkedin.com/company/halcyra-sample",
+      "status": "passed",
+      "sells": "VAT compliance for finance teams",
+      "fit": 76,
+      "fitBase": 76,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "VAT, filed on time, in every country you sell in. For finance teams.",
+          "url": "https://halcyra.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Connects to your accounting system to prepare each return.",
+          "url": "https://halcyra.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Customers in Portugal, Spain, Ireland and Belgium.",
+          "url": "https://halcyra.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "No",
+          "quote": "Book a call to see your first return.",
+          "url": "https://halcyra.example/pricing"
+        }
+      ],
+      "why": "Halcyra files VAT for finance teams across Europe and reads ledger data. Bank data matters less to them than ledger data.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "brindle",
+      "name": "Brindle",
+      "domain": "brindle.example",
+      "url": "https://brindle.example",
+      "description": "Brindle consolidates multi-entity accounts for group finance teams.",
+      "founded": 2020,
+      "headcount": 58,
+      "city": "Munich",
+      "country": "Germany",
+      "raised": 15000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-08-19",
+      "linkedin": "https://www.linkedin.com/company/brindle-sample",
+      "status": "passed",
+      "sells": "Multi-entity consolidation for group finance",
+      "fit": 75,
+      "fitBase": 75,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Consolidation for group controllers.",
+          "url": "https://brindle.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Brindle reads every entity's ledger and bank balances.",
+          "url": "https://brindle.example/product"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Groups in Germany, Austria and Poland.",
+          "url": "https://brindle.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "No",
+          "quote": "Pilots start at three entities.",
+          "url": "https://brindle.example/pricing"
+        }
+      ],
+      "why": "Brindle consolidates accounts for group finance teams in Germany and Austria. Consolidation runs on ledger data first, bank data second.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "wrenfield",
+      "name": "Wrenfield",
+      "domain": "wrenfield.example",
+      "url": "https://wrenfield.example",
+      "description": "Wrenfield runs purchase orders through to payment for finance teams.",
+      "founded": 2022,
+      "headcount": 27,
+      "city": "Oslo",
+      "country": "Norway",
+      "raised": 6500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-08-27",
+      "linkedin": "https://www.linkedin.com/company/wrenfield-sample",
+      "status": "passed",
+      "sells": "Procure-to-pay for mid-size finance teams",
+      "fit": 74,
+      "fitBase": 54,
+      "builtWith": "CSV upload only",
+      "builtWithQuote": "Upload your payment file and Wrenfield closes the purchase order.",
+      "builtWithUrl": "https://wrenfield.example/help",
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "From purchase order to payment, run by finance.",
+          "url": "https://wrenfield.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Upload your payment file and Wrenfield closes the purchase order.",
+          "url": "https://wrenfield.example/help"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Customers in Norway and Denmark.",
+          "url": "https://wrenfield.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Free for your first 50 purchase orders.",
+          "url": "https://wrenfield.example/pricing"
+        }
+      ],
+      "why": "Wrenfield closes purchase orders for finance teams from uploaded payment files. A live feed closes them without the upload.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "pass",
+          "quote": "Upload your payment file and Wrenfield closes the purchase order.",
+          "url": "https://wrenfield.example/help"
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "cobaltine",
+      "name": "Cobaltine",
+      "domain": "cobaltine.example",
+      "url": "https://cobaltine.example",
+      "description": "Cobaltine keeps an audit trail of every finance control.",
+      "founded": 2021,
+      "headcount": 35,
+      "city": "Milan",
+      "country": "Italy",
+      "raised": 8000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-02-25",
+      "linkedin": "https://www.linkedin.com/company/cobaltine-sample",
+      "status": "passed",
+      "sells": "Audit trail and controls for finance teams",
+      "fit": 72,
+      "fitBase": 72,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Controls your auditors can follow. Built for finance teams.",
+          "url": "https://cobaltine.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Cobaltine reads journal entries from your accounting system.",
+          "url": "https://cobaltine.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Finance teams in Italy and Switzerland.",
+          "url": "https://cobaltine.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": "Try Cobaltine free for 14 days.",
+          "url": "https://cobaltine.example/pricing"
+        }
+      ],
+      "why": "Cobaltine logs finance controls for audit. It reads the ledger, and bank data would let it test cash controls too.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "pemberly",
+      "name": "Pemberly Pay",
+      "domain": "pemberlypay.example",
+      "url": "https://pemberlypay.example",
+      "description": "Pemberly Pay offers payment tools for businesses.",
+      "founded": 2021,
+      "headcount": 44,
+      "city": "Warsaw",
+      "country": "Poland",
+      "raised": 9000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-03-09",
+      "linkedin": "https://www.linkedin.com/company/pemberly-pay-sample",
+      "status": "unclear",
+      "sells": "Payment tools for businesses",
+      "fit": 58,
+      "fitBase": 58,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Connect your business bank account in two minutes.",
+          "url": "https://pemberlypay.example/"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Businesses in Poland and Czechia use Pemberly Pay.",
+          "url": "https://pemberlypay.example/customers"
+        }
+      ],
+      "extras": [],
+      "why": "Pemberly Pay sells payment tools to businesses, but its site does not say whether finance teams are the main users.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "lattix",
+      "name": "Lattix Finance",
+      "domain": "lattix.example",
+      "url": "https://lattix.example",
+      "description": "Lattix Finance builds reporting for finance teams.",
+      "founded": 2022,
+      "headcount": 26,
+      "city": "Vienna",
+      "country": "Austria",
+      "raised": 6000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-06-30",
+      "linkedin": "https://www.linkedin.com/company/lattix-finance-sample",
+      "status": "unclear",
+      "sells": "Board reporting for finance teams",
+      "fit": 55,
+      "fitBase": 55,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "pass",
+          "quote": "Board packs your CFO can send on day three.",
+          "url": "https://lattix.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Pulls numbers from your accounting system.",
+          "url": "https://lattix.example/integrations"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "why": "Lattix builds board reports for finance teams. Its site names no customers, so the European customers rule could not be checked.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "morrowpike",
+      "name": "Morrow & Pike",
+      "domain": "morrowpike.example",
+      "url": "https://morrowpike.example",
+      "description": "Morrow & Pike makes billing software.",
+      "founded": 2022,
+      "headcount": 23,
+      "city": "Bristol",
+      "country": "United Kingdom",
+      "raised": 5500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-09-12",
+      "linkedin": "https://www.linkedin.com/company/morrow-pike-sample",
+      "status": "unclear",
+      "sells": "Usage-based billing software",
+      "fit": 51,
+      "fitBase": 51,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Customers in the UK, Germany and the Netherlands.",
+          "url": "https://morrowpike.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "why": "Morrow & Pike sells billing software, used by finance and engineering alike. The site does not say which team owns it.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "key": "sundial",
+      "name": "Sundial Ledger",
+      "domain": "sundialledger.example",
+      "url": "https://sundialledger.example",
+      "description": "Sundial Ledger is bookkeeping for small companies.",
+      "founded": 2023,
+      "headcount": 19,
+      "city": "Helsinki",
+      "country": "Finland",
+      "raised": 4500000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-10-01",
+      "linkedin": "https://www.linkedin.com/company/sundial-ledger-sample",
+      "status": "unclear",
+      "sells": "Bookkeeping for small companies",
+      "fit": 47,
+      "fitBase": 62,
+      "builtWith": "In-house",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
+          "verdict": "unclear",
+          "quote": "Bookkeeping for founders and their accountants.",
+          "url": "https://sundialledger.example/"
+        },
+        {
+          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "verdict": "pass",
+          "quote": "Your bank transactions arrive every morning.",
+          "url": "https://sundialledger.example/features"
+        },
+        {
+          "rule": "Names customers in at least two European countries",
+          "verdict": "pass",
+          "quote": "Used in Finland and Estonia.",
+          "url": "https://sundialledger.example/customers"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_free_trial",
+          "label": "Free trial",
+          "value": "Yes",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "why": "Sundial Ledger may sell to founders more than finance teams; its pages speak to both.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": [
+        {
+          "id": "pb_fit_upload",
+          "text": "Asks customers to upload bank statements by hand",
+          "weight": 20,
+          "verdict": "fail",
+          "quote": null,
+          "url": null
+        },
+        {
+          "id": "pb_fit_small",
+          "text": "Sells mainly to companies with fewer than 20 staff",
+          "weight": -15,
+          "verdict": "pass",
+          "quote": "Bookkeeping for founders and their accountants.",
+          "url": "https://sundialledger.example"
+        }
+      ]
+    },
+    {
+      "key": "coinwick",
+      "name": "Coinwick",
+      "domain": "coinwick.example",
+      "url": "https://coinwick.example",
+      "description": "Coinwick: crypto savings app for consumers.",
+      "founded": 2020,
+      "headcount": 61,
+      "city": "Lisbon",
+      "country": "Portugal",
+      "raised": 18000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-07-08",
+      "linkedin": "https://www.linkedin.com/company/coinwick-sample",
+      "status": "left_out",
+      "sells": "Crypto savings app for consumers",
+      "fit": 22,
+      "fitBase": 22,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Sells to consumers, not finance teams",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "parcelpay",
+      "name": "Parcelpay",
+      "domain": "parcelpay.example",
+      "url": "https://parcelpay.example",
+      "description": "Parcelpay: buy now, pay later for online shoppers.",
+      "founded": 2019,
+      "headcount": 120,
+      "city": "Berlin",
+      "country": "Germany",
+      "raised": 48000000,
+      "lastRound": "Series B",
+      "lastRoundDate": "2026-01-15",
+      "linkedin": "https://www.linkedin.com/company/parcelpay-sample",
+      "status": "left_out",
+      "sells": "Buy now, pay later for online shoppers",
+      "fit": 18,
+      "fitBase": 18,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Series B, not in your stages",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "hearthloan",
+      "name": "Hearthloan",
+      "domain": "hearthloan.example",
+      "url": "https://hearthloan.example",
+      "description": "Hearthloan: mortgage app for first-time buyers.",
+      "founded": 2019,
+      "headcount": 85,
+      "city": "London",
+      "country": "United Kingdom",
+      "raised": 21000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-06-20",
+      "linkedin": "https://www.linkedin.com/company/hearthloan-sample",
+      "status": "left_out",
+      "sells": "Mortgage app for first-time buyers",
+      "fit": 15,
+      "fitBase": 15,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Sells to consumers, not finance teams",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "brokeo",
+      "name": "Brokeo",
+      "domain": "brokeo.example",
+      "url": "https://brokeo.example",
+      "description": "Brokeo: stock trading app for retail investors.",
+      "founded": 2018,
+      "headcount": 140,
+      "city": "Amsterdam",
+      "country": "Netherlands",
+      "raised": 60000000,
+      "lastRound": "Series C",
+      "lastRoundDate": "2025-11-30",
+      "linkedin": "https://www.linkedin.com/company/brokeo-sample",
+      "status": "left_out",
+      "sells": "Stock trading app for retail investors",
+      "fit": 12,
+      "fitBase": 12,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Series C, not in your stages",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "mintleaf",
+      "name": "Mintleaf Cards",
+      "domain": "mintleaf.example",
+      "url": "https://mintleaf.example",
+      "description": "Mintleaf Cards: corporate cards for finance teams.",
+      "founded": 2018,
+      "headcount": 210,
+      "city": "Dublin",
+      "country": "Ireland",
+      "raised": 72000000,
+      "lastRound": "Series C",
+      "lastRoundDate": "2026-02-02",
+      "linkedin": "https://www.linkedin.com/company/mintleaf-cards-sample",
+      "status": "left_out",
+      "sells": "Corporate cards for finance teams",
+      "fit": 34,
+      "fitBase": 34,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Series C, not in your stages",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "orchardpay",
+      "name": "Orchard Pay",
+      "domain": "orchardpay.example",
+      "url": "https://orchardpay.example",
+      "description": "Orchard Pay: payroll for finance teams in asia.",
+      "founded": 2021,
+      "headcount": 52,
+      "city": "Singapore",
+      "country": "Singapore",
+      "raised": 12000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2026-04-10",
+      "linkedin": "https://www.linkedin.com/company/orchard-pay-sample",
+      "status": "left_out",
+      "sells": "Payroll for finance teams in Asia",
+      "fit": 30,
+      "fitBase": 30,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Based in Singapore",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "fablefund",
+      "name": "Fablefund",
+      "domain": "fablefund.example",
+      "url": "https://fablefund.example",
+      "description": "Fablefund: savings goals app for families.",
+      "founded": 2024,
+      "headcount": 14,
+      "city": "Paris",
+      "country": "France",
+      "raised": 2500000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2026-05-19",
+      "linkedin": "https://www.linkedin.com/company/fablefund-sample",
+      "status": "left_out",
+      "sells": "Savings goals app for families",
+      "fit": 10,
+      "fitBase": 10,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Seed, not in your stages",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    },
+    {
+      "key": "tollgate",
+      "name": "Tollgate Tax",
+      "domain": "tollgate.example",
+      "url": "https://tollgate.example",
+      "description": "Tollgate Tax: sales tax software for finance teams.",
+      "founded": 2021,
+      "headcount": 40,
+      "city": "Toronto",
+      "country": "Canada",
+      "raised": 9000000,
+      "lastRound": "Series A",
+      "lastRoundDate": "2025-10-28",
+      "linkedin": "https://www.linkedin.com/company/tollgate-tax-sample",
+      "status": "left_out",
+      "sells": "Sales tax software for finance teams",
+      "fit": 28,
+      "fitBase": 28,
+      "builtWith": "Not named",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [],
+      "extras": [],
+      "why": null,
+      "leftOutReason": "Based in Canada",
+      "stage": "new",
+      "rating": null,
+      "ratingWhy": null,
+      "fitRules": null
+    }
+  ],
+  "people": [
+    {
+      "company": "ledgerline",
+      "first_name": "Maria",
+      "last_name": "Okafor",
+      "title": "Head of Finance Operations",
+      "seniority": "head",
+      "department": "finance",
+      "email": "maria@ledgerline.example",
+      "source": "apollo",
+      "check": "verified_twice",
+      "checkSource": "apollo + zero-bounce",
+      "phone": "+44 20 7946 0123",
+      "linkedin": "https://www.linkedin.com/in/maria-okafor-sample"
+    },
+    {
+      "company": "ledgerline",
+      "first_name": "Tomás",
+      "last_name": "Reyes",
+      "title": "CTO",
+      "seniority": "c_suite",
+      "department": "engineering",
+      "email": "tomas@ledgerline.example",
+      "source": "apollo",
+      "check": "verified",
+      "checkSource": "zero-bounce",
+      "linkedin": "https://www.linkedin.com/in/tomas-reyes-sample"
+    },
+    {
+      "company": "brightmoor",
+      "first_name": "Hannah",
+      "last_name": "Lowe",
+      "title": "CFO",
+      "seniority": "c_suite",
+      "department": "finance",
+      "email": "hannah.lowe@brightmoor.example",
+      "source": "apollo",
+      "check": "verified_twice",
+      "checkSource": "apollo + zero-bounce",
+      "phone": "+44 20 7946 0456",
+      "linkedin": "https://www.linkedin.com/in/hannah-lowe-sample"
+    },
+    {
+      "company": "brightmoor",
+      "first_name": "Owen",
+      "last_name": "Hart",
+      "title": "VP Engineering",
+      "seniority": "vp",
+      "department": "engineering",
+      "email": "owen@brightmoor.example",
+      "source": "hunter",
+      "check": "may_bounce",
+      "checkSource": "zero-bounce",
+      "detail": "Accepts every address, so ZeroBounce can't confirm this one",
+      "linkedin": "https://www.linkedin.com/in/owen-hart-sample"
+    },
+    {
+      "company": "saltmarsh",
+      "first_name": "Fiona",
+      "last_name": "Grant",
+      "title": "Head of Finance Operations",
+      "seniority": "head",
+      "department": "finance",
+      "email": "fiona@saltmarsh.example",
+      "source": "apollo",
+      "check": "verified_twice",
+      "checkSource": "apollo + zero-bounce",
+      "phone": "+44 20 7946 0789",
+      "linkedin": "https://www.linkedin.com/in/fiona-grant-sample"
+    },
+    {
+      "company": "tallyhaven",
+      "first_name": "Daan",
+      "last_name": "Visser",
+      "title": "Head of Product",
+      "seniority": "head",
+      "department": "product",
+      "email": "daan@tallyhaven.example",
+      "source": "apollo",
+      "check": "verified",
+      "checkSource": "zero-bounce",
+      "linkedin": "https://www.linkedin.com/in/daan-visser-sample"
+    },
+    {
+      "company": "quillcount",
+      "first_name": "Lena",
+      "last_name": "Brandt",
+      "title": "CTO",
+      "seniority": "c_suite",
+      "department": "engineering",
+      "email": "lena@quillcount.example",
+      "source": "apollo",
+      "check": "verified",
+      "checkSource": "zero-bounce",
+      "linkedin": "https://www.linkedin.com/in/lena-brandt-sample"
+    },
+    {
+      "company": "quillcount",
+      "first_name": "Jonas",
+      "last_name": "Weber",
+      "title": "Head of Partnerships",
+      "seniority": "head",
+      "department": "business_development",
+      "email": "jonas.weber@quillcount.example",
+      "source": "hunter",
+      "check": "may_bounce",
+      "checkSource": "zero-bounce",
+      "detail": "Accepts every address, so ZeroBounce can't confirm this one",
+      "linkedin": "https://www.linkedin.com/in/jonas-weber-sample"
+    },
+    {
+      "company": "northrow",
+      "first_name": "Aoife",
+      "last_name": "Byrne",
+      "title": "CFO",
+      "seniority": "c_suite",
+      "department": "finance",
+      "email": "aoife@northrow.example",
+      "source": "apollo",
+      "check": "verified_twice",
+      "checkSource": "apollo + zero-bounce",
+      "phone": "+44 20 7946 0912",
+      "linkedin": "https://www.linkedin.com/in/aoife-byrne-sample"
+    },
+    {
+      "company": "vantafold",
+      "first_name": "Camille",
+      "last_name": "Laurent",
+      "title": "Head of Finance Operations",
+      "seniority": "head",
+      "department": "finance",
+      "email": "camille@vantafold.example",
+      "source": "apollo",
+      "check": "verified",
+      "checkSource": "zero-bounce",
+      "linkedin": "https://www.linkedin.com/in/camille-laurent-sample"
+    }
+  ],
+  "drafts": [
+    {
+      "person": "maria@ledgerline.example",
+      "subject": "Bank statements before every close",
+      "body": "Hi Maria,\n\nLedgerline's help centre asks customers to upload bank statements as CSV before they start the close. Acme gives finance software a live, reconciled bank feed from 2,400 European banks through one API, so that step goes away.\n\nWould 20 minutes next week be useful to see if it fits your onboarding?\n\nDana\nAcme Inc",
+      "evidence": [
+        {
+          "text": "Upload your bank statements as CSV before you start the close.",
+          "url": "https://ledgerline.example/help/bank-statements",
+          "kind": "Bank feeds"
+        },
+        {
+          "text": "Close the books in days, not weeks. Built for controllers and finance teams.",
+          "url": "https://ledgerline.example/",
+          "kind": "Sells to finance"
+        }
+      ]
+    },
+    {
+      "person": "hannah.lowe@brightmoor.example",
+      "subject": "A second source for Brightmoor's bank connections",
+      "body": "Hi Hannah,\n\nBrightmoor built its own bank connections so payments reconcile the moment they clear. Acme covers 2,400 European banks through one API, which could fill in the banks your own connections don't reach yet.\n\nOpen to a 20-minute call to compare coverage?\n\nDana\nAcme Inc",
+      "evidence": [
+        {
+          "text": "We built our own bank connections so payments reconcile the moment they clear.",
+          "url": "https://brightmoor.example/product/payments",
+          "kind": "Bank feeds"
+        }
+      ]
+    }
+  ],
+  "threads": [
+    {
+      "person": "fiona@saltmarsh.example",
+      "subject": "Group cash without the statement imports",
+      "status": "replied",
+      "unread": true,
+      "messages": [
+        {
+          "fromMe": true,
+          "daysAgo": 6,
+          "text": "Hi Fiona,\n\nSaltmarsh asks finance teams to import statements from each bank to see group cash. Acme gives you a live, reconciled feed from 2,400 European banks through one API, so group cash is current without the imports.\n\nWould 20 minutes next week be useful?\n\nDana\nAcme Inc"
+        },
+        {
+          "fromMe": false,
+          "daysAgo": 1,
+          "name": "Fiona Grant",
+          "text": "Hi Dana,\n\nGood timing. Replacing statement imports is on our plan for next quarter, and coverage outside the UK is what we keep hearing about from customers.\n\nCould you do Thursday at 3pm UK time?\n\nFiona"
+        }
+      ]
+    }
+  ],
+  "playbook": [
+    {
+      "id": "pb_fit_upload",
+      "kind": "fit",
+      "text": "Asks customers to upload bank statements by hand",
+      "weight": 20,
+      "source": "From 2 you rated Strong"
+    },
+    {
+      "id": "pb_fit_small",
+      "kind": "fit",
+      "text": "Sells mainly to companies with fewer than 20 staff",
+      "weight": -15,
+      "source": "From 1 you rated Not a fit"
+    },
+    {
+      "id": "pb_style_open",
+      "kind": "style",
+      "text": "Open with 'Hi {first name},' and keep it under 90 words",
+      "weight": null,
+      "source": "From an email you edited"
+    }
+  ],
+  "pitch": {
+    "name": "Product",
+    "site": "acme.example",
+    "oneLine": "Acme gives finance software a live, reconciled bank feed from 2,400 European banks through one API.",
+    "who": "Fintechs whose customers are finance teams",
+    "ask": "A 20-minute call",
+    "problems": [
+      "Customers upload bank statements by hand",
+      "Own bank connections cover only a few banks",
+      "Reconciliation breaks when a bank changes its file format"
+    ],
+    "proof": "Used by 40 finance software companies in Europe.",
+    "tone": [
+      "Short",
+      "Plain words"
+    ],
+    "signature": "Dana\nAcme Inc"
+  },
+  "connected": [
+    {
+      "platform": "exa",
+      "account": "dana@acme.example"
+    },
+    {
+      "platform": "firecrawl",
+      "account": "dana@acme.example"
+    },
+    {
+      "platform": "apollo",
+      "account": "dana@acme.example"
+    },
+    {
+      "platform": "zero-bounce",
+      "account": "dana@acme.example"
+    },
+    {
+      "platform": "gmail",
+      "account": "dana@acme.example",
+      "access": "Read and write"
+    }
+  ],
+  "calls": [
+    {
+      "platform": "exa",
+      "action": "Exa · Search companies",
+      "status": 200,
+      "ms": 1840,
+      "daysAgo": 9
+    },
+    {
+      "platform": "exa",
+      "action": "Exa · Search companies",
+      "status": 200,
+      "ms": 1620,
+      "daysAgo": 9
+    },
+    {
+      "platform": "firecrawl",
+      "action": "Firecrawl · Read ledgerline.example",
+      "status": 200,
+      "ms": 2310,
+      "daysAgo": 9
+    },
+    {
+      "platform": "firecrawl",
+      "action": "Firecrawl · Read brightmoor.example",
+      "status": 200,
+      "ms": 2050,
+      "daysAgo": 9
+    },
+    {
+      "platform": "firecrawl",
+      "action": "Firecrawl · Map saltmarsh.example",
+      "status": 200,
+      "ms": 980,
+      "daysAgo": 9
+    },
+    {
+      "platform": "apollo",
+      "action": "Apollo · Find people at Ledgerline",
+      "status": 200,
+      "ms": 740,
+      "daysAgo": 8
+    },
+    {
+      "platform": "apollo",
+      "action": "Apollo · Find people at Saltmarsh Finance",
+      "status": 200,
+      "ms": 690,
+      "daysAgo": 8
+    },
+    {
+      "platform": "zero-bounce",
+      "action": "ZeroBounce · Check maria@ledgerline.example",
+      "status": 200,
+      "ms": 410,
+      "daysAgo": 8
+    },
+    {
+      "platform": "zero-bounce",
+      "action": "ZeroBounce · Check owen@brightmoor.example",
+      "status": 200,
+      "ms": 380,
+      "daysAgo": 8
+    },
+    {
+      "platform": "gmail",
+      "action": "Gmail · Send an email you wrote in Scout",
+      "status": 200,
+      "ms": 520,
+      "daysAgo": 6
+    }
+  ]
+}

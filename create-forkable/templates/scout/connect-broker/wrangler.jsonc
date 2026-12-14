@@ -1,0 +1,21 @@
+{
+  // scout.one.new: the one server-side piece of Scout's default sign-in
+  // (src/broker.ts says what it does and never does). Buildable account (one.new zone).
+  // Deploy with `npx wrangler deploy` from this folder.
+  //
+  // The client secret is a Worker secret, never in this file or the repo:
+  //   npx wrangler secret put ONE_CLIENT_SECRET
+  "name": "scout-connect",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "scout.one.new", "custom_domain": true }],
+  "vars": {
+    // Public values: Scout's own Connect app (made from ../one.connect.ts) and its callbacks.
+    "ONE_CLIENT_ID": "a29f90bfc66764210a73d2dc0a5096e710c7a737",
+    "ALLOWED_REDIRECT_URIS": "http://localhost:52390/api/one/callback,http://127.0.0.1:52390/api/one/callback"
+  },
+  // One address may ask for a token 60 times a minute. A signed-in Scout asks a few times a day.
+  "ratelimits": [{ "name": "TOKEN_LIMIT", "namespace_id": "5390", "simple": { "limit": 60, "period": 60 } }]
+}

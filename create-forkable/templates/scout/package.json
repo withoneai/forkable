@@ -1,0 +1,41 @@
+{
+  "name": "scout",
+  "version": "0.7.0",
+  "private": true,
+  "description": "Scout finds companies that fit, the people who own the problem, and emails you can trust. Every call runs on your own accounts through One Connect.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n server,ui -c yellow,magenta --kill-others-on-fail 'pnpm --filter @scout/server dev' 'wait-on -t 90000 http-get://127.0.0.1:52390/api/health && pnpm --filter @scout/ui dev'",
+    "dev:server": "pnpm --filter @scout/server dev",
+    "dev:ui": "pnpm --filter @scout/ui dev",
+    "start": "node scripts/demo.mjs",
+    "typecheck": "pnpm -r typecheck",
+    "build": "pnpm --filter @scout/ui build",
+    "connect": "node scripts/connect.mjs",
+    "welcome": "node forkable/welcome.mjs",
+    "build:site": "cd ui && VITE_SITE=1 pnpm exec vite build --outDir dist-site",
+    "deploy:site": "pnpm build:site && cd site && npx --prefix ../connect-broker wrangler deploy"
+  },
+  "devDependencies": {
+    "@withone/connect": "^1.1.0",
+    "concurrently": "^9.1.0",
+    "esbuild": "0.25.12",
+    "playwright": "1.57.0",
+    "typescript": "^5.9.3",
+    "wait-on": "^8.0.1"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@10.4.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@embedded-postgres/darwin-arm64",
+      "@embedded-postgres/darwin-x64",
+      "@embedded-postgres/linux-x64",
+      "@embedded-postgres/linux-arm64",
+      "esbuild"
+    ]
+  }
+}

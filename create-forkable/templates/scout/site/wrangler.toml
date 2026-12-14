@@ -1,0 +1,9 @@
+# Scout's public landing page: static files only (ui/dist-site, built with VITE_SITE=1). No code runs here.
+name = "scout"
+compatibility_date = "2025-11-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "../ui/dist-site"
+not_found_handling = "single-page-application"

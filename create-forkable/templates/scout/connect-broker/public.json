@@ -1,0 +1,7 @@
+{
+  "_note": "Public values of Scout's own Connect app, the default for every copy of Scout. None is a secret: the client secret lives only on the Worker. permissionSet is the app's ask (the 8 apps in one.connect.ts).",
+  "clientId": "a29f90bfc66764210a73d2dc0a5096e710c7a737",
+  "permissionSet": "831e471d-2ba6-4215-9644-3e29cf02dfa6",
+  "redirectUri": "http://localhost:52390/api/one/callback",
+  "brokerUrl": "https://scout.one.new"
+}
