@@ -45,12 +45,16 @@ Releases are listed in `CHANGELOG.md`.
   tool that spends app calls.
 - **Your AI runs with every tool off.** `server/src/claude.ts` runs Claude
   Code, Codex or Gemini as a plain text model. Do not give it tools.
-- **The sample is made up and sealed off.** `fixtures/sample-hunt.json` holds
-  invented companies on `.example` domains, LinkedIn links ending in
-  `-sample` and phones in +44 20 7946 (the UK range for fiction). Never a
-  real company, customer, prospect or recognizable person. The sample user
-  `usr_sample` can never reach One, every write is refused, and background
-  jobs skip it.
+- **The sample is real companies from a dated hunt, and sealed off.**
+  `fixtures/sample-hunt.json` holds real companies as Scout found and read
+  them on their own public sites on the day in `researched`, with the quote
+  and link behind every rule. No personal contact data: no emails, phones or
+  personal LinkedIn links. No invented people, drafts, threads or replies; a
+  person is listed only when their name and title are on their own company's
+  site (`sourceUrl`). Nothing from the owner's own company, notes, ratings
+  text or CRM. The seller (Acme Inc) and its user are made up. The sample
+  user `usr_sample` can never reach One, every write is refused, and
+  background jobs skip it.
 - **Never touch `~/.scout` in tests.** Use a scratch `SCOUT_HOME`, its own
   `SCOUT_PORT` and `SCOUT_PG_PORT`, and `SCOUT_SECRETS=file`.
 - **MIT, and no AGPL code.** The UI is built to look like Twenty's record UI
@@ -63,7 +67,7 @@ Releases are listed in `CHANGELOG.md`.
 - Plain English, short sentences. No em or en dashes, no exclamation marks,
   none of seamless, frictionless, cutting-edge, revolutionary, AI-powered,
   leverage (as a verb), streamline, optimize.
-- Names, never ids: "Ledgerline", "Exa", never a domain key or a hash on a
+- Names, never ids: "Lindy", "Exa", never a domain key or a hash on a
   card. A number only when it changes what the person does.
 - Lead with the leads (companies, people, emails), then the apps, then one
   short line that every call runs on your own accounts through One.

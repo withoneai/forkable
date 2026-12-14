@@ -66,7 +66,7 @@ const ui = "http://localhost:5690";
 
 const beside = [
   `${bold(lime(title))}${upstream ? "" : dim("  forked from Scout")}`,
-  "Your next 50 customers,",
+  "Every company that fits,",
   "and who to email at each.",
   "",
   dir ? `${moss("Forked into")} ./${dir}` : `${moss("Your fork is in")} ./${basename(root)}`,
@@ -78,7 +78,7 @@ const beside = [
 
 const cd = dir ? `cd ${dir} && ` : "";
 const steps = [
-  ["See the sample hunt", [lime(`${cd}${pm} start`), dim("26 made-up fintechs, people, drafts and a reply. Nothing is sent.")]],
+  ["See the sample hunt", [lime(`${cd}${pm} start`), dim("25 real AI assistant companies, each rule with its quote. Nothing is sent.")]],
   ["Continue with One", [
     lime(`${cd}${pm} dev`),
     `Open ${bold(ui)}, press ${bold("Continue with One")}, connect your apps.`,

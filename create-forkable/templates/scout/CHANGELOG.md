@@ -13,7 +13,8 @@
   paste the client secret and Connect key at `/setup/connect`. `SCOUT_CONNECT` picks the route:
   auto, default, own or off.
 - **A sample hunt with no keys.** `pnpm start`, `scout demo` or "See a sample hunt first" on the
-  start screen open 26 made-up European fintechs with people, drafts, a reply and a Playbook.
+  start screen open a finished hunt on 25 real companies (AI assistants people text), researched
+  on 9 December 2026, with a quote and link for every rule and a Playbook. No personal contact data.
 - **Get ready.** After sign-in, one page shows which app does each step, its free plan, what is
   missing and your AI, then your first hunt.
 - **Ask stays closed** until you open it (<kbd>⌘</kbd> <kbd>J</kbd>), and remembers your choice.

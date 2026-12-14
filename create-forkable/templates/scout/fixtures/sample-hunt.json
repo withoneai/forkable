@@ -1,84 +1,162 @@
 {
-  "about": "Scout's sample hunt. Every company, person, email, phone number and web address in this file is made up (.example domains, UK drama phone numbers +44 20 7946 0xxx). It is loaded for the sample user only, read only, and never mixed with your own leads.",
+  "about": "Scout's sample hunt. The companies are real: what Scout found and read on their own public sites on 9 December 2026, with a quote and link for every rule. It holds no email addresses, phone numbers or personal LinkedIn links, and no invented people, emails or replies: the two people listed are named, with their title, on their own company's site (sourceUrl). The seller, Acme Inc, and its user are made up. Loaded for the sample user only, read only, never mixed with your own leads.",
+  "researched": "9 Dec 2026",
   "user": {
-    "name": "Dana Oyelaran",
-    "email": "dana@acme.example",
+    "name": "Alex Moreno",
+    "email": "alex@acme.example",
     "company": "Acme Inc"
   },
   "hunt": {
-    "name": "European fintechs",
-    "prompt": "Series A fintechs in Europe that sell to finance teams",
-    "countries": [
-      "United Kingdom",
-      "Ireland",
-      "Germany",
-      "France",
-      "Netherlands",
-      "Spain",
-      "Portugal",
-      "Italy",
-      "Sweden",
-      "Denmark",
-      "Norway",
-      "Finland",
-      "Austria",
-      "Poland"
-    ],
-    "stages": [
-      "Series A"
-    ],
-    "employeesMin": 15,
-    "employeesMax": 150,
+    "name": "Texting AI assistants",
+    "prompt": "AI assistants that people talk to through text messages (iMessage, WhatsApp, Telegram, SMS, RCS, Signal) and that act on the user's own accounts (email, calendar, Slack, CRM, docs). Like Poke, Instinct, Fambot, Martin, Maverick. Anywhere in the world.",
+    "countries": [],
+    "stages": [],
+    "employeesMin": null,
+    "employeesMax": null,
     "mustHaves": [
-      "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-      "Its product connects to its customers' bank accounts or accounting system",
-      "Names customers in at least two European countries"
+      "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+      "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+      "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot"
     ],
     "mustLabels": [
-      "Sells to finance",
-      "Bank or ERP data",
-      "EU customers"
+      "Chat via texting",
+      "Acts on accounts",
+      "Personal assistant"
     ],
     "niceToHaves": [
-      "Asks customers to upload bank statements or bank files by hand"
+      "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+      "Mentions memory, proactive reminders or scheduled tasks",
+      "Offers a free trial or simple consumer pricing"
     ],
     "titles": [
-      "Head of Finance Operations",
-      "CFO",
+      "Founder",
+      "CEO",
       "CTO",
       "Head of Product",
-      "VP Engineering",
+      "Head of Growth",
       "Head of Partnerships"
     ],
     "queries": [
-      "Series A software for finance teams in Europe",
-      "month-end close software for controllers",
-      "cash forecasting software for CFOs Europe",
-      "accounts payable automation startup UK",
-      "treasury management software for scale-ups"
+      "AI assistant you text on iMessage that manages your email and calendar",
+      "personal AI assistant on WhatsApp and Telegram that connects to Gmail, Google Calendar and Slack",
+      "text message AI agent that takes actions in your CRM, docs and inbox via SMS or iMessage",
+      "proactive AI executive assistant you chat with over text, connects to your email, calendar and Notion",
+      "AI chief of staff via iMessage, WhatsApp or Signal that schedules meetings, drafts emails and updates your CRM"
     ],
     "maxCompanies": 25,
     "provider": {
-      "label": "Bank feeds",
-      "question": "Where does their bank data come from: their own connections, a provider, or files customers upload?",
-      "known": []
+      "label": "Messaging channel",
+      "question": "Which company provides the messaging infrastructure the assistant uses to send and receive texts?",
+      "known": [
+        {
+          "name": "Twilio",
+          "domains": [
+            "twilio.com"
+          ]
+        },
+        {
+          "name": "Sendblue",
+          "domains": [
+            "sendblue.co",
+            "sendblue.com"
+          ]
+        },
+        {
+          "name": "LoopMessage",
+          "domains": [
+            "loopmessage.com"
+          ]
+        },
+        {
+          "name": "Linq",
+          "domains": [
+            "linqapp.com"
+          ]
+        },
+        {
+          "name": "Bandwidth",
+          "domains": [
+            "bandwidth.com"
+          ]
+        },
+        {
+          "name": "Vonage",
+          "domains": [
+            "vonage.com"
+          ]
+        },
+        {
+          "name": "MessageBird (Bird)",
+          "domains": [
+            "messagebird.com",
+            "bird.com"
+          ]
+        },
+        {
+          "name": "Telnyx",
+          "domains": [
+            "telnyx.com"
+          ]
+        },
+        {
+          "name": "Sinch",
+          "domains": [
+            "sinch.com"
+          ]
+        },
+        {
+          "name": "360dialog",
+          "domains": [
+            "360dialog.com"
+          ]
+        },
+        {
+          "name": "Infobip",
+          "domains": [
+            "infobip.com"
+          ]
+        },
+        {
+          "name": "Meta",
+          "domains": [
+            "meta.com"
+          ]
+        }
+      ]
     },
     "pageHints": [
       "integrations",
-      "customers",
+      "features",
       "pricing",
-      "help"
+      "security"
     ],
     "columns": [
       {
-        "id": "k_headcount",
-        "label": "Team size",
-        "question": "",
-        "type": "number",
-        "known": "headcount"
+        "id": "c_channels",
+        "label": "Channels",
+        "question": "Which messaging channels (iMessage, WhatsApp, Telegram, SMS, RCS, Signal) does the assistant support?",
+        "type": "text"
       },
       {
-        "id": "c_free_trial",
+        "id": "c_integrations",
+        "label": "Integrations",
+        "question": "Which apps and accounts can the assistant connect to and act on?",
+        "type": "text"
+      },
+      {
+        "id": "c_connection_vendor",
+        "label": "Connection vendor",
+        "question": "Do they name a provider for their integrations?",
+        "type": "text"
+      }
+    ],
+    "columnIdeas": [
+      {
+        "label": "Pricing",
+        "question": "What does one person pay each month?",
+        "type": "text"
+      },
+      {
         "label": "Free trial",
         "question": "Can people start a free trial without talking to sales?",
         "type": "yes_no"
@@ -89,1839 +167,2266 @@
       "sells",
       "hq"
     ],
-    "angle": "Your customers' finance teams still upload bank statements by hand. Acme replaces that with a live, reconciled bank feed through one API.",
-    "createdDaysAgo": 9
+    "hiddenCols": [
+      "linkedin"
+    ],
+    "angle": "Your assistant lives in people's texts. Acme gives you one API for iMessage, WhatsApp, SMS and RCS, so adding a channel takes a day instead of a quarter.",
+    "createdAt": "2026-12-09T14:16:09Z"
   },
   "run": {
-    "searched": 40,
-    "found": 26,
-    "read": 26,
-    "passed": 14,
-    "left_out": 8,
-    "unclear": 4,
-    "people": 10,
-    "emails": 10,
-    "checked": 10,
-    "daysAgo": 9,
-    "minutes": 7
+    "searched": 5,
+    "found": 25,
+    "read": 25,
+    "passed": 18,
+    "left_out": 2,
+    "unclear": 5,
+    "people": 0,
+    "emails": 0,
+    "checked": 0,
+    "startedAt": "2026-12-09T14:16:10Z",
+    "finishedAt": "2026-12-09T14:21:59Z",
+    "fillLabel": "Channels, Connection vendor"
   },
   "companies": [
     {
-      "key": "ledgerline",
-      "name": "Ledgerline",
-      "domain": "ledgerline.example",
-      "url": "https://ledgerline.example",
-      "description": "Ledgerline is month-end close software for finance teams at growing companies.",
-      "founded": 2021,
-      "headcount": 64,
-      "city": "London",
-      "country": "United Kingdom",
-      "raised": 14000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-03-18",
-      "linkedin": "https://www.linkedin.com/company/ledgerline-sample",
-      "status": "passed",
-      "sells": "Month-end close software for finance teams",
-      "fit": 94,
-      "fitBase": 74,
-      "builtWith": "CSV upload only",
-      "builtWithQuote": "Upload your bank statements as CSV before you start the close.",
-      "builtWithUrl": "https://ledgerline.example/help/bank-statements",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Close the books in days, not weeks. Built for controllers and finance teams.",
-          "url": "https://ledgerline.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Upload your bank statements as CSV before you start the close.",
-          "url": "https://ledgerline.example/help/bank-statements"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Trusted by finance teams at Halden Foods (UK), Brouwer Logistiek (NL) and Maison Corvel (FR).",
-          "url": "https://ledgerline.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Start a 14-day free trial. No card needed.",
-          "url": "https://ledgerline.example/pricing"
-        }
-      ],
-      "why": "Ledgerline sells close software to finance teams and still asks customers to upload bank statements as CSV. A live bank feed removes the first step of every close they run.",
-      "leftOutReason": null,
-      "stage": "kept",
-      "rating": "strong",
-      "ratingWhy": "Bank statements still come in by CSV",
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "pass",
-          "quote": "Upload your bank statements as CSV before you start the close.",
-          "url": "https://ledgerline.example/help/bank-statements"
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "brightmoor",
-      "name": "Brightmoor",
-      "domain": "brightmoor.example",
-      "url": "https://brightmoor.example",
-      "description": "Brightmoor automates accounts payable for mid-size finance teams.",
-      "founded": 2020,
-      "headcount": 48,
-      "city": "Manchester",
-      "country": "United Kingdom",
-      "raised": 11500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-11-04",
-      "linkedin": "https://www.linkedin.com/company/brightmoor-sample",
-      "status": "passed",
-      "sells": "Accounts payable automation for mid-size companies",
-      "fit": 91,
-      "fitBase": 91,
-      "builtWith": "In-house",
-      "builtWithQuote": "We built our own bank connections so payments reconcile the moment they clear.",
-      "builtWithUrl": "https://brightmoor.example/product/payments",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Accounts payable your CFO will actually like.",
-          "url": "https://brightmoor.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "We built our own bank connections so payments reconcile the moment they clear.",
-          "url": "https://brightmoor.example/product/payments"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Used by finance teams across the UK, Ireland and Germany.",
-          "url": "https://brightmoor.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "No",
-          "quote": "Book a demo to see Brightmoor with your own invoices.",
-          "url": "https://brightmoor.example/pricing"
-        }
-      ],
-      "why": "Brightmoor's buyers are CFOs and AP leads, and it already connects to customers' banks. It runs its own bank connections, so a second provider would be an easy add for coverage.",
-      "leftOutReason": null,
-      "stage": "kept",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "tallyhaven",
-      "name": "Tallyhaven",
-      "domain": "tallyhaven.example",
-      "url": "https://tallyhaven.example",
-      "description": "Tallyhaven forecasts cash for CFOs from live bank and ERP data.",
-      "founded": 2021,
-      "headcount": 37,
-      "city": "Amsterdam",
-      "country": "Netherlands",
-      "raised": 9000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-01-22",
-      "linkedin": "https://www.linkedin.com/company/tallyhaven-sample",
-      "status": "passed",
-      "sells": "Cash forecasting for CFOs",
-      "fit": 89,
-      "fitBase": 69,
-      "builtWith": "CSV upload, two banks direct",
-      "builtWithQuote": "Connect ING and Rabobank directly, or upload statements from any other bank.",
-      "builtWithUrl": "https://tallyhaven.example/integrations",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "The 13-week cash forecast your CFO checks every Monday.",
-          "url": "https://tallyhaven.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Connect ING and Rabobank directly, or upload statements from any other bank.",
-          "url": "https://tallyhaven.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Customers in the Netherlands, Belgium and Germany.",
-          "url": "https://tallyhaven.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Try Tallyhaven free for 30 days.",
-          "url": "https://tallyhaven.example/pricing"
-        }
-      ],
-      "why": "Tallyhaven forecasts cash for CFOs but connects only two banks directly. Every other bank means a statement upload, which is the gap a bank feed fills.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "pass",
-          "quote": "Connect ING and Rabobank directly, or upload statements from any other bank.",
-          "url": "https://tallyhaven.example/integrations"
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "saltmarsh",
-      "name": "Saltmarsh Finance",
-      "domain": "saltmarsh.example",
-      "url": "https://saltmarsh.example",
-      "description": "Saltmarsh Finance gives scale-up finance teams one view of cash across every entity.",
-      "founded": 2022,
-      "headcount": 29,
-      "city": "Edinburgh",
-      "country": "United Kingdom",
-      "raised": 8000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-05-07",
-      "linkedin": "https://www.linkedin.com/company/saltmarsh-finance-sample",
-      "status": "passed",
-      "sells": "Treasury management for scale-ups",
-      "fit": 88,
-      "fitBase": 68,
-      "builtWith": "CSV upload only",
-      "builtWithQuote": "Import statements from each of your banks to see group cash.",
-      "builtWithUrl": "https://saltmarsh.example/how-it-works",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Treasury for finance teams that outgrew spreadsheets.",
-          "url": "https://saltmarsh.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Import statements from each of your banks to see group cash.",
-          "url": "https://saltmarsh.example/how-it-works"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "From Glasgow to Lyon, finance teams run on Saltmarsh.",
-          "url": "https://saltmarsh.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Free for your first entity.",
-          "url": "https://saltmarsh.example/pricing"
-        }
-      ],
-      "why": "Saltmarsh shows group cash to finance teams but imports statements by hand. They already replied and asked for a call.",
-      "leftOutReason": null,
-      "stage": "replied",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "pass",
-          "quote": "Import statements from each of your banks to see group cash.",
-          "url": "https://saltmarsh.example/how-it-works"
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "quillcount",
-      "name": "Quillcount",
-      "domain": "quillcount.example",
-      "url": "https://quillcount.example",
-      "description": "Quillcount gives finance teams spend controls and approvals.",
-      "founded": 2020,
-      "headcount": 72,
-      "city": "Berlin",
-      "country": "Germany",
-      "raised": 16000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-09-30",
-      "linkedin": "https://www.linkedin.com/company/quillcount-sample",
-      "status": "passed",
-      "sells": "Spend controls and approvals for finance teams",
-      "fit": 86,
-      "fitBase": 86,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Approvals and spend limits, set by finance, followed by everyone.",
-          "url": "https://quillcount.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Every approved spend syncs to your ledger the same day.",
-          "url": "https://quillcount.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Finance teams in Germany, Austria and Switzerland use Quillcount.",
-          "url": "https://quillcount.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Start free, upgrade when you add a second entity.",
-          "url": "https://quillcount.example/pricing"
-        }
-      ],
-      "why": "Quillcount sells spend controls to finance teams in Germany and Austria and syncs to the ledger. Their site does not say who provides their bank data.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "northrow",
-      "name": "Northrow",
-      "domain": "northrow.example",
-      "url": "https://northrow.example",
-      "description": "Northrow reconciles intercompany balances for multi-entity groups.",
-      "founded": 2021,
-      "headcount": 41,
-      "city": "Dublin",
-      "country": "Ireland",
-      "raised": 10000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-02-11",
-      "linkedin": "https://www.linkedin.com/company/northrow-sample",
-      "status": "passed",
-      "sells": "Intercompany reconciliation for group finance",
-      "fit": 85,
-      "fitBase": 65,
-      "builtWith": "CSV upload only",
-      "builtWithQuote": "Drop in bank exports from every entity and Northrow matches them.",
-      "builtWithUrl": "https://northrow.example/product",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Intercompany, reconciled. For group controllers.",
-          "url": "https://northrow.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Drop in bank exports from every entity and Northrow matches them.",
-          "url": "https://northrow.example/product"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Groups in Ireland, the UK and Spain close faster with Northrow.",
-          "url": "https://northrow.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "No",
-          "quote": "Talk to us for a guided pilot.",
-          "url": "https://northrow.example/pricing"
-        }
-      ],
-      "why": "Northrow matches intercompany balances for group finance teams from bank exports. A live feed per entity replaces the exports they ask for today.",
-      "leftOutReason": null,
-      "stage": "kept",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "pass",
-          "quote": "Drop in bank exports from every entity and Northrow matches them.",
-          "url": "https://northrow.example/product"
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "vantafold",
-      "name": "Vantafold",
-      "domain": "vantafold.example",
-      "url": "https://vantafold.example",
-      "description": "Vantafold is FP&A planning software for SaaS finance teams.",
-      "founded": 2020,
-      "headcount": 55,
-      "city": "Paris",
-      "country": "France",
-      "raised": 12000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-10-15",
-      "linkedin": "https://www.linkedin.com/company/vantafold-sample",
-      "status": "passed",
-      "sells": "FP&A planning for SaaS finance teams",
-      "fit": 82,
-      "fitBase": 82,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Planning for SaaS CFOs and FP&A teams.",
-          "url": "https://vantafold.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Actuals sync from your accounting system every night.",
-          "url": "https://vantafold.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Finance teams in France, Spain and Italy plan in Vantafold.",
-          "url": "https://vantafold.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Free 21-day trial with sample data.",
-          "url": "https://vantafold.example/pricing"
-        }
-      ],
-      "why": "Vantafold plans budgets for SaaS finance teams from accounting data. Actuals come from the ledger, so bank data would be a smaller add for them.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "kestrelbook",
-      "name": "Kestrelbook",
-      "domain": "kestrelbook.example",
-      "url": "https://kestrelbook.example",
-      "description": "Kestrelbook matches bank lines to ledger entries for accountants and finance teams.",
-      "founded": 2022,
-      "headcount": 33,
-      "city": "Stockholm",
-      "country": "Sweden",
-      "raised": 7500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-06-02",
-      "linkedin": "https://www.linkedin.com/company/kestrelbook-sample",
-      "status": "passed",
-      "sells": "Bank reconciliation for Nordic finance teams",
-      "fit": 81,
-      "fitBase": 81,
-      "builtWith": "In-house",
-      "builtWithQuote": "Our own open banking connections cover every Nordic bank.",
-      "builtWithUrl": "https://kestrelbook.example/security",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Reconciliation for finance teams, done before lunch.",
-          "url": "https://kestrelbook.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Our own open banking connections cover every Nordic bank.",
-          "url": "https://kestrelbook.example/security"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Customers in Sweden, Norway and Finland.",
-          "url": "https://kestrelbook.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Reconcile your first month free.",
-          "url": "https://kestrelbook.example/pricing"
-        }
-      ],
-      "why": "Kestrelbook reconciles bank lines for finance teams and runs its own Nordic bank connections. Expanding outside the Nordics is where a feed provider helps.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "fennick",
-      "name": "Fennick",
-      "domain": "fennick.example",
-      "url": "https://fennick.example",
-      "description": "Fennick helps finance teams collect what customers owe.",
-      "founded": 2021,
-      "headcount": 46,
-      "city": "Madrid",
-      "country": "Spain",
-      "raised": 9500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-12-03",
-      "linkedin": "https://www.linkedin.com/company/fennick-sample",
-      "status": "passed",
-      "sells": "Accounts receivable collections for finance teams",
-      "fit": 80,
-      "fitBase": 60,
-      "builtWith": "CSV upload only",
-      "builtWithQuote": "Upload a bank statement and Fennick marks invoices as paid.",
-      "builtWithUrl": "https://fennick.example/help/payments",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Get paid sooner. Built for credit controllers and finance teams.",
-          "url": "https://fennick.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Upload a bank statement and Fennick marks invoices as paid.",
-          "url": "https://fennick.example/help/payments"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Finance teams in Spain, Portugal and France.",
-          "url": "https://fennick.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Free for up to 100 invoices a month.",
-          "url": "https://fennick.example/pricing"
-        }
-      ],
-      "why": "Fennick chases invoices for finance teams and marks them paid from uploaded statements. A bank feed would mark them paid on its own.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "pass",
-          "quote": "Upload a bank statement and Fennick marks invoices as paid.",
-          "url": "https://fennick.example/help/payments"
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "gildway",
-      "name": "Gildway",
-      "domain": "gildway.example",
-      "url": "https://gildway.example",
-      "description": "Gildway audits every expense against policy for finance teams.",
-      "founded": 2021,
-      "headcount": 39,
-      "city": "Copenhagen",
-      "country": "Denmark",
-      "raised": 8500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-04-14",
-      "linkedin": "https://www.linkedin.com/company/gildway-sample",
-      "status": "passed",
-      "sells": "Expense audit for finance teams",
-      "fit": 78,
-      "fitBase": 78,
-      "builtWith": "Card data only",
-      "builtWithQuote": "Gildway reads card transactions from your corporate card provider.",
-      "builtWithUrl": "https://gildway.example/integrations",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Expense audit that finance teams trust.",
-          "url": "https://gildway.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Gildway reads card transactions from your corporate card provider.",
-          "url": "https://gildway.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Used in Denmark, Sweden and the Netherlands.",
-          "url": "https://gildway.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Audit 30 days of expenses free.",
-          "url": "https://gildway.example/pricing"
-        }
-      ],
-      "why": "Gildway audits expenses for finance teams from card data. Bank transactions would let them audit spend that never touches a card.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "halcyra",
-      "name": "Halcyra",
-      "domain": "halcyra.example",
-      "url": "https://halcyra.example",
-      "description": "Halcyra files VAT returns for finance teams selling across Europe.",
-      "founded": 2022,
-      "headcount": 31,
-      "city": "Lisbon",
-      "country": "Portugal",
-      "raised": 7000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-07-21",
-      "linkedin": "https://www.linkedin.com/company/halcyra-sample",
-      "status": "passed",
-      "sells": "VAT compliance for finance teams",
-      "fit": 76,
-      "fitBase": 76,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "VAT, filed on time, in every country you sell in. For finance teams.",
-          "url": "https://halcyra.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Connects to your accounting system to prepare each return.",
-          "url": "https://halcyra.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Customers in Portugal, Spain, Ireland and Belgium.",
-          "url": "https://halcyra.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "No",
-          "quote": "Book a call to see your first return.",
-          "url": "https://halcyra.example/pricing"
-        }
-      ],
-      "why": "Halcyra files VAT for finance teams across Europe and reads ledger data. Bank data matters less to them than ledger data.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "brindle",
-      "name": "Brindle",
-      "domain": "brindle.example",
-      "url": "https://brindle.example",
-      "description": "Brindle consolidates multi-entity accounts for group finance teams.",
-      "founded": 2020,
-      "headcount": 58,
-      "city": "Munich",
-      "country": "Germany",
-      "raised": 15000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-08-19",
-      "linkedin": "https://www.linkedin.com/company/brindle-sample",
-      "status": "passed",
-      "sells": "Multi-entity consolidation for group finance",
-      "fit": 75,
-      "fitBase": 75,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Consolidation for group controllers.",
-          "url": "https://brindle.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Brindle reads every entity's ledger and bank balances.",
-          "url": "https://brindle.example/product"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Groups in Germany, Austria and Poland.",
-          "url": "https://brindle.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "No",
-          "quote": "Pilots start at three entities.",
-          "url": "https://brindle.example/pricing"
-        }
-      ],
-      "why": "Brindle consolidates accounts for group finance teams in Germany and Austria. Consolidation runs on ledger data first, bank data second.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "wrenfield",
-      "name": "Wrenfield",
-      "domain": "wrenfield.example",
-      "url": "https://wrenfield.example",
-      "description": "Wrenfield runs purchase orders through to payment for finance teams.",
-      "founded": 2022,
-      "headcount": 27,
-      "city": "Oslo",
-      "country": "Norway",
-      "raised": 6500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-08-27",
-      "linkedin": "https://www.linkedin.com/company/wrenfield-sample",
-      "status": "passed",
-      "sells": "Procure-to-pay for mid-size finance teams",
-      "fit": 74,
-      "fitBase": 54,
-      "builtWith": "CSV upload only",
-      "builtWithQuote": "Upload your payment file and Wrenfield closes the purchase order.",
-      "builtWithUrl": "https://wrenfield.example/help",
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "From purchase order to payment, run by finance.",
-          "url": "https://wrenfield.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Upload your payment file and Wrenfield closes the purchase order.",
-          "url": "https://wrenfield.example/help"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Customers in Norway and Denmark.",
-          "url": "https://wrenfield.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Free for your first 50 purchase orders.",
-          "url": "https://wrenfield.example/pricing"
-        }
-      ],
-      "why": "Wrenfield closes purchase orders for finance teams from uploaded payment files. A live feed closes them without the upload.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "pass",
-          "quote": "Upload your payment file and Wrenfield closes the purchase order.",
-          "url": "https://wrenfield.example/help"
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "cobaltine",
-      "name": "Cobaltine",
-      "domain": "cobaltine.example",
-      "url": "https://cobaltine.example",
-      "description": "Cobaltine keeps an audit trail of every finance control.",
-      "founded": 2021,
-      "headcount": 35,
-      "city": "Milan",
-      "country": "Italy",
-      "raised": 8000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-02-25",
-      "linkedin": "https://www.linkedin.com/company/cobaltine-sample",
-      "status": "passed",
-      "sells": "Audit trail and controls for finance teams",
-      "fit": 72,
-      "fitBase": 72,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Controls your auditors can follow. Built for finance teams.",
-          "url": "https://cobaltine.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Cobaltine reads journal entries from your accounting system.",
-          "url": "https://cobaltine.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Finance teams in Italy and Switzerland.",
-          "url": "https://cobaltine.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": "Try Cobaltine free for 14 days.",
-          "url": "https://cobaltine.example/pricing"
-        }
-      ],
-      "why": "Cobaltine logs finance controls for audit. It reads the ledger, and bank data would let it test cash controls too.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "pemberly",
-      "name": "Pemberly Pay",
-      "domain": "pemberlypay.example",
-      "url": "https://pemberlypay.example",
-      "description": "Pemberly Pay offers payment tools for businesses.",
-      "founded": 2021,
-      "headcount": 44,
-      "city": "Warsaw",
-      "country": "Poland",
-      "raised": 9000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-03-09",
-      "linkedin": "https://www.linkedin.com/company/pemberly-pay-sample",
-      "status": "unclear",
-      "sells": "Payment tools for businesses",
-      "fit": 58,
-      "fitBase": 58,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "unclear",
-          "quote": null,
-          "url": null
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Connect your business bank account in two minutes.",
-          "url": "https://pemberlypay.example/"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Businesses in Poland and Czechia use Pemberly Pay.",
-          "url": "https://pemberlypay.example/customers"
-        }
-      ],
-      "extras": [],
-      "why": "Pemberly Pay sells payment tools to businesses, but its site does not say whether finance teams are the main users.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "lattix",
-      "name": "Lattix Finance",
-      "domain": "lattix.example",
-      "url": "https://lattix.example",
-      "description": "Lattix Finance builds reporting for finance teams.",
-      "founded": 2022,
-      "headcount": 26,
-      "city": "Vienna",
-      "country": "Austria",
-      "raised": 6000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-06-30",
-      "linkedin": "https://www.linkedin.com/company/lattix-finance-sample",
-      "status": "unclear",
-      "sells": "Board reporting for finance teams",
-      "fit": 55,
-      "fitBase": 55,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "pass",
-          "quote": "Board packs your CFO can send on day three.",
-          "url": "https://lattix.example/"
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "pass",
-          "quote": "Pulls numbers from your accounting system.",
-          "url": "https://lattix.example/integrations"
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "unclear",
-          "quote": null,
-          "url": null
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": null,
-          "url": null
-        }
-      ],
-      "why": "Lattix builds board reports for finance teams. Its site names no customers, so the European customers rule could not be checked.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "morrowpike",
-      "name": "Morrow & Pike",
-      "domain": "morrowpike.example",
-      "url": "https://morrowpike.example",
-      "description": "Morrow & Pike makes billing software.",
-      "founded": 2022,
-      "headcount": 23,
-      "city": "Bristol",
-      "country": "United Kingdom",
-      "raised": 5500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-09-12",
-      "linkedin": "https://www.linkedin.com/company/morrow-pike-sample",
-      "status": "unclear",
-      "sells": "Usage-based billing software",
-      "fit": 51,
-      "fitBase": 51,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [
-        {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "unclear",
-          "quote": null,
-          "url": null
-        },
-        {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
-          "verdict": "unclear",
-          "quote": null,
-          "url": null
-        },
-        {
-          "rule": "Names customers in at least two European countries",
-          "verdict": "pass",
-          "quote": "Customers in the UK, Germany and the Netherlands.",
-          "url": "https://morrowpike.example/customers"
-        }
-      ],
-      "extras": [
-        {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
-          "quote": null,
-          "url": null
-        }
-      ],
-      "why": "Morrow & Pike sells billing software, used by finance and engineering alike. The site does not say which team owns it.",
-      "leftOutReason": null,
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
-        {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        },
-        {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
-          "verdict": "fail",
-          "quote": null,
-          "url": null
-        }
-      ]
-    },
-    {
-      "key": "sundial",
-      "name": "Sundial Ledger",
-      "domain": "sundialledger.example",
-      "url": "https://sundialledger.example",
-      "description": "Sundial Ledger is bookkeeping for small companies.",
+      "key": "lindy",
+      "name": "Lindy",
+      "domain": "lindy.ai",
+      "url": "https://lindy.ai",
+      "description": "Lindy is the AI teammate that does real work for your whole team. It lives in your Slack, connects to all your tools, and learns your business from the messages and meetings around it — then handles the multi-step work that normally eats an afternoon: investigations, reports, decks, dashboards, CRM updates. It always asks before it changes anything.\n\nFounded in San Francisco, Lindy is backed by Series B funding and trusted by thousands of teams. We're building the layer between powerful AI models and the work people actually do.",
       "founded": 2023,
-      "headcount": 19,
-      "city": "Helsinki",
-      "country": "Finland",
-      "raised": 4500000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-10-01",
-      "linkedin": "https://www.linkedin.com/company/sundial-ledger-sample",
-      "status": "unclear",
-      "sells": "Bookkeeping for small companies",
-      "fit": 47,
-      "fitBase": 62,
-      "builtWith": "In-house",
+      "headcount": 32,
+      "city": "San Francisco",
+      "country": "United States",
+      "raised": 50150000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2023-09-01",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI work teammate automating business tasks for teams",
+      "fit": 88,
+      "builtWith": "Not seen",
       "builtWithQuote": null,
       "builtWithUrl": null,
       "rules": [
         {
-          "rule": "Sells software whose main users are finance teams (CFO, controller, FP&A)",
-          "verdict": "unclear",
-          "quote": "Bookkeeping for founders and their accountants.",
-          "url": "https://sundialledger.example/"
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Text Lindy anytime over iMessage",
+          "url": "https://www.lindy.ai/pricing"
         },
         {
-          "rule": "Its product connects to its customers' bank accounts or accounting system",
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
           "verdict": "pass",
-          "quote": "Your bank transactions arrive every morning.",
-          "url": "https://sundialledger.example/features"
+          "quote": "Marked paid in QuickBooks",
+          "url": "https://www.lindy.ai/"
         },
         {
-          "rule": "Names customers in at least two European countries",
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
           "verdict": "pass",
-          "quote": "Used in Finland and Estonia.",
-          "url": "https://sundialledger.example/customers"
+          "quote": "Credits pooled across your whole team",
+          "url": "https://www.lindy.ai/pricing"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Slack-native teammate in threads + mentions",
+          "url": "https://www.lindy.ai/pricing"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Scheduled routines",
+          "url": "https://www.lindy.ai/pricing"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start with $50 in free credits.",
+          "url": "https://www.lindy.ai/pricing"
         }
       ],
       "extras": [
         {
-          "id": "c_free_trial",
-          "label": "Free trial",
-          "value": "Yes",
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "iMessage, plus Slack",
+          "quote": "Text Lindy anytime over iMessage",
+          "url": "https://www.lindy.ai/pricing"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, HubSpot, QuickBooks, Google Calendar, Slack, 3,000+ integrations",
+          "quote": "3,000+ integrations",
+          "url": "https://www.lindy.ai/pricing"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
           "quote": null,
-          "url": null
+          "url": null,
+          "tried": "research"
         }
       ],
-      "why": "Sundial Ledger may sell to founders more than finance teams; its pages speak to both.",
+      "why": "Lindy is a strong fit because it offers a text-based iMessage assistant that takes real actions in tools like HubSpot, QuickBooks, and Gmail, and it sells to teams. It passes all three must-have rules and all three nice-to-have rules, with a free credit trial and scheduled routines. The pages do not name the messaging infrastructure vendor, so that part stays open.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": "strong"
+    },
+    {
+      "key": "martin",
+      "name": "Martin (YC S23)",
+      "domain": "trymartin.com",
+      "url": "https://trymartin.com",
+      "description": "Meet Martin, your AI butler. Martin builds a personal relationship with you over time and understands what matters most. Speak with Martin in our app, text him, or email him. Martin can get to know you, see your calendar and inbox, and proactively finds ways to help—he’ll ask how your day went, brief you on upcoming meetings, and send you news updates you care about. He's patient, charming, and always by your side.",
+      "founded": 2023,
+      "headcount": 13,
+      "city": "Mountain View",
+      "country": "United States",
+      "raised": 2625000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2025-01-30",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI personal assistant for individuals, reachable by text",
+      "fit": 85,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Text Martin.",
+          "url": "https://www.trymartin.com/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Martin can to search your inbox, read emails, and draft replies.",
+          "url": "https://www.trymartin.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Your personal",
+          "url": "https://www.trymartin.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Slack Martin.",
+          "url": "https://www.trymartin.com/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Unlimited proactive actions",
+          "url": "https://www.trymartin.com/pricing"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "7 days free. Cancel Anytime.",
+          "url": "https://www.trymartin.com/pricing"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "Text (type unnamed), Slack, email",
+          "quote": "Text Martin.",
+          "url": "https://www.trymartin.com/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Slack, email inbox, calendar, to-do list",
+          "quote": "Let Martin manage your inbox, calendar, and to-do list.",
+          "url": "https://www.trymartin.com/pricing"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Martin is a personal AI assistant that texts, calls, and emails users, and acts on their inbox, calendar, and Slack. It meets all three MUST rules and most NICE rules, with a 7-day free trial and simple pricing. The pages do not name the messaging provider or the specific text channels, and Gmail is not named.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": "strong"
+    },
+    {
+      "key": "ollie_ai",
+      "name": "Ollie AI",
+      "domain": "ollie.ai",
+      "url": "https://ollie.ai",
+      "description": "Ollie is the world’s first Family AI—built to lighten the mental load of parenthood.\nBacked by Khosla Ventures and AI2, we’re building intelligent support for the invisible work families do every day.",
+      "founded": 2023,
+      "headcount": 10,
+      "city": "San Diego",
+      "country": "United States",
+      "raised": 7500000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2026-09-01",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "Text-based AI assistant for busy families' everyday tasks",
+      "fit": 85,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "our text-based assistant delivered via SMS, MMS, RCS, and iMessage",
+          "url": "https://ollie.ai/privacy-policy/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "want me to add it to your calendar?",
+          "url": "https://ollie.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Your personal assistant for everyday life",
+          "url": "https://ollie.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "email providers (such as Gmail and Outlook)",
+          "url": "https://ollie.ai/privacy-policy/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Ollie remembers what matters, keeps you on track",
+          "url": "https://ollie.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Free to get started.",
+          "url": "https://ollie.ai/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "SMS, MMS, RCS, iMessage",
+          "quote": "our text-based assistant delivered via SMS, MMS, RCS, and iMessage",
+          "url": "https://ollie.ai/privacy-policy/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Outlook, Google Calendar, Outlook Calendar, Apple Calendar",
+          "quote": "calendar services (such as Google Calendar, Outlook Calendar, and Apple Calendar)",
+          "url": "https://ollie.ai/privacy-policy/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Ollie is a consumer text-based personal assistant for families that connects to Gmail and calendars and takes actions on them. It meets all three must-have rules and all three nice-to-have rules, with a free tier and simple monthly pricing.",
       "leftOutReason": null,
       "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": [
+      "rating": null
+    },
+    {
+      "key": "ordaily",
+      "name": "Ordaily",
+      "domain": "ordaily.ai",
+      "url": "https://ordaily.ai",
+      "description": "Ordaily is a PA for your admin that lives in WhatsApp. Instead of you remembering to ask, it tells you what needs you: every morning you get a briefing (as text, a voice note or a PDF) with the emails waiting on you, today's meetings, invites, Slack, tasks and reminders, plus a Sunday week-ahead.\n\nReply with a voice note or a line of text and Ordaily drafts the email, books or moves the meeting, or sets the reminder. Nothing that goes to someone else is sent without your yes, and you have 30 seconds to undo.\n\nIt connects to Gmail and Google Calendar, Slack, ClickUp and Fireflies. Outlook, WhatsApp groups and more are coming soon. Setup takes about 3 minutes.\n\nOrdaily is an AI PA (personal assistant) for business owners and solo professionals. Built in Cape Town and hosted in Johannesburg. Built for POPIA. Your content is never used to train AI. R999 a month in early access, cancel any time.",
+      "founded": 2026,
+      "headcount": 7,
+      "city": "Cape Town",
+      "country": "South Africa",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "WhatsApp AI assistant for business owners and solo professionals",
+      "fit": 85,
+      "builtWith": "Meta",
+      "builtWithQuote": "Your private WhatsApp chat with Ordaily runs on Meta’s WhatsApp Business Platform.",
+      "builtWithUrl": "https://ordaily.ai/legal/privacy-policy",
+      "rules": [
         {
-          "id": "pb_fit_upload",
-          "text": "Asks customers to upload bank statements by hand",
-          "weight": 20,
-          "verdict": "fail",
+          "rule": "Offers an AI assistant that users chat with via text messaging",
+          "verdict": "pass",
+          "quote": "Ordaily is an AI PA (personal assistant) in WhatsApp for business owners and solo professionals.",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "It handles your email, calendar and task admin, and sends nothing without your yes.",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "for business owners and solo professionals",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Gmail, Google Calendar, Outlook mail, Microsoft Calendar and Fireflies today.",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "I'll remind you to call the bank on Monday 23 Nov, 16:00 (SAST).",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "unclear",
+          "quote": "Nothing is charged until the last step.",
+          "url": "https://ordaily.ai/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp only",
+          "quote": "Ordaily is an AI PA (personal assistant) in WhatsApp",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Google Calendar, Outlook, Fireflies, Slack (beta)",
+          "quote": "Gmail, Google Calendar, Outlook mail, Microsoft Calendar and Fireflies today.",
+          "url": "https://ordaily.ai/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": "Nango, self-hosted, for Slack and ClickUp",
+          "quote": "Nango (self-hosted by Ordaily on our own infrastructure): carries your Slack and ClickUp connections.",
+          "url": "https://ordaily.ai/legal/privacy-policy"
+        }
+      ],
+      "why": "Ordaily is a WhatsApp-based assistant that acts on Gmail, Google Calendar and other accounts, aimed at business owners and solo professionals, so it matches the core requirements. Free trial or simple consumer pricing is not stated on the pages, and Slack and Teams are still in beta.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "pally",
+      "name": "Pally (YC S25)",
+      "domain": "pally.com",
+      "url": "https://pally.com",
+      "description": "Pally is your personal assistant that lives in your texts. Stop leaving people on read, let Pally reply for you, do your work, and save you time. ",
+      "founded": 2024,
+      "headcount": 18,
+      "city": "San Francisco",
+      "country": "United States",
+      "raised": null,
+      "lastRound": "Seed",
+      "lastRoundDate": "2026-08-01",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "Texting AI assistant for individuals to handle personal tasks",
+      "fit": 85,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Just text Pally.",
+          "url": "https://pally.com/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "It remembers, books, chases and calls.",
+          "url": "https://pally.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Your ownpersonal assistant.",
+          "url": "https://pally.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "unclear",
           "quote": null,
           "url": null
         },
         {
-          "id": "pb_fit_small",
-          "text": "Sells mainly to companies with fewer than 20 staff",
-          "weight": -15,
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
           "verdict": "pass",
-          "quote": "Bookkeeping for founders and their accountants.",
-          "url": "https://sundialledger.example"
+          "quote": "It remembers, books, chases and calls.",
+          "url": "https://pally.com/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "You take the credit. **Free.**",
+          "url": "https://pally.com/"
         }
-      ]
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "iMessage, WhatsApp, Telegram, SMS",
+          "quote": "or message Pally on Telegram",
+          "url": "https://pally.com/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Email, calendar, contacts, files, banking, work apps",
+          "quote": "Data from accounts and devices you connect, such as email, calendar, contacts, files",
+          "url": "https://pally.com/privacy"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Pally is a consumer personal assistant you text over iMessage, WhatsApp, or Telegram, and it acts on connected email and calendar. It is free and has memory and follow-up features, but the pages name no specific Gmail, Slack, or CRM integrations and do not identify the messaging vendor.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": null
     },
     {
-      "key": "coinwick",
-      "name": "Coinwick",
-      "domain": "coinwick.example",
-      "url": "https://coinwick.example",
-      "description": "Coinwick: crypto savings app for consumers.",
-      "founded": 2020,
-      "headcount": 61,
-      "city": "Lisbon",
-      "country": "Portugal",
-      "raised": 18000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-07-08",
-      "linkedin": "https://www.linkedin.com/company/coinwick-sample",
-      "status": "left_out",
-      "sells": "Crypto savings app for consumers",
-      "fit": 22,
-      "fitBase": 22,
-      "builtWith": "Not named",
+      "key": "pinechat",
+      "name": "PineChat",
+      "domain": "pinechat.ai",
+      "url": "https://pinechat.ai",
+      "description": "For client-facing teams, revenue leaks in two places: new prospects who drop off because follow-ups were delayed, and existing accounts that drift away because context was buried in a notebook or email thread.\n\nCRMs are static databases. They record what happened after the fact, but do nothing to help a team member in the field right now.\n\nPineChat is the proactive relationship teammate for client-facing teams, delivered entirely inside WhatsApp.\n\nConnecting to your team’s email, calendar, and meeting notes, PineChat captures the unscripted relationship signal that never makes it into a CRM field. Instead of waiting to be prompted, PineChat speaks first:\n\n1. Pre-meeting intelligence: Pushes 15-second briefs to WhatsApp 15 minutes before a call, highlighting past promises, key context, and open items.\n\n2. Post-meeting momentum: Takes a quick voice note after a meeting and drafts the follow-up email in the user’s exact voice.\n\n3. Proactive retention: Flags going-cold accounts and manages commitment tasks so no client promise gets dropped.\n\nZero new dashboards to learn. Zero training required. Your team gets instant context where they already operate.\n\nTrust & Security: ISO 27001 cert",
+      "founded": 2025,
+      "headcount": 3,
+      "city": "Cape Town",
+      "country": "South Africa",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "Proactive AI sales-follow-up teammate in WhatsApp for client-facing teams",
+      "fit": 82,
+      "builtWith": "Not seen",
       "builtWithQuote": null,
       "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Sells to consumers, not finance teams",
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Works in WhatsApp today.",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Email, calendar and CRM.",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "A proactive AI teammate 100% dedicated to helping you close deals.",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Connect your accounts",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Research, meeting prep, notes, drafts, reminders, scheduled tasks.",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Free to start · No credit card",
+          "url": "https://pinechat.ai/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp only (Slack in alpha)",
+          "quote": "Works in WhatsApp today. Slack in alpha. Microsoft Teams next.",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Outlook, Google Calendar, Salesforce, HubSpot, Pipedrive, Slack",
+          "quote": "Connect your accounts",
+          "url": "https://pinechat.ai/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "PineChat passes all six rules: it runs an AI assistant in WhatsApp, acts on email, calendar and CRM, sends reminders, and offers a free start. The pages do not name its messaging provider, and only WhatsApp is live today.",
+      "leftOutReason": null,
       "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
+      "rating": null
     },
     {
-      "key": "parcelpay",
-      "name": "Parcelpay",
-      "domain": "parcelpay.example",
-      "url": "https://parcelpay.example",
-      "description": "Parcelpay: buy now, pay later for online shoppers.",
-      "founded": 2019,
-      "headcount": 120,
-      "city": "Berlin",
-      "country": "Germany",
-      "raised": 48000000,
-      "lastRound": "Series B",
-      "lastRoundDate": "2026-01-15",
-      "linkedin": "https://www.linkedin.com/company/parcelpay-sample",
-      "status": "left_out",
-      "sells": "Buy now, pay later for online shoppers",
-      "fit": 18,
-      "fitBase": 18,
-      "builtWith": "Not named",
+      "key": "wtmf",
+      "name": "WTMF",
+      "domain": "wtmf.ai",
+      "url": "https://wtmf.ai",
+      "description": "Say it once, consider it done.\n\nWTMF is the personal assistant that asks before it acts. It works across your mail, calendar, chats and the tools you use. It learns your people and your voice, runs your routines and does the legwork, while you stay in charge of anything that sends, spends or books.\n\nWhat it does\n• A morning brief every weekday: what's on, who's waiting, what needs you\n• Drafts replies in your voice and preps you for meetings\n• Learns your people: who's a client, who's family, and how each one likes to hear from you\n• One assistant for home and one for work, kept separate\n• Works in Gmail, Google Calendar, Notion, Slack, Linear, GitHub, Asana, QuickBooks and 50+ more apps\n• Reach it in the iPhone and Android apps, on the web, or on WhatsApp\n\nBuilt to earn your trust\n• It asks first. Nothing sends, spends or books without your OK, unless you write a rule that says otherwise.\n• A minute to undo. Approved messages are held for sixty seconds before they go out.\n• Never trains a model. By default, nothing you connect or say is used to train AI, ours or our providers'.\n• You see everything. Every fact it remembers is listed and editable. Disconnect any app or delete it al",
+      "founded": 2025,
+      "headcount": 5,
+      "city": "San Francisco",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "Personal AI assistant for individuals and teams",
+      "fit": 82,
+      "builtWith": "Meta",
+      "builtWithQuote": "Meta (WhatsApp) carries your messages if you talk to WTMF on WhatsApp.",
+      "builtWithUrl": "https://wtmf.ai/privacy-policy",
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "or just text it on WhatsApp, iMessage or Slack",
+          "url": "https://wtmf.ai/welcome"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "it acts in a connected app (sending, booking, changing something) only after you approve that action.",
+          "url": "https://wtmf.ai/privacy-policy"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "The personal assistant that asks before it acts.",
+          "url": "https://wtmf.ai/welcome"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "such as Gmail, Google Calendar, Google Drive, Outlook, Slack, Notion or HubSpot.",
+          "url": "https://wtmf.ai/privacy-policy"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Remembers the birthdays",
+          "url": "https://wtmf.ai/welcome"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "WTMF is free for everyone, with no card needed.",
+          "url": "https://wtmf.ai/welcome"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, iMessage, Slack",
+          "quote": "or just text it on WhatsApp, iMessage or Slack",
+          "url": "https://wtmf.ai/welcome"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Google Calendar, Slack, Notion, HubSpot, Google Drive",
+          "quote": "such as Gmail, Google Calendar, Google Drive, Outlook, Slack, Notion or HubSpot.",
+          "url": "https://wtmf.ai/privacy-policy"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "WTMF is a consumer-style personal and work assistant that texts over WhatsApp, iMessage or Slack and acts in connected apps only after approval. It meets all three must-have rules and most nice-to-haves, and it is free with no card needed, though the pages do not name a dedicated SMS or iMessage vendor.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "dana",
+      "name": "Dana",
+      "domain": "heydana.ai",
+      "url": "https://heydana.ai",
+      "description": "Your life, handled.\n\nDana is a personal assistant who lives in your messages. Save her as a contact in iMessage or WhatsApp, then send a text, a photo or a voice note.\n\nDana doesn’t just answer, she does. She moves the meeting, books the table, plans the trip, pays the bill and fills in the form. When it’s done, she shows you the proof: the confirmation, the receipt, the new time on your calendar.\n\nShe works for you. Dana connects to the inbox, calendar and apps you already use, and she checks with you before anything counts. Nothing sends, books or spends without your say.\n\nLess chatting. More doing.\n\nGet your Dana at heydana.ai.",
+      "founded": 2026,
+      "headcount": 2,
+      "city": "New York",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "Personal AI assistant over iMessage/WhatsApp for individuals",
+      "fit": 80,
+      "builtWith": "Not seen",
       "builtWithQuote": null,
       "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Series B, not in your stages",
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Right in WhatsApp or iMessage.",
+          "url": "https://heydana.ai/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Gmail send access to send emails or replies on your behalf",
+          "url": "https://heydana.ai/privacy"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Your personal AI assistant.",
+          "url": "https://heydana.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Gmail send access to send emails or replies on your behalf",
+          "url": "https://heydana.ai/privacy"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Proactive help. Nothing sends, books, or spends without your OK.",
+          "url": "https://heydana.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "unclear",
+          "quote": "Early access",
+          "url": "https://heydana.ai/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "iMessage, WhatsApp",
+          "quote": "Right in WhatsApp or iMessage.",
+          "url": "https://heydana.ai/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Google Calendar, Google Docs",
+          "quote": "Gmail send access to send emails or replies on your behalf",
+          "url": "https://heydana.ai/privacy"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Dana is a consumer personal assistant that works through iMessage and WhatsApp and acts on Gmail, Google Calendar and Docs with the user's approval. It is in early access and the pages show no pricing or trial, and they do not name the messaging provider.",
+      "leftOutReason": null,
       "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
+      "rating": null
     },
     {
-      "key": "hearthloan",
-      "name": "Hearthloan",
-      "domain": "hearthloan.example",
-      "url": "https://hearthloan.example",
-      "description": "Hearthloan: mortgage app for first-time buyers.",
-      "founded": 2019,
-      "headcount": 85,
-      "city": "London",
-      "country": "United Kingdom",
-      "raised": 21000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-06-20",
-      "linkedin": "https://www.linkedin.com/company/hearthloan-sample",
-      "status": "left_out",
-      "sells": "Mortgage app for first-time buyers",
-      "fit": 15,
-      "fitBase": 15,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Sells to consumers, not finance teams",
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
-    },
-    {
-      "key": "brokeo",
-      "name": "Brokeo",
-      "domain": "brokeo.example",
-      "url": "https://brokeo.example",
-      "description": "Brokeo: stock trading app for retail investors.",
-      "founded": 2018,
-      "headcount": 140,
-      "city": "Amsterdam",
-      "country": "Netherlands",
-      "raised": 60000000,
-      "lastRound": "Series C",
-      "lastRoundDate": "2025-11-30",
-      "linkedin": "https://www.linkedin.com/company/brokeo-sample",
-      "status": "left_out",
-      "sells": "Stock trading app for retail investors",
-      "fit": 12,
-      "fitBase": 12,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Series C, not in your stages",
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
-    },
-    {
-      "key": "mintleaf",
-      "name": "Mintleaf Cards",
-      "domain": "mintleaf.example",
-      "url": "https://mintleaf.example",
-      "description": "Mintleaf Cards: corporate cards for finance teams.",
-      "founded": 2018,
-      "headcount": 210,
-      "city": "Dublin",
-      "country": "Ireland",
-      "raised": 72000000,
-      "lastRound": "Series C",
-      "lastRoundDate": "2026-02-02",
-      "linkedin": "https://www.linkedin.com/company/mintleaf-cards-sample",
-      "status": "left_out",
-      "sells": "Corporate cards for finance teams",
-      "fit": 34,
-      "fitBase": 34,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Series C, not in your stages",
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
-    },
-    {
-      "key": "orchardpay",
-      "name": "Orchard Pay",
-      "domain": "orchardpay.example",
-      "url": "https://orchardpay.example",
-      "description": "Orchard Pay: payroll for finance teams in asia.",
-      "founded": 2021,
-      "headcount": 52,
-      "city": "Singapore",
-      "country": "Singapore",
-      "raised": 12000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2026-04-10",
-      "linkedin": "https://www.linkedin.com/company/orchard-pay-sample",
-      "status": "left_out",
-      "sells": "Payroll for finance teams in Asia",
-      "fit": 30,
-      "fitBase": 30,
-      "builtWith": "Not named",
-      "builtWithQuote": null,
-      "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Based in Singapore",
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
-    },
-    {
-      "key": "fablefund",
-      "name": "Fablefund",
-      "domain": "fablefund.example",
-      "url": "https://fablefund.example",
-      "description": "Fablefund: savings goals app for families.",
-      "founded": 2024,
-      "headcount": 14,
-      "city": "Paris",
-      "country": "France",
-      "raised": 2500000,
+      "key": "howie",
+      "name": "Howie",
+      "domain": "howie.com",
+      "url": "https://howie.com",
+      "description": "Howie is the state-of-the-art email based scheduling assistant. he doesn't promise to do a lot of things, but the things he does, he does with the intuition and accuracy of a human EA. If you schedule lots of external meetings via email, Howie will save you a ton of time.",
+      "founded": null,
+      "headcount": 18,
+      "city": "Seattle",
+      "country": "United States",
+      "raised": 7000000,
       "lastRound": "Seed",
-      "lastRoundDate": "2026-05-19",
-      "linkedin": "https://www.linkedin.com/company/fablefund-sample",
-      "status": "left_out",
-      "sells": "Savings goals app for families",
-      "fit": 10,
-      "fitBase": 10,
-      "builtWith": "Not named",
+      "lastRoundDate": "2025-10-22",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI email scheduling assistant for busy professionals and teams",
+      "fit": 80,
+      "builtWith": "Not seen",
       "builtWithQuote": null,
       "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Seed, not in your stages",
-      "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Schedules meetings over email and text",
+          "url": "https://howie.com/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Howie works your inbox and calendar to protect your time",
+          "url": "https://howie.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Put Howie on your team.",
+          "url": "https://howie.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Works across tools like Granola, Linear, Notion, and Todoist",
+          "url": "https://howie.com/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Manages reminders, todos, and follow-ups",
+          "url": "https://howie.com/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start for free",
+          "url": "https://howie.com/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "Email and text (no specific channel named)",
+          "quote": "Schedules meetings over email and text",
+          "url": "https://howie.com/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Email, calendar, Granola, Linear, Notion, Todoist",
+          "quote": "Works across tools like Granola, Linear, Notion, and Todoist",
+          "url": "https://howie.com/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Howie fits well: it works a user's inbox and calendar, schedules over email and text, and covers Notion and reminders. The pages do not name the messaging provider, and text-channel detail is vague.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": null
     },
     {
-      "key": "tollgate",
-      "name": "Tollgate Tax",
-      "domain": "tollgate.example",
-      "url": "https://tollgate.example",
-      "description": "Tollgate Tax: sales tax software for finance teams.",
-      "founded": 2021,
-      "headcount": 40,
-      "city": "Toronto",
-      "country": "Canada",
-      "raised": 9000000,
-      "lastRound": "Series A",
-      "lastRoundDate": "2025-10-28",
-      "linkedin": "https://www.linkedin.com/company/tollgate-tax-sample",
-      "status": "left_out",
-      "sells": "Sales tax software for finance teams",
-      "fit": 28,
-      "fitBase": 28,
-      "builtWith": "Not named",
+      "key": "hyv",
+      "name": "Hyv",
+      "domain": "hyv.me",
+      "url": "https://hyv.me",
+      "description": "Hyv (pronounced \"hive\") is a personal AI agent in your private WhatsApp or Telegram chat. There is no new app to install. You say what should happen, and Hyv works out the right next move.\n\nWhat Hyv does today:\n- Calls a business for you, such as a clinic or a restaurant, and reports back in the chat.\n- Drafts email and calendar invites, and sets reminders, through your own Google account.\n- Opens a contact's WhatsApp chat with a draft typed in. You press Send.\n- Finds products from online stores in India and builds a cart. You pay on the store's own page.\n- Asks people you trust for what you need, and introduces two people only when both say yes.\n\nHyv asks before anything that affects another person or costs money. It is invite-only for now: request an invite at hyv.me.\n\nHyv is pronounced \"hive\". The address is hyv.me, spelled H-Y-V.",
+      "founded": null,
+      "headcount": 6,
+      "city": "Dubai",
+      "country": "United Arab Emirates",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "Personal AI agent in WhatsApp and Telegram for individuals",
+      "fit": 80,
+      "builtWith": "Not seen",
       "builtWithQuote": null,
       "builtWithUrl": null,
-      "rules": [],
-      "extras": [],
-      "why": null,
-      "leftOutReason": "Based in Canada",
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Your AI agent in WhatsApp and Telegram",
+          "url": "https://hyv.me/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Drafts replies and invites through your own Google account.",
+          "url": "https://hyv.me/features"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Hyv is a personal AI agent in your private WhatsApp or Telegram chat.",
+          "url": "https://hyv.me/features"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Gmail, Calendar or Drive, on purpose through a consent link.",
+          "url": "https://hyv.me/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "One-off or recurring, set in plain words.",
+          "url": "https://hyv.me/features"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, Telegram",
+          "quote": "Your AI agent in WhatsApp and Telegram",
+          "url": "https://hyv.me/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Google Calendar, Drive, GitHub",
+          "quote": "Gmail, Calendar or Drive, on purpose through a consent link.",
+          "url": "https://hyv.me/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": "Google (Gmail, Calendar, Drive)",
+          "quote": "Gmail, Calendar or Drive, on purpose through a consent link.",
+          "url": "https://hyv.me/"
+        }
+      ],
+      "why": "Hyv matches the core requirements: it is a personal assistant that runs in WhatsApp and Telegram and connects to Gmail and Google Calendar. It is invite-only, the pages give no pricing or free trial, and the team is small (6 people), so it is an early-stage fit to verify.",
+      "leftOutReason": null,
       "stage": "new",
-      "rating": null,
-      "ratingWhy": null,
-      "fitRules": null
+      "rating": null
+    },
+    {
+      "key": "rings_ai",
+      "name": "Rings AI",
+      "domain": "getrings.ai",
+      "url": "https://getrings.ai",
+      "description": "Rings AI is a personal assistant to make you shine at work.\n\nPrepare better meetings, unblock your team, and record your impact. Connect your email, files, calendars, and project updates so your assistant can prepare work with the context it needs.\n\nKeep tasks, goals, and preferences connected between conversations. Give Rings AI a task or recurring responsibility, and talk to it in the channels you already use.\n\nBuilt for individuals and teams, with scoped app permissions, action approvals, budget controls, and isolated agent environments.\n\nBuilt by monday.com Agent Labs.\n\nGet started at https://getrings.ai",
+      "founded": null,
+      "headcount": 2,
+      "city": "Tel Aviv",
+      "country": "Israel",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI work assistant for individuals and teams, managing email, meetings, and updates",
+      "fit": 80,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Message the same assistant through Slack, WhatsApp, or Telegram",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Rings wants to send an email for you",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Prepare better meetings, unblock your team, and record your impact",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "1,500+ Apps. One connected agent.",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Rings AI checks missing inputs, reminds colleagues, and prepares recurring updates.",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start free. No credit card needed.",
+          "url": "https://getrings.ai/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "Slack, WhatsApp, Telegram",
+          "quote": "Message the same assistant through Slack, WhatsApp, or Telegram",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Slack, Notion, HubSpot, Salesforce, Google Calendar",
+          "quote": "1,500+ Apps. One connected agent.",
+          "url": "https://getrings.ai/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Rings AI is a personal and team work assistant that chats through Slack, WhatsApp, and Telegram and acts on connected email, calendar, and CRM accounts. It meets all three must-have rules and most nice-to-haves, but the pages do not name the messaging infrastructure provider and do not mention SMS or iMessage.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "catch",
+      "name": "Catch",
+      "domain": "catchagent.ai",
+      "url": "https://catchagent.ai",
+      "description": "Catch is the trusted AI Executive Assistant that actually gets work done.\n\nNo new apps to learn. No prompts to master. Just text, call, email, or message Catch on Slack, WhatsApp, or wherever you already work.\n\nCatch handles scheduling, inbox management, follow-ups, reminders, meeting preparation, and the countless administrative tasks that consume your day. It's designed to feel less like software and more like having a reliable executive assistant by your side.\n\nSecurity, privacy, and trust are built into everything we do. Catch works across your existing tools while keeping your information protected and under your control.\n\nOur mission is simple: remove admin work from people's lives. \n",
+      "founded": 2025,
+      "headcount": 8,
+      "city": "Dover",
+      "country": "United States",
+      "raised": 5000000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2026-09-01",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI executive assistant for scheduling, email, calls, travel",
+      "fit": 78,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "WhatsApp, Slack, email, all of it.",
+          "url": "https://www.catchagent.ai/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Your AI assistant for email, scheduling, travel, and calls.",
+          "url": "https://www.catchagent.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Your AI assistant for email, scheduling, travel, and calls.",
+          "url": "https://www.catchagent.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Get Started With",
+          "url": "https://www.catchagent.ai/security"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Proactive updates",
+          "url": "https://www.catchagent.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start with a 10-day free trial. Cancel anytime.",
+          "url": "https://www.catchagent.ai/security"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, phone calls, email",
+          "quote": "WhatsApp, Slack, email, all of it.",
+          "url": "https://www.catchagent.ai/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Google (Gmail), Microsoft Outlook, Slack (coming soon)",
+          "quote": "Slack (Coming Soon)",
+          "url": "https://www.catchagent.ai/security"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Catch is an AI assistant for scheduling, email, calls and travel, aimed at founders and professionals, and it offers a 10-day free trial. It meets all three must-have rules and most nice-to-haves, though the pages do not name its messaging provider.",
+      "leftOutReason": null,
+      "stage": "kept",
+      "rating": null
+    },
+    {
+      "key": "canvas_ai",
+      "name": "Canvas AI",
+      "domain": "getsketch.ai",
+      "url": "https://getsketch.ai",
+      "description": "Canvas Labs is an AI research and R&D company that has been experimenting with artificial intelligence since the early days of ChatGPT. We operate as a builder's lab — running moonshot projects, testing new ideas, and continuously launching products at the intersection of AI and real-world work.\n\nWe have two products currently in market:\nCanvas AI — an AI workflow builder designed to connect and automate the tools modern teams already use, with deep integrations across the stack.\n\nSketch — our flagship product. An open-source, self-hosted AI work assistant that lives inside Slack, WhatsApp, and Telegram. Think of it as an openclaw for your business — 3,000+ integrations.\n\n",
+      "founded": 2022,
+      "headcount": 11,
+      "city": "Bengaluru",
+      "country": "India",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI office assistant in Slack and WhatsApp for teams",
+      "fit": 72,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Slack, WhatsApp, Email, every channel included",
+          "url": "https://getsketch.ai/pricing"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Sketch follows up.",
+          "url": "https://getsketch.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "for remote teams",
+          "url": "https://getsketch.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Slack · Gmail · Google Calendar · Google Drive · Notion",
+          "url": "https://getsketch.ai/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Unlimited workflows and scheduled tasks",
+          "url": "https://getsketch.ai/pricing"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start on our cloud with credits on the house.",
+          "url": "https://getsketch.ai/pricing"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, plus Slack and Email",
+          "quote": "Slack, WhatsApp, Email, every channel included",
+          "url": "https://getsketch.ai/pricing"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Slack, Gmail, Google Calendar, Drive, Notion, Zoho CRM, more",
+          "quote": "Slack · Gmail · Google Calendar · Google Drive · Notion · ClickUp · Linear · Zoho CRM · WhatsApp",
+          "url": "https://getsketch.ai/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Sketch matches the core requirements: it runs inside WhatsApp and Slack, acts on Gmail, Calendar, Notion and Zoho CRM, and is built for remote teams. It has a free starting tier, but the pages do not name the messaging infrastructure provider and the product is framed as an AI office rather than a pure text-chat assistant.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "xtrac_ai",
+      "name": "xTrac AI",
+      "domain": "xtrac.app",
+      "url": "https://xtrac.app",
+      "description": "xTrac is an AI companion for every human.\n\nBuilt to understand how you work, xTrac is a personal, team, and enterprise-ready AI assistant that helps you think better, stay organized, and get things done—without friction, complexity, or limits.\n\nAt its core, xTrac adapts to you. Whether you’re managing your day, collaborating with a team, or running a company, xTrac works where you already work and communicates the way you already do.\n\nFrom conversations to execution, xTrac turns intent into action.\n\nWhat xTrac Does\n\n• Your personal AI assistant that understands your context, preferences, and working style\n• Always with you across WhatsApp, Telegram, Slack, web, iOS, and Android\n• Remembers what matters, carrying context across conversations\n• Gets things done—planning, research, writing, organizing, and execution\n• Privacy-first by design, with full control over your data\n• Ready in minutes, with no training or setup required\n\nBuilt for How You Work\n\nxTrac is designed for individuals, teams, and enterprises—scaling naturally as your needs grow. There are no new tools to learn and no context switching. Your assistant lives where you already chat and works the moment you start talkin",
+      "founded": 2025,
+      "headcount": 10,
+      "city": "Mysuru",
+      "country": "India",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI employee teams for businesses: sales, support, ops, finance.",
+      "fit": 72,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Official WhatsApp Business: sales, support and reminders, always on.",
+          "url": "https://xtrac.app/pricing"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Mail, calendar, docs and sheets. Your agents work inside both suites.",
+          "url": "https://xtrac.app/pricing"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "She acts on your behalf, solo founder to global enterprise",
+          "url": "https://xtrac.app/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Works with the tools your business already runs on",
+          "url": "https://xtrac.app/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Reminders kept, renewals watched, better prices hunted down — end to end.",
+          "url": "https://xtrac.app/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start free for 7 days",
+          "url": "https://xtrac.app/pricing"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, Instagram, any email",
+          "quote": "Official WhatsApp Business: sales, support and reminders, always on.",
+          "url": "https://xtrac.app/pricing"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Slack, Salesforce, Microsoft 365, Google Workspace",
+          "quote": "Mail, calendar, docs and sheets. Your agents work inside both suites.",
+          "url": "https://xtrac.app/pricing"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "All three MUST rules pass: it offers WhatsApp and email/calendar/docs actions, and it targets solo users through enterprises. It also has a 7-day free trial, memory, and reminders, though its messaging infrastructure provider is not named and its pricing is business-focused.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "dexi",
+      "name": "Dexi",
+      "domain": "dexi-ai.com",
+      "url": "https://dexi-ai.com",
+      "description": "Dexi, short for the Latin root \"Dexter\" meaning \"right hand,\" is the iMessage native proactive AI agent that anticipates what you need before you ask. Think of an AI assistant that can help you find and handle all your everyday tasks, from business admin and portfolio management to daily reminders and even recurring homework. Dexi aims to be your personal assistant for all your daily life needs.\n\nDexi is currently being built by a tight founding team that includes 3 employee's from top FAANG companies and a former startup founder. We are currently raising so reach out if you have any questions or inquiries!",
+      "founded": null,
+      "headcount": 2,
+      "city": null,
+      "country": null,
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "iMessage AI assistant for individuals' email, calendar, and tasks",
+      "fit": 70,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Then text dexi like a friend.",
+          "url": "https://dexi-ai.com/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "It works on your behalf across the tools you connect — like Gmail, Google Calendar, and Slack",
+          "url": "https://dexi-ai.com/privacy"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Take a break and let dexi handle the rest.",
+          "url": "https://dexi-ai.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "like Gmail, Google Calendar, and Slack",
+          "url": "https://dexi-ai.com/privacy"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "I'll nudge you at 11 — after your run.",
+          "url": "https://dexi-ai.com/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "It’s free.",
+          "url": "https://dexi-ai.com/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "iMessage",
+          "quote": "routes conversations through Apple Messages and carrier networks",
+          "url": "https://dexi-ai.com/privacy"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Google Calendar, Slack, +50 more claimed",
+          "quote": "like Gmail, Google Calendar, and Slack",
+          "url": "https://dexi-ai.com/privacy"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": "Yes: Stripe",
+          "quote": "dexi's Stripe app is free and read-only: it lets dexi answer questions about your revenue",
+          "url": "https://dexi-ai.com/support"
+        }
+      ],
+      "why": "Dexi passes all six checks: it runs over iMessage, acts on Gmail, Google Calendar and Slack, and sends proactive reminders at no cost. The pages do not name its messaging infrastructure vendor, so the provider field stays empty.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "frontline",
+      "name": "Frontline",
+      "domain": "getfrontline.ai",
+      "url": "https://getfrontline.ai",
+      "description": "Most personal agents are built to understand you. Frontline is built to understand your company.\n\nOur agent maps your customers, products, deals, and partners into a system of record that updates itself from every WhatsApp chat, email and call. Then it puts that context to work: finding leads, running outbound and campaigns, joining meetings, and building agents, workflows, and apps. Founded in 2024, we serve 100+ customers across 6 countries, from fast-growing teams to enterprises, and are backed by Latitud and 500.\n",
+      "founded": 2024,
+      "headcount": 17,
+      "city": "San Francisco",
+      "country": "United States",
+      "raised": 535000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2026-03-01",
+      "linkedin": null,
+      "status": "passed",
+      "sells": "AI CRM and personal AI agent for sales teams",
+      "fit": 70,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Your personal AI agent, available on WhatsApp, Slack, and Teams.",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Email Sync (Gmail & Outlook)",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "A personal AI agent for every team member.",
+          "url": "https://www.getfrontline.ai/en"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Calendar Sync (Google & Outlook)",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Self-improving memory with configurable permissioning by admins",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start free, no credit card required.",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, Slack, Teams",
+          "quote": "Available on WhatsApp, Slack, Teams",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Outlook, Google/Outlook calendars, 50+ connectors",
+          "quote": "Email Sync (Gmail & Outlook)",
+          "url": "https://www.getfrontline.ai/en/pricing"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Frontline's personal agent runs on WhatsApp, Slack and Teams and syncs with Gmail and calendars, so it meets the core rules. It is aimed at teams and offers a free start, but the pages do not name the messaging provider.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "hania",
+      "name": "Hania",
+      "domain": "hania.ai",
+      "url": "https://hania.ai",
+      "description": "Most AI just answers. Hania finishes the job.\n\nMost AI bots forget you the moment the chat ends and cannot do anything beyond talk. Hania is different. It is the platform where you build your own AI workforce: describe the role in plain English, set the goals, guardrails, and knowledge, connect the tools, and the agent does the work, the way you would brief and manage a new hire.\n\nHania agents remember. They carry long-term memory and context, so they never start from zero. And they act. With more than 70 built-in tools (web search, image and video generation, Shopify, Stripe, HubSpot, Slack, Google Sheets, and more), a no-code API builder, and MCP support for thousands of external tools, an agent can connect to almost any system and complete a multi-step task, not just reply. Give it a goal and it keeps working, on a schedule or a trigger, and it verifies its own results before it calls the job done.\n\nDeploy one agent everywhere your customers and your work already are: voice on a real phone number, your website by chat and voice, WhatsApp, Messenger, Instagram, Telegram, SMS, email, and Slack, plus a full HTTP API. Ship fast with the no-code wizard, or go deep with the developer ",
+      "founded": null,
+      "headcount": 2,
+      "city": "Sheridan",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "No-code AI agent platform for businesses and teams",
+      "fit": 70,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "WhatsApp, Messenger, Instagram, Telegram, Slack, email, and SMS.",
+          "url": "https://hania.ai/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Connect the tools your team already uses, or build a new one for any API in minutes.",
+          "url": "https://hania.ai/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Put your agents in a team and they talk it through in one chat, handing work to each other.",
+          "url": "https://hania.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Ready-made connectors for the services teams use daily, from HubSpot and Slack to Calendly, WordPress, and more.",
+          "url": "https://hania.ai/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Give an agent a job and a schedule and it runs on its own, every morning, every hour",
+          "url": "https://hania.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "$5 free credit / mo",
+          "url": "https://hania.ai/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, Messenger, Instagram, Telegram, Slack, email, SMS",
+          "quote": "WhatsApp, Messenger, Instagram, Telegram, Slack, email, and SMS.",
+          "url": "https://hania.ai/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "HubSpot, Slack, Calendly, WordPress, Meta Ads, Facebook, Instagram",
+          "quote": "Ready-made connectors for the services teams use daily, from HubSpot and Slack to Calendly, WordPress, and more.",
+          "url": "https://hania.ai/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Hania passes all three must-have rules: it offers multi-channel agents, takes real actions in tools like HubSpot and Slack, and is built for teams rather than only support. It also has scheduled runs, a free tier, and a Slack and CRM connector list, but its messaging is mostly framed around customer-facing agents.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "soapplai",
+      "name": "Soapplai",
+      "domain": "soapplai.com",
+      "url": "https://soapplai.com",
+      "description": "Soapplai turns plain prompts into production AI agents — text and voice — that anyone can build, deploy and own. Describe what you want your agent to do in plain English, and Soapplai wires the prompt, tools, knowledge (RAG) and guardrails into a running agent. No code required.\nDeploy one agent across every channel — web, WhatsApp, Slack, SMS, Telegram, Instagram and Messenger — plus built-in voice. Your agents connect to 5,000+ tools via MCP (Gmail, Slack, Stripe, HubSpot, Salesforce and more) to take real actions, not just chat, with live human takeover and analytics in one control center.\nEvery agent exports as an MCP server that Claude, ChatGPT and Cursor can use, so you truly own your agents with no lock-in.\nWhat you can build: customer support, lead gen and sales, ops and back-office automation, voice reception, internal copilots and more.\nJoin the early-access waitlist at soapplai.com.",
+      "founded": 2026,
+      "headcount": 4,
+      "city": "Milton",
+      "country": "Canada",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "passed",
+      "sells": "No-code AI agent builder for businesses and teams",
+      "fit": 50,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "Publish to web, WhatsApp, Slack, SMS, voice and more — one agent, every channel.",
+          "url": "https://soapplai.com/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "your agents take real actions in the tools you already use, no custom code.",
+          "url": "https://soapplai.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "A Slack agent that answers from your internal knowledge and runs real actions for your team.",
+          "url": "https://soapplai.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Gmail, Slack, Stripe, HubSpot and more",
+          "url": "https://soapplai.com/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Explore & build",
+          "url": "https://soapplai.com/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, Telegram, SMS; also Slack, Instagram, Messenger",
+          "quote": "Web, WhatsApp, Slack, SMS, Telegram, Instagram and Messenger — plus built-in voice.",
+          "url": "https://soapplai.com/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Gmail, Slack, Stripe, HubSpot, Notion, 5,000+ via MCP",
+          "quote": "Agents use 5,000+ tools via MCP — Gmail, Slack, Stripe, HubSpot and more",
+          "url": "https://soapplai.com/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Soapplai matches the core must-haves: it deploys agents to WhatsApp, Telegram and SMS and lets them act in Gmail, Slack and HubSpot. It is pre-launch with only a waitlist, and the pages do not mention memory, reminders or a named messaging provider.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "toki",
+      "name": "Toki",
+      "domain": "toki.com",
+      "url": "https://toki.com",
+      "description": "🐱 Toki: An AI Agent that advances your matters\n\nToki discovers your most important tasks and goals and helps you handle them while keeping you in control.\n\n| Matters |\nSync your email, calendars, Slack, and more. Toki will discover tasks and goals that matter to you and help you handle them.\n\n| Natural Interaction |\nChat with Toki like you would with others (voice, images, text). Toki will do the same and even call you for important matters.\n\n| You're in Control |\nYou approve actions Toki takes on your behalf before it continues to speed along.\n\n| Memory |\nToki learns how you work, how you plan, and what you prefer, as you continue working with Toki.\n\n",
+      "founded": null,
+      "headcount": 26,
+      "city": "Tampa",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "unclear",
+      "sells": "AI agent handling personal and work tasks for individuals",
+      "fit": 62,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "unclear",
+          "quote": "Chat with Toki like you would with others, by voice, image or text.",
+          "url": "https://toki.com/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Toki checks with you before taking actions on your behalf, like sending an email or moving a meeting.",
+          "url": "https://toki.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Toki is the AI agent that discovers and handles matters important to you.",
+          "url": "https://toki.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Toki connects to your email, calendar, Slack, Notion, and more",
+          "url": "https://toki.com/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Proactive Agent to free your mental energy from managing all the matters",
+          "url": "https://toki.com/pricing"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "First-time subscribers get a 7-day free trial to explore all features before committing.",
+          "url": "https://toki.com/pricing"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "In-app chat: text, voice, image",
+          "quote": "Chat with Toki like you would with others, by voice, image or text.",
+          "url": "https://toki.com/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Email, calendar, Slack, Notion",
+          "quote": "Toki connects to your email, calendar, Slack, Notion, and more",
+          "url": "https://toki.com/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Toki fits well as a personal and work assistant that connects to email, calendar, Slack and Notion, and it offers a 7-day free trial. The pages do not say it works over iMessage, SMS, WhatsApp or other messaging channels, so the core messaging requirement is unproven.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "goweba_inc",
+      "name": "GoWeBa Inc.",
+      "domain": "goweba.com",
+      "url": "https://goweba.com",
+      "description": "GoWeBa is the Multi Command Center (MCC) — a new category of business platform I architected from 25 years of building systems across finance, real estate, and technology in 4 countries. \n\nThe Problem: Entrepreneurs running small teams are trapped in tool fragmentation — separate apps for email, CRM, invoicing, phone, SMS, WhatsApp, marketing, and scheduling. They pay $500+/month and still can't see their business in one view. \n\nWhat We Built: The MCC unifies every communication channel, every client interaction, and every operational process into a single chronological \"Movie Script\" timeline. No tab-switching. No data loss between tools. One screen for the entire operation. \n\nAt the center is WEBA — our AI Executive Assistant that executes 700+ actions in real time, 24/7: → Answers your phone and triages calls → Manages email, SMS, and WhatsApp in one unified inbox → Generates invoices and contracts → Runs follow-ups and client nurturing sequences → Handles onboarding — as a user, you're never left alone \n\nWEBA isn't a chatbot. She's an operational AI that runs the instruments while you pilot the business. \n\nBuilt for: Entrepreneurs and small teams running 2–3 businesses who need",
+      "founded": 2026,
+      "headcount": 2,
+      "city": "Sheridan",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "unclear",
+      "sells": "All-in-one CRM and AI assistant for small business teams",
+      "fit": 55,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "WEBA reads your emails, drafts replies, qualifies leads, creates reports and manages appointments.",
+          "url": "https://goweba.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "Not a chatbot. Your Executive Assistant.",
+          "url": "https://goweba.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "GoWeBa creates a Google Calendar event with an attached Google Meet link.",
+          "url": "https://goweba.com/integrations"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "14-day Free Trial",
+          "url": "https://goweba.com/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Zoom, Google Meet, Microsoft Teams, Google Calendar",
+          "quote": "GoWeBa integrates with Zoom to allow you to create and manage Zoom meetings directly from the GoWeBa calendar.",
+          "url": "https://goweba.com/integrations"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": "Zoom, Google Calendar/Meet, Microsoft Graph API",
+          "quote": "GoWeBa integrates with Microsoft Teams via the Microsoft Graph API",
+          "url": "https://goweba.com/integrations"
+        },
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "GoWeBa's WEBA assistant clearly acts on email, calendar and leads, and it is pitched as an executive assistant for work teams, so it fits the core requirements. The pages do not show the assistant being reached by text message or mention memory or scheduled reminders, so it is only a partial match.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "send_it_by_text",
+      "name": "Send It By Text",
+      "domain": "senditbytext.com",
+      "url": "https://senditbytext.com",
+      "description": "Send It By Text builds Verasio, an AI layer that sits across the tools a firm already runs on: its CRM, phones, email, accounting and e-signature. Verasio learns how your firm actually works, proposes the setup, and once you approve it, does the busywork: logging calls, moving matters or job reqs through their stages, sending documents for signature, keeping QuickBooks current. We're working with law firms, staffing firms and insurance agencies today.\n\nWe also run Send It By Text, the business texting platform we've operated for years, with compliant 10DLC and toll-free messaging, two-way conversations and an API.\n\nSee Verasio at verasioapp.com.",
+      "founded": 2018,
+      "headcount": 7,
+      "city": "Tampa",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "unclear",
+      "sells": "AI workflow and texting for law, staffing, insurance firms",
+      "fit": 45,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Ask it to change something and it shows you exactly what will change, then waits for a person to say yes.",
+          "url": "https://senditbytext.com/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "lets your team work from one place.",
+          "url": "https://senditbytext.com/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "Connects accounting, email, spreadsheets, phone, and your existing CRM",
+          "url": "https://senditbytext.com/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Free to try, no card required.",
+          "url": "https://senditbytext.com/"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "QuickBooks, email, phone, spreadsheets, existing CRM",
+          "quote": "Connects accounting, email, spreadsheets, phone, and your existing CRM",
+          "url": "https://senditbytext.com/"
+        },
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "Texting and MMS; no listed apps named",
+          "quote": "Two-way texting, MMS, scheduled and group messaging",
+          "url": "https://senditbytext.com/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Verasio's approval-gated actions across CRM, email, and QuickBooks show it works on a team's own accounts, which fits a work-assistant need. The pages do not show the assistant chatting over text, and they focus on B2B signing and texting for law, staffing and insurance firms rather than a personal assistant.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "ambi",
+      "name": "ambi",
+      "domain": "ambi.ai",
+      "url": "https://ambi.ai",
+      "description": "Ambi is your ambient intelligence. It understands what is happening while it happens, keeps the context that matters, and gets the next thing ready. The decision stays with you.\nMost intelligence is somewhere you go. You open it, explain yourself, and start all over the next time. Ambi is already in the moment with you.",
+      "founded": 2026,
+      "headcount": 12,
+      "city": "Dover",
+      "country": "United States",
+      "raised": 26000000,
+      "lastRound": "Venture",
+      "lastRoundDate": "2026-10-01",
+      "linkedin": null,
+      "status": "unclear",
+      "sells": "Personal AI work assistant with memory and reminders for individuals and teams",
+      "fit": 35,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "unclear",
+          "quote": "tasks and connectors",
+          "url": "https://www.ambi.ai/en/privacy"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "pass",
+          "quote": "our AI work assistant app (Ambi)",
+          "url": "https://www.ambi.ai/en/privacy"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Tasks, reminders and proactive engagement information",
+          "url": "https://www.ambi.ai/en/privacy"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Try Ambi free",
+          "url": "https://www.ambi.ai/en/features"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Connectors (apps not named)",
+          "quote": "tasks and connectors",
+          "url": "https://www.ambi.ai/en/privacy"
+        },
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": null,
+          "quote": null,
+          "url": null,
+          "tried": "research"
+        }
+      ],
+      "why": "Ambi positions itself as a personal and work AI assistant with memory, tasks and reminders, and offers a free trial. The pages do not show a text-messaging channel or named app integrations, and both are MUST rules, so the fit is weak.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "photon",
+      "name": "Photon",
+      "domain": "photon.codes",
+      "url": "https://photon.codes",
+      "description": "Bring agents to the interfaces millions already use with an open-source framework that connects them to SMS/RCS, iMessage, WhatsApp, Discord, Slack, Telegram, and more.",
+      "founded": null,
+      "headcount": 20,
+      "city": "Mountain View",
+      "country": "United States",
+      "raised": 4500000,
+      "lastRound": "Seed",
+      "lastRoundDate": "2026-10-01",
+      "linkedin": null,
+      "status": "unclear",
+      "sells": "Developer tools for building AI agents on messaging apps",
+      "fit": 35,
+      "builtWith": "Their own",
+      "builtWithQuote": "Build with Photon’s managed iMessage infrastructure.",
+      "builtWithUrl": "https://photon.codes/docs/spectrum-ts/introduction",
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "unclear",
+          "quote": "Send, receive, and take action inside iMessage conversations,",
+          "url": "https://photon.codes/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "unclear",
+          "quote": "An enterprise-ready framework",
+          "url": "https://photon.codes/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "Your Spectrum server owns the product behavior: routing, tools, memory, handoff, safety, analytics",
+          "url": "https://photon.codes/docs/spectrum-ts/introduction"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "iMessage, WhatsApp Business, Telegram, SMS/RCS fallback",
+          "quote": "Today, Spectrum supports iMessage, WhatsApp Business, Telegram, terminal",
+          "url": "https://photon.codes/docs/spectrum-ts/introduction"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Chat apps only; no email or calendar named",
+          "quote": "Slack,",
+          "url": "https://photon.codes/"
+        },
+        {
+          "id": "c_connection_vendor",
+          "label": "Connection vendor",
+          "value": "Fusor (for Telegram inbound webhooks)",
+          "quote": "Build bots on the Telegram Bot API with inbound webhooks through Fusor.",
+          "url": "https://photon.codes/docs/spectrum-ts/introduction"
+        }
+      ],
+      "why": "Photon sells a developer framework for building agents on messaging apps, not a finished personal or work assistant. It names memory and iMessage, WhatsApp and Telegram channels, but the pages don't show assistants acting on email, calendar or CRM accounts.",
+      "leftOutReason": null,
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "reech_ai",
+      "name": "Reech AI",
+      "domain": "reech.co",
+      "url": "https://reech.co",
+      "description": "Reech AI builds autonomous AI agents that run real operations.\n\nWe design, deploy and operate custom AI solutions, fully autonomous AI agents and the agentic platforms underneath them — for teams that need AI in production, not in a slide deck.\n\nWhat we build\n• Autonomous AI agents — \"autonomous employees\" that work 24/7: answer and make calls, qualify leads, book meetings, process orders, chase documents and close tickets, with hand-off to your team when it matters.\n• Agentic platforms — many agents working together, with orchestration, memory, guardrails, monitoring and evals, in your cloud or ours.\n• Custom AI solutions — document and data pipelines, internal copilots, AI transformation roadmaps and integrations.\n• Reech OS — our agent operating system. Every agent we build runs on it, and your team gets one place to watch, approve, pause and improve them.\n\nWhere our agents work\nVoice, SMS, email, web chat, WhatsApp, Slack and Microsoft Teams — inside HubSpot, Salesforce, Microsoft Dynamics, GoHighLevel, Pipedrive, Zoho, QuickBooks, Stripe, ERPs and your internal tools. Model-agnostic: OpenAI, Anthropic, Gemini, Grok, Mistral and open-source.\n\nHow we work: Discover → Build → Dep",
+      "founded": 2023,
+      "headcount": 2,
+      "city": "New York",
+      "country": "United States",
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "left_out",
+      "sells": "Custom autonomous AI agents for businesses' sales and operations",
+      "fit": 20,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "pass",
+          "quote": "omnichannel: voice · sms · email · web · slack · whatsapp · telegram",
+          "url": "https://reech.co/"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "Agents loop until the job is done, working directly in your source of truth.",
+          "url": "https://reech.co/"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "fail",
+          "quote": "designed, deployed and operated for teams that need AI in production",
+          "url": "https://reech.co/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "HubSpot · Salesforce · Dynamics",
+          "url": "https://reech.co/"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "conversation history · customer context · knowledge base",
+          "url": "https://reech.co/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "unclear",
+          "quote": null,
+          "url": null
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "SMS, WhatsApp, Telegram, voice, email, web, Slack",
+          "quote": "omnichannel: voice · sms · email · web · slack · whatsapp · telegram",
+          "url": "https://reech.co/"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "HubSpot, Salesforce, Dynamics, Slack, ERP",
+          "quote": "HubSpot · Salesforce · Dynamics",
+          "url": "https://reech.co/"
+        }
+      ],
+      "why": "Reech sells custom agents for businesses, not a personal or team assistant, so it fails a must-have rule. It does cover SMS, WhatsApp and Telegram, CRM actions, memory and scheduling, but the pages name no messaging vendor and no trial or pricing.",
+      "leftOutReason": "Fails: Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+      "stage": "new",
+      "rating": null
+    },
+    {
+      "key": "messagemind",
+      "name": "MessageMind",
+      "domain": "messagemind.ai",
+      "url": "https://messagemind.ai",
+      "description": "MessageMind is an AI-native front desk platform that unifies WhatsApp, Instagram, Facebook Messenger, SMS, email, voice calls, and more into one advanced inbox for web and mobile.\n\nPowered by a human-like AI agent, MessageMind understands context, communicates naturally, and completes real tasks in real time, from customer support and order tracking to bookings, reminders, CRM updates, invoices, payments, and more.\n\nWith 50+ native integrations, MessageMind helps businesses automate front desk operations, reduce costs, improve customer satisfaction, and increase sales globally.",
+      "founded": 2023,
+      "headcount": 10,
+      "city": null,
+      "country": null,
+      "raised": null,
+      "lastRound": null,
+      "lastRoundDate": null,
+      "linkedin": null,
+      "status": "left_out",
+      "sells": "AI front-desk agent and inbox for businesses",
+      "fit": 15,
+      "builtWith": "Not seen",
+      "builtWithQuote": null,
+      "builtWithUrl": null,
+      "rules": [
+        {
+          "rule": "Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+          "verdict": "fail",
+          "quote": "The AI agent reads, answers and acts on every text conversation: WhatsApp, SMS",
+          "url": "https://messagemind.ai/pricing"
+        },
+        {
+          "rule": "The assistant takes actions on the user's own accounts such as email, calendar, Slack, CRM or docs",
+          "verdict": "pass",
+          "quote": "The AI agent checks free times and books, moves or cancels appointments in your MessageMind calendar and in the calendar tools you connect",
+          "url": "https://messagemind.ai/pricing"
+        },
+        {
+          "rule": "Product is aimed at individuals or teams as a personal or work assistant, not only a business customer-support bot",
+          "verdict": "fail",
+          "quote": "MessageMind is the AI agent that runs your entire front desk",
+          "url": "https://messagemind.ai/"
+        },
+        {
+          "rule": "Lists integrations with Gmail, Google Calendar, Slack, Notion or a CRM",
+          "verdict": "pass",
+          "quote": "CRM connection",
+          "url": "https://messagemind.ai/pricing"
+        },
+        {
+          "rule": "Mentions memory, proactive reminders or scheduled tasks",
+          "verdict": "pass",
+          "quote": "automates follow-ups and closes the loop on every conversation",
+          "url": "https://messagemind.ai/"
+        },
+        {
+          "rule": "Offers a free trial or simple consumer pricing",
+          "verdict": "pass",
+          "quote": "Start for free and cancel anytime.",
+          "url": "https://messagemind.ai/pricing"
+        }
+      ],
+      "extras": [
+        {
+          "id": "c_channels",
+          "label": "Channels",
+          "value": "WhatsApp, SMS, iMessage, Instagram, Messenger, email, voice",
+          "quote": "WhatsApp, SMS, email, Instagram, Messenger, web chat",
+          "url": "https://messagemind.ai/pricing"
+        },
+        {
+          "id": "c_integrations",
+          "label": "Integrations",
+          "value": "Calendars, CRM, HubSpot, Gmail, e-commerce stores, PMS inboxes",
+          "quote": "E-commerce stores, order and shipping tracking, currency conversion and Google Maps",
+          "url": "https://messagemind.ai/pricing"
+        }
+      ],
+      "why": "MessageMind is a customer-facing AI for businesses that answers their customers over WhatsApp and SMS, not a personal assistant users text directly. It fails both MUST rules about being a text-chat personal or team assistant, though it does act on calendars and CRMs and offers a free start.",
+      "leftOutReason": "Fails: Offers an AI assistant that users chat with via text messaging (iMessage, WhatsApp, Telegram, SMS, RCS or Signal)",
+      "stage": "new",
+      "rating": null
     }
   ],
   "people": [
     {
-      "company": "ledgerline",
-      "first_name": "Maria",
-      "last_name": "Okafor",
-      "title": "Head of Finance Operations",
-      "seniority": "head",
-      "department": "finance",
-      "email": "maria@ledgerline.example",
-      "source": "apollo",
-      "check": "verified_twice",
-      "checkSource": "apollo + zero-bounce",
-      "phone": "+44 20 7946 0123",
-      "linkedin": "https://www.linkedin.com/in/maria-okafor-sample"
+      "company": "pinechat",
+      "first_name": "Ben",
+      "last_name": null,
+      "title": "Founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://pinechat.ai/"
     },
     {
-      "company": "ledgerline",
-      "first_name": "Tomás",
-      "last_name": "Reyes",
-      "title": "CTO",
-      "seniority": "c_suite",
-      "department": "engineering",
-      "email": "tomas@ledgerline.example",
-      "source": "apollo",
-      "check": "verified",
-      "checkSource": "zero-bounce",
-      "linkedin": "https://www.linkedin.com/in/tomas-reyes-sample"
-    },
-    {
-      "company": "brightmoor",
-      "first_name": "Hannah",
-      "last_name": "Lowe",
-      "title": "CFO",
-      "seniority": "c_suite",
-      "department": "finance",
-      "email": "hannah.lowe@brightmoor.example",
-      "source": "apollo",
-      "check": "verified_twice",
-      "checkSource": "apollo + zero-bounce",
-      "phone": "+44 20 7946 0456",
-      "linkedin": "https://www.linkedin.com/in/hannah-lowe-sample"
-    },
-    {
-      "company": "brightmoor",
-      "first_name": "Owen",
-      "last_name": "Hart",
-      "title": "VP Engineering",
-      "seniority": "vp",
-      "department": "engineering",
-      "email": "owen@brightmoor.example",
-      "source": "hunter",
-      "check": "may_bounce",
-      "checkSource": "zero-bounce",
-      "detail": "Accepts every address, so ZeroBounce can't confirm this one",
-      "linkedin": "https://www.linkedin.com/in/owen-hart-sample"
-    },
-    {
-      "company": "saltmarsh",
-      "first_name": "Fiona",
-      "last_name": "Grant",
-      "title": "Head of Finance Operations",
-      "seniority": "head",
-      "department": "finance",
-      "email": "fiona@saltmarsh.example",
-      "source": "apollo",
-      "check": "verified_twice",
-      "checkSource": "apollo + zero-bounce",
-      "phone": "+44 20 7946 0789",
-      "linkedin": "https://www.linkedin.com/in/fiona-grant-sample"
-    },
-    {
-      "company": "tallyhaven",
-      "first_name": "Daan",
-      "last_name": "Visser",
-      "title": "Head of Product",
-      "seniority": "head",
-      "department": "product",
-      "email": "daan@tallyhaven.example",
-      "source": "apollo",
-      "check": "verified",
-      "checkSource": "zero-bounce",
-      "linkedin": "https://www.linkedin.com/in/daan-visser-sample"
-    },
-    {
-      "company": "quillcount",
-      "first_name": "Lena",
-      "last_name": "Brandt",
-      "title": "CTO",
-      "seniority": "c_suite",
-      "department": "engineering",
-      "email": "lena@quillcount.example",
-      "source": "apollo",
-      "check": "verified",
-      "checkSource": "zero-bounce",
-      "linkedin": "https://www.linkedin.com/in/lena-brandt-sample"
-    },
-    {
-      "company": "quillcount",
-      "first_name": "Jonas",
-      "last_name": "Weber",
-      "title": "Head of Partnerships",
-      "seniority": "head",
-      "department": "business_development",
-      "email": "jonas.weber@quillcount.example",
-      "source": "hunter",
-      "check": "may_bounce",
-      "checkSource": "zero-bounce",
-      "detail": "Accepts every address, so ZeroBounce can't confirm this one",
-      "linkedin": "https://www.linkedin.com/in/jonas-weber-sample"
-    },
-    {
-      "company": "northrow",
-      "first_name": "Aoife",
-      "last_name": "Byrne",
-      "title": "CFO",
-      "seniority": "c_suite",
-      "department": "finance",
-      "email": "aoife@northrow.example",
-      "source": "apollo",
-      "check": "verified_twice",
-      "checkSource": "apollo + zero-bounce",
-      "phone": "+44 20 7946 0912",
-      "linkedin": "https://www.linkedin.com/in/aoife-byrne-sample"
-    },
-    {
-      "company": "vantafold",
-      "first_name": "Camille",
-      "last_name": "Laurent",
-      "title": "Head of Finance Operations",
-      "seniority": "head",
-      "department": "finance",
-      "email": "camille@vantafold.example",
-      "source": "apollo",
-      "check": "verified",
-      "checkSource": "zero-bounce",
-      "linkedin": "https://www.linkedin.com/in/camille-laurent-sample"
+      "company": "catch",
+      "first_name": "Nir",
+      "last_name": "Sabato",
+      "title": "Co-founder",
+      "seniority": "founder",
+      "department": null,
+      "sourceUrl": "https://www.catchagent.ai/integrations/gmail"
     }
   ],
-  "drafts": [
-    {
-      "person": "maria@ledgerline.example",
-      "subject": "Bank statements before every close",
-      "body": "Hi Maria,\n\nLedgerline's help centre asks customers to upload bank statements as CSV before they start the close. Acme gives finance software a live, reconciled bank feed from 2,400 European banks through one API, so that step goes away.\n\nWould 20 minutes next week be useful to see if it fits your onboarding?\n\nDana\nAcme Inc",
-      "evidence": [
-        {
-          "text": "Upload your bank statements as CSV before you start the close.",
-          "url": "https://ledgerline.example/help/bank-statements",
-          "kind": "Bank feeds"
-        },
-        {
-          "text": "Close the books in days, not weeks. Built for controllers and finance teams.",
-          "url": "https://ledgerline.example/",
-          "kind": "Sells to finance"
-        }
-      ]
-    },
-    {
-      "person": "hannah.lowe@brightmoor.example",
-      "subject": "A second source for Brightmoor's bank connections",
-      "body": "Hi Hannah,\n\nBrightmoor built its own bank connections so payments reconcile the moment they clear. Acme covers 2,400 European banks through one API, which could fill in the banks your own connections don't reach yet.\n\nOpen to a 20-minute call to compare coverage?\n\nDana\nAcme Inc",
-      "evidence": [
-        {
-          "text": "We built our own bank connections so payments reconcile the moment they clear.",
-          "url": "https://brightmoor.example/product/payments",
-          "kind": "Bank feeds"
-        }
-      ]
-    }
-  ],
-  "threads": [
-    {
-      "person": "fiona@saltmarsh.example",
-      "subject": "Group cash without the statement imports",
-      "status": "replied",
-      "unread": true,
-      "messages": [
-        {
-          "fromMe": true,
-          "daysAgo": 6,
-          "text": "Hi Fiona,\n\nSaltmarsh asks finance teams to import statements from each bank to see group cash. Acme gives you a live, reconciled feed from 2,400 European banks through one API, so group cash is current without the imports.\n\nWould 20 minutes next week be useful?\n\nDana\nAcme Inc"
-        },
-        {
-          "fromMe": false,
-          "daysAgo": 1,
-          "name": "Fiona Grant",
-          "text": "Hi Dana,\n\nGood timing. Replacing statement imports is on our plan for next quarter, and coverage outside the UK is what we keep hearing about from customers.\n\nCould you do Thursday at 3pm UK time?\n\nFiona"
-        }
-      ]
-    }
-  ],
+  "drafts": [],
   "playbook": [
     {
-      "id": "pb_fit_upload",
+      "id": "pb_fit_slack",
       "kind": "fit",
-      "text": "Asks customers to upload bank statements by hand",
-      "weight": 20,
+      "text": "Also works inside Slack",
+      "weight": 10,
       "source": "From 2 you rated Strong"
     },
     {
-      "id": "pb_fit_small",
+      "id": "pb_fit_support",
       "kind": "fit",
-      "text": "Sells mainly to companies with fewer than 20 staff",
+      "text": "Built for businesses to answer their own customers",
       "weight": -15,
-      "source": "From 1 you rated Not a fit"
+      "source": "Added by you"
     },
     {
       "id": "pb_style_open",
       "kind": "style",
-      "text": "Open with 'Hi {first name},' and keep it under 90 words",
+      "text": "Open with one thing from their own site and keep it under 90 words",
       "weight": null,
-      "source": "From an email you edited"
+      "source": "Added by you"
     }
   ],
   "pitch": {
     "name": "Product",
     "site": "acme.example",
-    "oneLine": "Acme gives finance software a live, reconciled bank feed from 2,400 European banks through one API.",
-    "who": "Fintechs whose customers are finance teams",
+    "oneLine": "Acme gives AI assistants one API to send and receive iMessage, WhatsApp, SMS and RCS messages.",
+    "who": "Teams building AI assistants that people text",
     "ask": "A 20-minute call",
     "problems": [
-      "Customers upload bank statements by hand",
-      "Own bank connections cover only a few banks",
-      "Reconciliation breaks when a bank changes its file format"
+      "Every messaging channel is its own integration to build and keep running",
+      "Delivery and read receipts work differently on each channel",
+      "Adding a new channel takes weeks of work"
     ],
-    "proof": "Used by 40 finance software companies in Europe.",
+    "proof": "Used by assistant teams to reach people on four channels through one API.",
     "tone": [
       "Short",
       "Plain words"
     ],
-    "signature": "Dana\nAcme Inc"
+    "signature": "Alex\nAcme Inc"
   },
   "connected": [
     {
       "platform": "exa",
-      "account": "dana@acme.example"
+      "account": "alex@acme.example"
     },
     {
       "platform": "firecrawl",
-      "account": "dana@acme.example"
+      "account": "alex@acme.example"
     },
     {
       "platform": "apollo",
-      "account": "dana@acme.example"
+      "account": "alex@acme.example"
     },
     {
       "platform": "zero-bounce",
-      "account": "dana@acme.example"
+      "account": "alex@acme.example"
     },
     {
       "platform": "gmail",
-      "account": "dana@acme.example",
+      "account": "alex@acme.example",
       "access": "Read and write"
     }
   ],
@@ -1930,71 +2435,99 @@
       "platform": "exa",
       "action": "Exa · Search companies",
       "status": 200,
-      "ms": 1840,
-      "daysAgo": 9
+      "ms": 576,
+      "at": "2026-12-09T14:16:11.247Z"
     },
     {
       "platform": "exa",
       "action": "Exa · Search companies",
       "status": 200,
-      "ms": 1620,
-      "daysAgo": 9
+      "ms": 837,
+      "at": "2026-12-09T14:16:12.092Z"
+    },
+    {
+      "platform": "exa",
+      "action": "Exa · Search companies",
+      "status": 200,
+      "ms": 657,
+      "at": "2026-12-09T14:16:12.750Z"
+    },
+    {
+      "platform": "exa",
+      "action": "Exa · Search companies",
+      "status": 200,
+      "ms": 547,
+      "at": "2026-12-09T14:16:13.299Z"
+    },
+    {
+      "platform": "exa",
+      "action": "Exa · Search companies",
+      "status": 200,
+      "ms": 639,
+      "at": "2026-12-09T14:16:13.940Z"
     },
     {
       "platform": "firecrawl",
-      "action": "Firecrawl · Read ledgerline.example",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 2310,
-      "daysAgo": 9
+      "ms": 1117,
+      "at": "2026-12-09T14:16:15.079Z"
     },
     {
       "platform": "firecrawl",
-      "action": "Firecrawl · Read brightmoor.example",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 2050,
-      "daysAgo": 9
+      "ms": 1550,
+      "at": "2026-12-09T14:16:15.512Z"
     },
     {
       "platform": "firecrawl",
-      "action": "Firecrawl · Map saltmarsh.example",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 980,
-      "daysAgo": 9
+      "ms": 655,
+      "at": "2026-12-09T14:16:15.735Z"
     },
     {
-      "platform": "apollo",
-      "action": "Apollo · Find people at Ledgerline",
+      "platform": "firecrawl",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 740,
-      "daysAgo": 8
+      "ms": 755,
+      "at": "2026-12-09T14:16:16.268Z"
     },
     {
-      "platform": "apollo",
-      "action": "Apollo · Find people at Saltmarsh Finance",
+      "platform": "firecrawl",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 690,
-      "daysAgo": 8
+      "ms": 800,
+      "at": "2026-12-09T14:16:16.539Z"
     },
     {
-      "platform": "zero-bounce",
-      "action": "ZeroBounce · Check maria@ledgerline.example",
+      "platform": "firecrawl",
+      "action": "Firecrawl · Map site",
       "status": 200,
-      "ms": 410,
-      "daysAgo": 8
+      "ms": 662,
+      "at": "2026-12-09T14:16:17.202Z"
     },
     {
-      "platform": "zero-bounce",
-      "action": "ZeroBounce · Check owen@brightmoor.example",
+      "platform": "firecrawl",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 380,
-      "daysAgo": 8
+      "ms": 2360,
+      "at": "2026-12-09T14:16:18.631Z"
     },
     {
-      "platform": "gmail",
-      "action": "Gmail · Send an email you wrote in Scout",
+      "platform": "firecrawl",
+      "action": "Firecrawl · Read page",
       "status": 200,
-      "ms": 520,
-      "daysAgo": 6
+      "ms": 6302,
+      "at": "2026-12-09T14:16:24.934Z"
+    },
+    {
+      "platform": "firecrawl",
+      "action": "Firecrawl · Map site",
+      "status": 200,
+      "ms": 8254,
+      "at": "2026-12-09T14:16:25.457Z"
     }
   ]
 }

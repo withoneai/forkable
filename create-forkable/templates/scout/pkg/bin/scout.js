@@ -108,7 +108,7 @@ async function demo() {
   if (await up()) die(`Something already answers on port ${port}. Stop it, or set SCOUT_DEMO_PORT.`);
   await import(resolve(pkg, "dist/server.js"));
   for (let i = 0; i < 120 && !(await up()); i++) await new Promise((r) => setTimeout(r, 250));
-  out(`\n  Scout sample hunt: ${base}\n  Made-up companies, read only, no keys. Ctrl+C to stop (the sample's folder is removed).\n`);
+  out(`\n  Scout sample hunt: ${base}\n  Real companies from a dated hunt, read only, no keys. Ctrl+C to stop (the sample's folder is removed).\n`);
   openBrowser(`${base}/api/sample/open`);
 }
 

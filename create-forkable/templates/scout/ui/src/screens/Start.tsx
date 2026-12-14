@@ -22,7 +22,7 @@ export function Start({ me }: { me: Me }) {
       <div style={{ display: "flex", flexDirection: "column", padding: "40px 48px", gap: 28 }}>
         <Link to="/" className="status" style={{ fontWeight: 600, fontSize: 15 }}><Logo size={22} />Scout</Link>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", gap: 22, maxWidth: 400 }}>
-          <h1 className="serif" style={{ fontWeight: 400, fontSize: 38, lineHeight: "44px", letterSpacing: "-0.02em", margin: 0 }}>Your next 50 customers, <span style={{ color: "var(--accent-text)" }}>and who to email at each.</span></h1>
+          <h1 className="serif" style={{ fontWeight: 400, fontSize: 38, lineHeight: "44px", letterSpacing: "-0.02em", margin: 0 }}>Every company that fits, <span style={{ color: "var(--accent-text)" }}>and who to email at each.</span></h1>
           <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>Scout finds companies that fit your rules, quotes the proof from their own site, and hands you the person who owns the problem, with an email checked twice.</p>
           {params.get("cli") && <div className="tag blue" style={{ height: "auto", padding: "8px 10px", whiteSpace: "normal" }}>The Scout CLI asked to sign in. Continue with One here first, then run scout login again in your terminal.</div>}
           {err && err !== "success" && <div className="tag red" style={{ height: "auto", padding: "8px 10px", whiteSpace: "normal" }}>Sign in with One did not finish{err === "denied" ? ": you said no on One's page" : ""}. Try again.</div>}
@@ -70,7 +70,7 @@ export function Start({ me }: { me: Me }) {
   );
 }
 
-/** "See a sample hunt first": the same app on a made-up hunt, read only, no keys and no sign-in. */
+/** "See a sample hunt first": the same app on a finished hunt of real companies, read only, no keys and no sign-in. */
 function SampleLink({ primary }: { primary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

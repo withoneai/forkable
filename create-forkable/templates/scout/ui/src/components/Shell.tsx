@@ -159,7 +159,7 @@ export function Shell() {
             {me?.user?.avatarUrl ? <img src={me.user.avatarUrl} alt="" style={{ width: 24, height: 24, borderRadius: "50%" }} /> : <Avatar name={name} size={24} />}
             <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
               <span className="ellipsis" style={{ fontWeight: 500 }}>{name}</span>
-              <span className="faint" style={{ fontSize: 11 }}>{sample ? "Sample hunt · made up" : "Signed in with One"}</span>
+              <span className="faint" style={{ fontSize: 11 }}>{sample ? "Sample hunt · read only" : "Signed in with One"}</span>
             </div>
           </div>
           {menu && (

@@ -1,4 +1,4 @@
-// The sample hunt (server/src/demo.ts): a slim bar that says the companies are made up, and the
+// The sample hunt (server/src/demo.ts): a slim bar that says it is a dated hunt on real companies, and the
 // prompt that shows when an action would run on your own apps (Find more, Find people, Send, Push).
 
 import { useEffect, useState } from "react";
@@ -18,7 +18,7 @@ export function SampleBar({ me }: { me: Me | null }) {
   return (
     <div className="sample-bar" role="note">
       <IconFlask size={15} style={{ color: "var(--amber)", flexShrink: 0 }} />
-      <span className="ellipsis"><b>Sample hunt</b><span className="faint"> · made-up companies.</span><span className="hide-sm"> Continue with One to run your own.</span></span>
+      <span className="ellipsis"><b>Sample hunt</b><span className="faint"> · real companies, researched {me?.sample?.researched ?? "earlier"}.</span><span className="hide-sm"> Continue with One to run your own.</span></span>
       <span className="spacer" />
       <button className="btn ink" disabled={going} onClick={() => { setGoing(true); void continueWithOne(me); }}><OneMark size={12} />Continue with One</button>
     </div>
@@ -39,7 +39,7 @@ export function SampleSignIn({ me }: { me: Me | null }) {
       foot={<><span className="spacer" /><button className="btn md" onClick={() => setOpen(false)}>Keep looking</button>
         <button className="btn md ink" onClick={() => void continueWithOne(me)}><OneMark size={13} />Continue with One</button></>}>
       <div className="sample-prompt" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10, lineHeight: 1.55 }}>
-        <span>Its companies, people and emails are made up, so nothing here can run.</span>
+        <span>It is a finished hunt on real companies, kept read only, so nothing here can run.</span>
         <span className="muted">Finding companies, finding people, sending and pushing to your CRM run on your own apps through One. Continue with One to run your own hunt.</span>
       </div>
     </Modal>

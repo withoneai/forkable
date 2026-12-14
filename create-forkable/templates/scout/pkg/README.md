@@ -8,7 +8,7 @@ npx @krishp/scout
 
 Scout opens in your browser. Press **Continue with One**, connect the apps Scout asks for, and **Get ready** walks you to your first hunt.
 
-Want to look first? `npx @krishp/scout demo` opens a finished sample hunt with made-up companies. Nothing is sent and nothing is kept.
+Want to look first? `npx @krishp/scout demo` opens a finished sample hunt on real companies, researched on 9 December 2026. Nothing is sent and nothing is kept.
 
 - **Research apps, read only:** Exa, Firecrawl, Apollo, Hunter, ZeroBounce.
 - **Optional, read and write:** Gmail (send and see replies), HubSpot or Attio (push companies and people). Scout only writes when you press Send or Push.

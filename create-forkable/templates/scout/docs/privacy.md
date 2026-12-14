@@ -24,7 +24,8 @@ what it gets.
 | The npm registry | A request for Scout's latest version number | Once when Scout starts | Run Scout from source |
 
 The sample hunt (`pnpm start`, or "See a sample hunt first") sends nothing out. Its companies
-and people are made up.
+are real, as Scout read their public sites on 9 December 2026. It holds no personal contact
+data: no emails, phones or personal LinkedIn links, and no invented people or replies.
 
 What Scout never sends: your Connect client secret and Connect key (they stay in the macOS
 Keychain or a 0600 file in `~/.scout`), your database, and anything to a destination not

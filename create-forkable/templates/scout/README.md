@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-    <img alt="Scout, part of Forkable. Your next 50 customers and who to email." src="docs/images/banner-light.png" width="100%">
+    <img alt="Scout, part of Forkable. Every company that fits, and who to email." src="docs/images/banner-light.png" width="100%">
   </picture>
 </p>
 
@@ -25,7 +25,7 @@
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-9be3bf?style=flat-square&labelColor=0b0c0a">
 </p>
 
-**Your next 50 customers, and who to email at each.** Describe who you sell to in one sentence. Scout finds companies that fit, reads their sites and checks each one against your rules with a quote and a link, then finds the person who owns the problem with an email checked twice. It drafts the first email for you to send from Gmail and pushes the leads you keep to HubSpot or Attio. Every call runs on your own accounts through One, your own Claude Code, Codex or Gemini does the reading, and your leads stay on your computer.
+**Every company that fits, and who to email at each.** Describe who you sell to in one sentence. Scout finds companies that fit, reads their sites and checks each one against your rules with a quote and a link, then finds the person who owns the problem with an email checked twice. It drafts the first email for you to send from Gmail and pushes the leads you keep to HubSpot or Attio. Every call runs on your own accounts through One, your own Claude Code, Codex or Gemini does the reading, and your leads stay on your computer.
 
 Fork it and run a lead business of your own.
 
@@ -53,7 +53,7 @@ pnpm start
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/companies-dark.png">
-    <img alt="A hunt for Series A fintechs in Europe that sell to finance teams: 14 companies passed, each with stage, raised, HQ, LinkedIn and a check for every rule" src="docs/images/companies-light.png" width="100%">
+    <img alt="A hunt for AI assistants that people text: 18 of 25 real companies passed, each with what they sell, stage, raised, HQ and a check for every rule" src="docs/images/companies-light.png" width="100%">
   </picture>
 </p>
 
@@ -67,7 +67,7 @@ cd scout && pnpm install
 pnpm start                         # opens a finished sample hunt at http://localhost:52399
 ```
 
-You get the whole app on a made-up hunt: 26 European fintechs judged against three rules, 10 people with checked emails, two drafted first emails, a reply and a Playbook that has learned from them. Nothing leaves your computer and the sample's home folder is deleted when you stop it. Already running Scout? Press **See a sample hunt first** on the start screen.
+You get the whole app on a finished hunt of real companies, researched on 9 December 2026: 25 AI assistants that people text, judged against three rules, every pass with the quote and the page it came from, and a Playbook. It holds no personal contact data: no emails or phones, and no invented people, drafts or replies. Nothing leaves your computer and the sample's home folder is deleted when you stop it. Already running Scout? Press **See a sample hunt first** on the start screen.
 
 ## What it does
 
@@ -76,7 +76,7 @@ You get the whole app on a made-up hunt: 26 European fintechs judged against thr
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/company-dark.png">
-        <img alt="Ledgerline open in the side panel: stage, raised, HQ, team size, LinkedIn and a quote with a link for every rule it passes" src="docs/images/company-light.png">
+        <img alt="Lindy open in the side panel: stage, raised, HQ, team size, your Strong fit rating and a quote with a link for each column" src="docs/images/company-light.png">
       </picture>
       <h3>Every company, researched and checked</h3>
       <p>Exa finds companies that match your sentence, Firecrawl reads their sites, and your AI checks each of your rules. Every pass comes with the exact words from their site and the page they are on, so you can check it in ten seconds.</p>
@@ -84,7 +84,7 @@ You get the whole app on a made-up hunt: 26 European fintechs judged against thr
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/people-dark.png">
-        <img alt="People found at the passed companies, with titles, emails marked Verified twice, Verified or May bounce, and phones" src="docs/images/people-light.png">
+        <img alt="People in the sample: two founders named on their own company sites, with titles and no contact details" src="docs/images/people-light.png">
       </picture>
       <h3>The person who owns the problem</h3>
       <p>Press <b>Find people</b> and Scout looks up the right titles with Apollo or Hunter, then checks every email with ZeroBounce. Each one says Verified twice, Verified or May bounce. Turn on phones for a hunt and Apollo adds them.</p>
@@ -92,17 +92,13 @@ You get the whole app on a made-up hunt: 26 European fintechs judged against thr
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/composer-dark.png">
-        <img alt="A first email to Maria Okafor at Ledgerline, written from two quotes on Ledgerline's site and the pitch" src="docs/images/composer-light.png">
-      </picture>
       <h3>A first email worth opening</h3>
       <p>Scout writes the first email from your pitch and what it read on their site, and shows the quotes it used. Change it, ask for it shorter or warmer, then Send from your Gmail or save it to your Gmail drafts. Replies come back to the same thread.</p>
     </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/playbook-dark.png">
-        <img alt="The Playbook: two fit rules learned from ratings, one writing rule learned from an edit, and the first email that got a reply" src="docs/images/playbook-light.png">
+        <img alt="The Playbook: two fit rules, one learned from two Strong ratings, and one writing rule, all in plain words" src="docs/images/playbook-light.png">
       </picture>
       <h3>It learns your taste</h3>
       <p>Rate a few companies and Scout writes the fit rules for you. Change a draft and it asks whether to write that way every time. The email that got a reply becomes the model for the next ones. All of it is in plain words you can edit.</p>
@@ -112,7 +108,7 @@ You get the whole app on a made-up hunt: 26 European fintechs judged against thr
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/pipeline-dark.png">
-        <img alt="The Pipeline: New, Kept, Contacted, Replied and Meeting columns of company cards" src="docs/images/pipeline-light.png">
+        <img alt="The Pipeline: Lindy, Martin, Pally, Howie and Catch kept, the rest new, with Contacted, Replied and Meeting still empty" src="docs/images/pipeline-light.png">
       </picture>
       <h3>A pipeline that moves itself</h3>
       <p>Sending an email moves a company to Contacted and a reply moves it to Replied. Push the ones you keep to HubSpot or Attio with a note, filling only empty fields unless you say otherwise.</p>
@@ -136,7 +132,7 @@ And under the hood:
 - **Competitors stay out.** Mark one and it never shows as a lead again, in any hunt.
 - **Four ways in.** The web app, a CLI, an MCP server for your AI apps, and the database is plain Postgres.
 
-<sub>Screenshots show the built-in sample hunt. Every company and person in them is made up.</sub>
+<sub>Screenshots show the built-in sample hunt: real companies as Scout read their public sites on 9 December 2026, with no personal contact data. The seller in it, Acme Inc, and the Get ready account are made up.</sub>
 
 ## Built-in apps
 
@@ -266,7 +262,7 @@ scout login                   # sign the CLI in, in your browser
 scout install claude-code     # or codex, cursor, claude-desktop
 ```
 
-Then ask your AI app "who are the best fits in my latest hunt?" or "find 20 more companies like Ledgerline".
+Then ask your AI app "who are the best fits in my latest hunt?" or "find 20 more companies like Lindy".
 
 ### MCP
 

@@ -63,7 +63,7 @@ export function Landing() {
           <div style={{ display: "flex", justifyContent: "center" }}>
             <a href="#fork" className="pill"><span className="dot" style={{ background: "var(--land-forest)" }} /><span style={{ color: "var(--land-fg)", fontWeight: 500 }}>Free and open source</span><span style={{ width: 1, height: 12, background: "var(--land-border-strong)" }} />A Forkable business</a>
           </div>
-          <h1 className="display hero-title">Your next 50 customers<br className="hide-sm" /> <span style={{ color: "var(--land-forest)" }}>and who to email at each</span></h1>
+          <h1 className="display hero-title">Every company that fits,<br className="hide-sm" /> <span style={{ color: "var(--land-forest)" }}>and who to email at each</span></h1>
           <p className="hero-sub">Describe who you sell to in one sentence. Scout finds companies that fit, checks every rule with a quote from their own site, and finds the person who owns the problem with an email checked twice. <span style={{ color: "var(--land-fg)" }}>It's a Forkable business, so you can fork it and run your own.</span></p>
           <div className="hero-cta">
             <button className="term" onClick={copy} aria-label={`Copy ${cmd}`}><span style={{ opacity: 0.6 }}>$</span><span className="ellipsis">{cmd}</span>{copied ? <IconCheck size={14} /> : <IconCopy size={14} style={{ opacity: 0.7 }} />}</button>
@@ -77,7 +77,7 @@ export function Landing() {
           <div style={{ position: "relative", maxWidth: 1200, margin: "0 auto", padding: "0 24px" }}>
             <div className="hero-window">
               <div style={{ width: 1440, transformOrigin: "top left", transform: "scale(var(--s))", height: "calc(860px * var(--s))", ["--s" as string]: "calc((min(100vw, 1200px) - 50px) / 1440px)" } as React.CSSProperties}>
-                <img src={dark ? sampleDark : sampleLight} alt="A sample hunt in Scout: 14 European fintechs that passed, each with stage, raised, HQ, LinkedIn and a check for every rule" width={1440} height={900} style={{ display: "block", width: 1440, height: 860, objectFit: "cover", objectPosition: "top left" }} />
+                <img src={dark ? sampleDark : sampleLight} alt="A sample hunt in Scout: 18 of 25 real AI assistant companies that people text passed, each with what they sell, stage, raised, HQ and a check for every rule" width={1440} height={900} style={{ display: "block", width: 1440, height: 860, objectFit: "cover", objectPosition: "top left" }} />
               </div>
             </div>
           </div>
@@ -102,12 +102,12 @@ export function Landing() {
           <div className="land-card" style={{ padding: 28, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <span className="kicker">Every claim has a quote</span>
-              <span className="display" style={{ fontSize: 26, lineHeight: 1.2 }}>Bank feeds: CSV upload only. Proof found.</span>
-              <span style={{ color: "var(--land-muted)", lineHeight: 1.55, fontSize: 14 }}>Scout never says a company sells to finance teams, offers a free trial or still imports bank statements by hand unless the company's own pages say so. Click any row to see the words and the link.</span>
+              <span className="display" style={{ fontSize: 26, lineHeight: 1.2 }}>Messaging channel: Meta. Proof found.</span>
+              <span style={{ color: "var(--land-muted)", lineHeight: 1.55, fontSize: 14 }}>Scout never says an assistant works over iMessage, acts on your calendar or runs on a given messaging provider unless the company's own pages say so. Click any row to see the words and the link.</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, justifyContent: "center" }}>
-              <div className="quote" style={{ fontSize: 16 }}>“Upload your bank statements as CSV before you start the close.”</div>
-              <span className="src">ledgerline.example/help/bank-statements · sample hunt</span>
+              <div className="quote" style={{ fontSize: 16 }}>“Your private WhatsApp chat with Ordaily runs on Meta’s WhatsApp Business Platform.”</div>
+              <span className="src">ordaily.ai/legal/privacy-policy · sample hunt, 9 Dec 2026</span>
             </div>
           </div>
         </div>
