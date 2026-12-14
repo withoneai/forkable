@@ -48,7 +48,7 @@ Reply with ONE JSON object and nothing else, in one of two shapes:
  {"kind": "add_column", "label": "1-3 words", "question": "one plain question answerable from a company's own website", "type": "text" | "number" | "yes_no" | "list"}  (only when no column answers it already; Scout then fills it for every company)
  {"kind": "show", "label": "what this view is, 2-5 words", "ids": [company numbers]}  (show only these companies in the table)
  {"kind": "sort", "by": "fit" | "raised" | "newest" | "name"}  (only to change the order the table uses now)
- {"kind": "find_people", "ids": [company numbers]}  (finds the people who own the problem there; uses their Apollo or Hunter credits)
+ {"kind": "find_people", "ids": [company numbers]}  (finds the right person to reach there; uses their Apollo or Hunter credits)
  {"kind": "keep", "ids": [...]} or {"kind": "skip", "ids": [...]}  (marks companies for review)
  {"kind": "run_again"}  (looks for more companies)`;
 

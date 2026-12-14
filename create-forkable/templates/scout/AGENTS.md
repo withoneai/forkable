@@ -4,7 +4,7 @@
 A lead finder you can fork and run. A person describes who they sell to in one
 sentence; Scout finds companies that fit (Exa, Firecrawl), reads their sites
 and has the person's own Claude Code, Codex or Gemini CLI check every rule
-with an exact quote and link, finds the people who own the problem with
+with an exact quote and link, finds the right person to reach at each, with
 checked emails (Apollo, Hunter, ZeroBounce), drafts the first email (Gmail)
 and pushes kept leads to a CRM (HubSpot, Attio). Web app, CLI and an MCP
 server. Everything lives in an embedded Postgres in `~/.scout`. A Forkable

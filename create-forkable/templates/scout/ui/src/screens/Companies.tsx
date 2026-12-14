@@ -312,7 +312,7 @@ export function Companies() {
       {!running && needPeople > 0 && !hideNext && tab === "passed" && !chatFilter && (
         <div className="runstrip" style={{ background: "var(--accent-soft)", color: "var(--accent-text)" }}>
           <IconUsers size={15} />
-          <span><b style={{ fontWeight: 600 }}>{somePeople ? `${needPeople} passed ${needPeople === 1 ? "company has" : "companies have"} no people yet.` : `${needPeople} ${needPeople === 1 ? "company" : "companies"} passed.`}</b> Next, find the people who own the problem there, with work emails checked.</span>
+          <span><b style={{ fontWeight: 600 }}>{somePeople ? `${needPeople} passed ${needPeople === 1 ? "company has" : "companies have"} no people yet.` : `${needPeople} ${needPeople === 1 ? "company" : "companies"} passed.`}</b> Next, find the right person to reach at each, with work emails checked.</span>
           <span className="spacer" />
           <span className="faint hide-sm" style={{ fontSize: 12 }}>Uses your Apollo or Hunter credits</span>
           <button className="btn primary" onClick={findPeople}>Find people<IconArrowRight size={13} /></button>

@@ -2,7 +2,7 @@
   "name": "scout",
   "version": "0.7.0",
   "private": true,
-  "description": "Scout finds companies that fit, the people who own the problem, and emails you can trust. Every call runs on your own accounts through One Connect.",
+  "description": "Scout finds companies that fit, the right person to reach at each, and emails you can trust. Every call runs on your own accounts through One Connect.",
   "license": "MIT",
   "type": "module",
   "scripts": {

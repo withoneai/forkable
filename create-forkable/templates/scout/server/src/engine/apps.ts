@@ -352,7 +352,7 @@ export async function findPeople(ctx: Ctx, domain: string, titles: string[], max
 
 const DEFAULT_TITLE_WORDS = ["cto", "chief technology", "founder", "ceo", "vp eng", "vp of eng", "head of eng", "engineering", "platform", "integration", "product", "director of eng"];
 
-/** The people who own the problem first: title match, then seniority, then email confidence. */
+/** The right people to reach first: title match, then seniority, then email confidence. */
 export function rankPeople(people: FoundPerson[], titles: string[]): FoundPerson[] {
   const words = (titles.length ? titles : DEFAULT_TITLE_WORDS).map((t) => t.toLowerCase());
   const score = (p: FoundPerson) => {

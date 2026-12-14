@@ -25,7 +25,7 @@
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-9be3bf?style=flat-square&labelColor=0b0c0a">
 </p>
 
-**Every company that fits, and who to email at each.** Describe who you sell to in one sentence. Scout finds companies that fit, reads their sites and checks each one against your rules with a quote and a link, then finds the person who owns the problem with an email checked twice. It drafts the first email for you to send from Gmail and pushes the leads you keep to HubSpot or Attio. Every call runs on your own accounts through One, your own Claude Code, Codex or Gemini does the reading, and your leads stay on your computer.
+**Every company that fits, and who to email at each.** Describe who you sell to in one sentence. Scout finds companies that fit, reads their sites and checks each one against your rules with a quote and a link, then finds the right person to reach at each, with an email checked twice. It drafts the first email for you to send from Gmail and pushes the leads you keep to HubSpot or Attio. Every call runs on your own accounts through One, your own Claude Code, Codex or Gemini does the reading, and your leads stay on your computer.
 
 Fork it and run a lead business of your own.
 
@@ -86,7 +86,7 @@ You get the whole app on a finished hunt of real companies, researched on 9 Dece
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/people-dark.png">
         <img alt="People in the sample: 21 founders and product leads at 14 of the companies, each named with their title on their company's site or in its launch or press coverage, with no contact details" src="docs/images/people-light.png">
       </picture>
-      <h3>The person who owns the problem</h3>
+      <h3>The right person to reach</h3>
       <p>Press <b>Find people</b> and Scout looks up the right titles with Apollo or Hunter, then checks every email with ZeroBounce. Each one says Verified twice, Verified or May bounce. Turn on phones for a hunt and Apollo adds them.</p>
     </td>
   </tr>

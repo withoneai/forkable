@@ -11,7 +11,7 @@ import { defineConnectApp } from "@withone/connect/config";
 // the engine picks whichever connected app can do each step.
 export default defineConnectApp({
   name: "Scout",
-  reason: "Scout finds companies that fit your rules, the people who own the problem and emails you can trust. It sends an email or pushes leads to your CRM only when you press the button.",
+  reason: "Scout finds companies that fit your rules, the right person to reach at each and emails you can trust. It sends an email or pushes leads to your CRM only when you press the button.",
   homepageUrl: "http://localhost:52390",
   // Scout's local server always listens on this port, and sign-in returns to it.
   redirectUris: ["http://localhost:52390/api/one/callback", "http://127.0.0.1:52390/api/one/callback"],

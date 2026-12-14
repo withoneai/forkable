@@ -86,7 +86,7 @@ export function People() {
       <div className="table-wrap">
         {rows.length === 0 ? (
           <div className="empty" style={{ minHeight: 360 }}>
-            {running ? <><Spinner size={18} /><p>Finding the people who own the problem, then their work emails.</p></> : tab === "replied" ? <><IconMessages size={28} style={{ color: "var(--font-light)" }} /><h2>No replies yet</h2><p>Scout checks the emails you sent from here every 5 minutes while it's open.</p></> : <>
+            {running ? <><Spinner size={18} /><p>Finding the right person to reach at each company, then their work emails.</p></> : tab === "replied" ? <><IconMessages size={28} style={{ color: "var(--font-light)" }} /><h2>No replies yet</h2><p>Scout checks the emails you sent from here every 5 minutes while it's open.</p></> : <>
               <IconUsers size={28} style={{ color: "var(--font-light)" }} />
               <h2>No people yet</h2>
               <p>Open Companies and press Find people. Scout looks up the right titles at each company that passed, then checks every email.</p>

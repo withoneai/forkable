@@ -10,7 +10,7 @@ import largeAndSmall from "../assets/ascii-large-and-small.png";
 const STEPS = [
   { n: "01", t: "Say who you sell to", d: "One sentence. Claude Code turns it into filters and rules you can edit: stage, size, country, and the must-haves a company has to show on its own site." },
   { n: "02", t: "Scout finds and reads", d: "Exa finds companies by what they do. Firecrawl reads their home, integrations and careers pages. Your Claude Code checks each rule and keeps the quote." },
-  { n: "03", t: "The right people", d: "Apollo or Hunter finds the person who owns the problem at each company that passed, with a work email. Only when you press Find people." },
+  { n: "03", t: "The right people", d: "Apollo or Hunter finds the right person to reach at each company that passed, with a work email. Only when you press Find people." },
   { n: "04", t: "A first email, ready", d: "ZeroBounce checks every email twice. Scout drafts the first email from your pitch and their own site. You press Send in Gmail, or Push to HubSpot or Attio." },
 ];
 const APPS = [
@@ -63,7 +63,7 @@ export function Landing() {
             <a href="#fork" className="pill"><span className="dot" style={{ background: "var(--land-forest)" }} /><span style={{ color: "var(--land-fg)", fontWeight: 500 }}>Free and open source</span><span style={{ width: 1, height: 12, background: "var(--land-border-strong)" }} />A Forkable business</a>
           </div>
           <h1 className="display hero-title">Every company that fits,<br className="hide-sm" /> <span style={{ color: "var(--land-forest)" }}>and who to email at each</span></h1>
-          <p className="hero-sub">Describe who you sell to in one sentence. Scout finds companies that fit, checks every rule with a quote from their own site, and finds the person who owns the problem with an email checked twice. <span style={{ color: "var(--land-fg)" }}>It's a Forkable business, so you can fork it and run your own.</span></p>
+          <p className="hero-sub">Describe who you sell to in one sentence. Scout finds companies that fit, checks every rule with a quote from their own site, and finds the right person to reach at each, with an email checked twice. <span style={{ color: "var(--land-fg)" }}>It's a Forkable business, so you can fork it and run your own.</span></p>
           <div className="hero-cta">
             <button className="term" onClick={copy} aria-label={`Copy ${cmd}`}><span style={{ opacity: 0.6 }}>$</span><span className="ellipsis">{cmd}</span>{copied ? <IconCheck size={14} /> : <IconCopy size={14} style={{ opacity: 0.7 }} />}</button>
             {SITE ? <a className="learn" href="#how">How it works<IconArrowRight size={14} /></a> : <Link className="learn" to="/start">Open Scout<IconArrowRight size={14} /></Link>}
@@ -86,7 +86,7 @@ export function Landing() {
         <div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 36 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 640 }}>
             <span className="kicker">How it works</span>
-            <h2 className="display" style={{ fontSize: 40, lineHeight: 1.1, margin: 0 }}>A lead is a company that fits, a person who owns it, and an email that lands.</h2>
+            <h2 className="display" style={{ fontSize: 40, lineHeight: 1.1, margin: 0 }}>A lead is a company that fits, the right person to reach, and an email that lands.</h2>
           </div>
           <div className="grid4">
             {STEPS.map((s) => (
