@@ -112,6 +112,33 @@ const DISPLAY: Record<string, Display> = {
       { label: "Initech pilot kickoff", detail: "Granola · Oct 22" },
     ],
   },
+  scout: {
+    mark: "Sc",
+    cardDescription:
+      "Finds companies that fit your rules, the people who own the problem and emails you can trust. Your own Claude Code, Codex or Gemini checks every rule with a quote from their site.",
+    // Scout drives your own coding agent CLI and an embedded Postgres, so
+    // Replit and Bolt can't run it; Lovable starts from a prompt.
+    builders: ["lovable"],
+    tier: "Official",
+    cardNote: "It sends or pushes a lead only when you press the button.",
+    platforms: [
+      { name: "Exa", slug: "exa" },
+      { name: "Firecrawl", slug: "firecrawl" },
+      { name: "Apollo", slug: "apollo" },
+      { name: "Hunter", slug: "hunter" },
+      { name: "ZeroBounce", slug: "zero-bounce" },
+      { name: "Gmail", slug: "gmail" },
+      { name: "HubSpot", slug: "hubspot" },
+      { name: "Attio", slug: "attio" },
+    ],
+    // TODO(scout): swap for three rows from Scout's keyless sample hunt
+    // (`pnpm start`) once it lands, so the preview shows real sample state.
+    previewRows: [
+      { label: "Globex, Head of Revenue Ops", detail: "Fits 4 of 4 · email checked" },
+      { label: "Initech, VP Sales", detail: "Fits 3 of 4 · email found" },
+      { label: "Umbrella Corp, Growth lead", detail: "Unclear · pricing page" },
+    ],
+  },
   brief: {
     mark: "B",
     tier: "Official",
