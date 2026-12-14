@@ -115,7 +115,7 @@ const DISPLAY: Record<string, Display> = {
   scout: {
     mark: "Sc",
     cardDescription:
-      "Finds companies that fit your rules, the people who own the problem and emails you can trust. Your own Claude Code, Codex or Gemini checks every rule with a quote from their site.",
+      "Finds companies that fit your rules, the right person to reach and emails you can trust. Your own Claude Code, Codex or Gemini checks every rule with a quote from their site.",
     // Scout drives your own coding agent CLI and an embedded Postgres, so
     // Replit and Bolt can't run it; Lovable starts from a prompt.
     builders: ["lovable"],
