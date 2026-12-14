@@ -67,7 +67,7 @@ Every app runs on the Acme Inc sample the moment it installs, with no account an
     <td width="72" align="center"><img src=".github/readme/scout.png" width="48" alt=""></td>
     <td>
       <b><a href="https://scout.forkable.dev">Scout</a></b><br>
-      Your next 50 customers, and the person to email at each. Companies that fit your rules, the people who own the problem and emails you can trust.<br>
+      Every company that fits, and who to email at each. Companies that fit your rules, the people who own the problem and emails you can trust.<br>
       <code>npm create forkable@latest scout</code><br>
       <sub><a href="create-forkable/templates/scout">Code</a> · <a href="https://github.com/withoneai/forkable-scout">Template repo</a></sub>
     </td>
