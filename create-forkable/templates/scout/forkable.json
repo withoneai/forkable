@@ -1,0 +1,8 @@
+{
+  "starter": "0.3.0",
+  "forkedFrom": "scout@0.7.0",
+  "name": "scout",
+  "tagline": "Every company that fits, and who to email at each",
+  "sample": "Texting AI assistants",
+  "welcome": "forkable/welcome.mjs"
+}

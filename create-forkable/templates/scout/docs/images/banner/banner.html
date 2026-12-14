@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Scout's README banner. Render both themes with: node docs/images/banner/render.mjs
+     The artwork (art-*.png) is Searchable's banner; .clear hides its centre text, so the two read as one family. -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Serif:opsz,wght@8..144,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0B0C0A; --ink:#F2F2EE; --muted:#9AA39D; --line:#2A2D28; --pillbg:#121411; --cmdbg:#ECEDE7; --cmdink:#0B0C0A; --dollar:#7A817C; }
+  body.light { --bg:#F7F7F2; --ink:#0B0C0A; --muted:#5E6661; --line:#DEDFD8; --pillbg:#F7F7F2; --cmdbg:#0B0C0A; --cmdink:#F2F2EE; --dollar:#8E958F; }
+  html,body { margin:0; }
+  .b { position:relative; width:2560px; height:880px; background:var(--bg) url(art-dark.png) 0 0/2560px 880px no-repeat; overflow:hidden; font-family:Inter,sans-serif; }
+  body.light .b { background-image:url(art-light.png); }
+  .clear { position:absolute; left:672px; top:50px; width:1222px; height:776px; background:var(--bg); border-radius:40px; filter:blur(7px); }
+  .c { position:absolute; left:0; right:0; top:82px; display:flex; flex-direction:column; align-items:center; }
+  .pill { display:flex; align-items:center; gap:18px; height:70px; padding:0 34px 0 26px; border:2px solid var(--line); border-radius:999px; background:var(--pillbg); }
+  .pill img { width:58px; height:58px; }
+  .pill b { font-size:34px; font-weight:600; color:var(--ink); letter-spacing:-0.01em; }
+  .pill i { width:2px; height:34px; background:var(--line); }
+  .pill span { font-size:30px; color:var(--muted); }
+  h1 { margin:34px 0 0; font-family:'Roboto Serif',serif; font-weight:400; font-size:102px; line-height:112px; letter-spacing:-0.02em; color:var(--ink); text-align:center; }
+  p { margin:34px 0 0; width:1120px; font-size:33px; line-height:50px; color:var(--muted); text-align:center; }
+  p em { font-style:normal; color:var(--ink); }
+  p img { width:36px; height:36px; vertical-align:-7px; margin:0 6px 0 2px; }
+  .cmd { margin-top:44px; display:flex; align-items:center; gap:22px; height:88px; padding:0 46px; border-radius:999px; background:var(--cmdbg); font-family:'JetBrains Mono',monospace; font-size:32px; color:var(--cmdink); }
+  .cmd s { text-decoration:none; color:var(--dollar); }
+</style></head>
+<body><div class="b"><div class="clear"></div><div class="c">
+  <div class="pill"><img src="scout-mark.png"><b>Scout</b><i></i><span>Part of Forkable</span></div>
+  <h1>Every company that fits,<br>and who to email</h1>
+  <p>Companies that fit your rules, the right person to reach and an <em>email checked twice</em>. Runs on your own <img src="exa.png">Exa, <img src="apollo.png">Apollo and <img src="gmail.png">Gmail.</p>
+  <div class="cmd"><s>$</s>npm create forkable@latest scout</div>
+</div></div>
+<script>if (location.hash === "#light") { document.body.classList.add("light"); }</script>
+</body></html>

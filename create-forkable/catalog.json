@@ -121,6 +121,35 @@
       "envToGoLive": []
     },
     {
+      "id": "scout",
+      "name": "Scout",
+      "status": "available",
+      "kind": "Leads",
+      "tagline": "Every company that fits, and who to email at each.",
+      "description": "A lead finder on your own computer. Scout finds companies that fit your rules, the right person to reach and emails you can trust. Exa and Firecrawl find and read the companies, your own Claude Code, Codex or Gemini checks every rule with a quote from their site, Apollo and Hunter find the people and ZeroBounce checks each email. Gmail, HubSpot and Attio act only when you press Send or Push. Leads stay on your computer.",
+      "platforms": [
+        "exa",
+        "firecrawl",
+        "apollo",
+        "hunter",
+        "zero-bounce",
+        "gmail",
+        "hubspot",
+        "attio"
+      ],
+      "packageManager": "pnpm",
+      "create": "npm create forkable@latest scout",
+      "demo": "pnpm start",
+      "site": "https://scout.forkable.dev",
+      "code": "https://github.com/withoneai/forkable/tree/main/create-forkable/templates/scout",
+      "repo": "withoneai/forkable-scout",
+      "envToGoLive": [
+        "ONE_CLIENT_ID",
+        "ONE_CLIENT_SECRET",
+        "ONE_CONNECT_KEY"
+      ]
+    },
+    {
       "id": "brief",
       "name": "Brief",
       "status": "coming-soon",

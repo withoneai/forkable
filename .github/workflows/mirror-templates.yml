@@ -18,7 +18,7 @@
 #        ssh-keygen -t ed25519 -N "" -C "forkable-mirror-searchable" -f mirror-searchable
 #        gh repo deploy-key add mirror-searchable.pub --repo withoneai/forkable-searchable --allow-write --title "forkable mirror sync"
 #        gh secret set MIRROR_DEPLOY_KEY_SEARCHABLE --repo withoneai/forkable --env template-mirrors < mirror-searchable
-#      then delete the key files. Same for REMAIL, STARTER and BUILDER.
+#      then delete the key files. Same for REMAIL, STARTER, BUILDER and SCOUT.
 #
 # This syncs templates/ to the mirrors only. templates/ itself still comes from
 # each template's source repo through scripts/sync-template.mjs, which refuses
@@ -57,6 +57,7 @@ jobs:
           - { id: forkable-starter, repo: forkable-starter }
           - { id: searchable, repo: forkable-searchable }
           - { id: builder, repo: forkable-builder }
+          - { id: scout, repo: forkable-scout }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -86,6 +87,7 @@ jobs:
           - { id: forkable-starter, repo: forkable-starter, key: MIRROR_DEPLOY_KEY_STARTER }
           - { id: searchable, repo: forkable-searchable, key: MIRROR_DEPLOY_KEY_SEARCHABLE }
           - { id: builder, repo: forkable-builder, key: MIRROR_DEPLOY_KEY_BUILDER }
+          - { id: scout, repo: forkable-scout, key: MIRROR_DEPLOY_KEY_SCOUT }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

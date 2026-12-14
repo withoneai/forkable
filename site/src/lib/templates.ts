@@ -112,6 +112,33 @@ const DISPLAY: Record<string, Display> = {
       { label: "Initech pilot kickoff", detail: "Granola · Oct 22" },
     ],
   },
+  scout: {
+    mark: "Sc",
+    cardDescription:
+      "Finds companies that fit your rules, the right person to reach and emails you can trust. Your own Claude Code, Codex or Gemini checks every rule with a quote from their site.",
+    // Scout drives your own coding agent CLI and an embedded Postgres, so
+    // Replit and Bolt can't run it; Lovable starts from a prompt.
+    builders: ["lovable"],
+    tier: "Official",
+    cardNote: "It sends or pushes a lead only when you press the button.",
+    platforms: [
+      { name: "Exa", slug: "exa" },
+      { name: "Firecrawl", slug: "firecrawl" },
+      { name: "Apollo", slug: "apollo" },
+      { name: "Hunter", slug: "hunter" },
+      { name: "ZeroBounce", slug: "zero-bounce" },
+      { name: "Gmail", slug: "gmail" },
+      { name: "HubSpot", slug: "hubspot" },
+      { name: "Attio", slug: "attio" },
+    ],
+    // The first three companies of Scout's keyless sample hunt, "Texting AI
+    // assistants" (templates/scout/fixtures/sample-hunt.json). Company facts only.
+    previewRows: [
+      { label: "Lindy, San Francisco", detail: "Fit 88 · Seed" },
+      { label: "Martin (YC S23), Mountain View", detail: "Fit 85 · Seed" },
+      { label: "Ollie AI, San Diego", detail: "Fit 85 · Seed" },
+    ],
+  },
   brief: {
     mark: "B",
     tier: "Official",
