@@ -58,12 +58,14 @@ tree, never touches `.env`, untracked files or `local/profile.md`, and
 installs dependencies after a clean merge (`--no-install` skips that).
 Works on every fork made by create-forkable, old ones included.
 
-Four templates ship in this package: `forkable-starter` (the default, a
+Five templates ship in this package: `forkable-starter` (the default, a
 small single-package app), `remail`, a full AI email client, `searchable`, one
 search box over everything a user connects, with an AI that answers with
-citations, and `builder`, an app builder driven by your own coding agent.
-Remail, Searchable and Builder each have their own pnpm workspace, database and UI (Searchable
-needs Node 22.12 or newer). A template
+citations, `builder`, an app builder driven by your own coding agent, and
+`scout`, a lead finder that finds companies that fit, the people to email
+and emails you can trust.
+Remail, Searchable, Builder and Scout each have their own pnpm workspace, database and UI (Searchable
+and Scout need Node 22.12 or newer). A template
 that ships a `pnpm-workspace.yaml` installs and runs with pnpm instead of
 npm; everything else needs nothing beyond Node. More official and
 community templates are coming; see [forkable.dev](https://forkable.dev).
@@ -139,10 +141,12 @@ The official templates are built in their own repos and copied in here by
 `npm run sync-template` (also run as `prepack`). `node
 scripts/sync-template.mjs --only searchable` copies one template and leaves the
 rest alone, so syncing Searchable never re-copies Remail from whatever branch
-its repo has checked out. Searchable, Remail and Builder are exported from git
-(`git archive` of their `searchable-public`, `remail-public` and `public-ready`
-branches, `--ref <ref>` to pick another), never from a working tree, so
-private or uncommitted files there never ship.
+its repo has checked out. Searchable, Remail, Builder and Scout are exported from git
+(`git archive` of their `searchable-public`, `remail-public`, `public-ready`
+and `scout-public` branches, `--ref <ref>` to pick another), never from a working tree, so
+private or uncommitted files there never ship. Each source repo is read from
+`~/projects/connect-usecases/<repo>`; `--src <path>` with one `--only <id>`
+reads it from another folder.
 
 Pull requests here edit `templates/<id>` too, so a sync only overwrites a
 template when its source branch already has every change merged here since the
@@ -156,7 +160,7 @@ with the template. `--allow-revert` overwrites anyway.
 Replit and Bolt import whole repos, and `gh repo create --template` needs a
 repo marked as a template, so each template here also has a standalone
 mirror (`withoneai/forkable-remail`, `withoneai/forkable-searchable`,
-`withoneai/forkable-builder`, `withoneai/forkable-starter`).
+`withoneai/forkable-builder`, `withoneai/forkable-scout`, `withoneai/forkable-starter`).
 `npm run mirror-templates` writes them to `~/projects/forkable-mirrors/<repo>`
 (`--out` to change it), one commit per sync that names the source commit,
 and only when the content changed. `npm run mirror-templates:check` fails

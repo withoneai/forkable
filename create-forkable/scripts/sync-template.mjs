@@ -9,11 +9,16 @@
 //   node scripts/sync-template.mjs --only searchable --ref <ref>
 //                                               export another git ref of the
 //                                               git-sourced templates
+//   node scripts/sync-template.mjs --only scout --src <repo>
+//                                               read one template's source repo
+//                                               from another folder than the
+//                                               default below
 //
 // A template with a `ref` is exported from git (`git archive <ref>`), not
 // copied from its working tree, so private untracked or uncommitted files
 // in that repo never reach the package. Searchable defaults to its
-// `searchable-public` branch, Builder to `public-ready`, Remail to `remail-public`.
+// `searchable-public` branch, Builder to `public-ready`, Remail to `remail-public`,
+// Scout to `scout-public` (its repo is github.com/withoneai/forkable-scout).
 //
 // Pull requests to withoneai/forkable edit templates/<id> too. So a git-sourced
 // template is only overwritten when its source ref already has every change
@@ -22,7 +27,7 @@
 // it with the template). --allow-revert overwrites anyway.
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir, tmpdir } from "node:os";
 import { packGitignores } from "../bin/gitignore.mjs";
@@ -40,10 +45,12 @@ const TEMPLATES = [
   { id: "remail", src: join(homedir(), "projects", "connect-usecases", "rill"), ref: "remail-public" },
   { id: "searchable", src: join(homedir(), "projects", "connect-usecases", "search"), ref: "searchable-public" },
   { id: "builder", src: join(homedir(), "projects", "connect-usecases", "builder"), ref: "public-ready" },
+  { id: "scout", src: join(homedir(), "projects", "connect-usecases", "scout"), ref: "scout-public" },
 ];
 
 const only = [];
 let refOverride = null;
+let srcOverride = null;
 let allowRevert = false;
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
@@ -63,9 +70,16 @@ for (let i = 0; i < argv.length; i++) {
       process.exit(2);
     }
   } else if (a.startsWith("--ref=")) refOverride = a.slice("--ref=".length);
+  else if (a === "--src") {
+    srcOverride = argv[++i];
+    if (!srcOverride) {
+      console.error("sync-template: --src needs a path");
+      process.exit(2);
+    }
+  } else if (a.startsWith("--src=")) srcOverride = a.slice("--src=".length);
   else if (a === "--allow-revert") allowRevert = true;
   else if (a === "-h" || a === "--help") {
-    console.log(`Usage: node scripts/sync-template.mjs [--only <id>]... [--ref <git ref>] [--allow-revert]\nTemplates: ${TEMPLATES.map((t) => t.id).join(", ")}`);
+    console.log(`Usage: node scripts/sync-template.mjs [--only <id>]... [--ref <git ref>] [--src <repo>] [--allow-revert]\nTemplates: ${TEMPLATES.map((t) => t.id).join(", ")}`);
     process.exit(0);
   } else {
     console.error(`sync-template: unknown argument "${a}"`);
@@ -78,7 +92,14 @@ if (unknown.length) {
   process.exit(2);
 }
 
-const selected = only.length ? TEMPLATES.filter((t) => only.includes(t.id)) : TEMPLATES;
+if (srcOverride && only.length !== 1) {
+  console.error("sync-template: --src needs exactly one --only <id>, the template whose source repo it names");
+  process.exit(2);
+}
+
+const selected = (only.length ? TEMPLATES.filter((t) => only.includes(t.id)) : TEMPLATES).map((t) =>
+  srcOverride ? { ...t, src: resolve(srcOverride) } : t,
+);
 if (refOverride && !selected.some((t) => t.ref)) {
   console.error(`sync-template: --ref only applies to git-sourced templates (${TEMPLATES.filter((t) => t.ref).map((t) => t.id).join(", ")})`);
   process.exit(2);
