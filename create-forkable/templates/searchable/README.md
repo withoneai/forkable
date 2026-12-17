@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-    <img alt="Searchable, part of Forkable. Your AI searches every tool you use." src="docs/images/banner-light.png" width="100%">
+    <img alt="Searchable, part of Forkable. One search. Every tool." src="docs/images/banner-light.png" width="100%">
   </picture>
 </p>
 

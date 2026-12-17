@@ -1,5 +1,8 @@
-<p>
-  <img src="ui/public/favicon.svg" width="56" height="56" alt="">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
+    <img alt="Remail, part of Forkable. Your inbox, in your order." src="docs/readme/banner-light.png" width="100%">
+  </picture>
 </p>
 
 # Remail
@@ -22,6 +25,8 @@ pnpm dev
 `pnpm dev` opens the Acme sample inbox at http://127.0.0.1:5180. You need no keys and no account to try it.
 
 Secured by One. Each person connects their own accounts and can revoke them at any time.
+
+<!-- mirror-note -->
 
 ## The problem
 
