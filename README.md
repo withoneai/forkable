@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/banner-dark.png">
-    <img alt="Forkable by One. Start with a complete app." src=".github/readme/banner-light.png" width="100%">
+    <img alt="Forkable by One. Start with a working app." src=".github/readme/banner-light.png" width="100%">
   </picture>
 </p>
 
